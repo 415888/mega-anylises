@@ -1,0 +1,353 @@
+"""API HTTP local — expõe o `MegaSenaEngine` para o front-end.
+
+Serviço de máquina local: sem autenticação, ligado em 127.0.0.1 por padrão.
+Cada rota é uma função síncrona (`def`), então o FastAPI a executa em pool de
+threads — as buscas longas não bloqueiam o event loop.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
+
+from .. import config
+from ..analysis import MegaSenaAnalyzer, probabilidade_com_jogos, tabela_probabilidades
+from ..backends import BackendIndisponivel, listar_status, nomes_disponiveis
+from ..core.constants import N_MAX, N_MIN, PRIMOS, UNIVERSO
+from ..core.geometry import COORD, QUADRANTE, REGIAO
+from ..core.historical import SET_MAIS12, SET_MENOS12
+from ..core.importers import (
+    carregar_historico,
+    historico_disponivel,
+    importar_planilha,
+    salvar_historico,
+)
+from ..core.models import ResultadoBusca
+from ..engine import MegaSenaEngine
+
+ESTATICOS = Path(__file__).resolve().parent / "static"
+
+
+# ---------------------------------------------------------------------------
+# Modelos de entrada
+# ---------------------------------------------------------------------------
+class Dezenas(BaseModel):
+    dezenas: list[int] = Field(min_length=6, max_length=6)
+
+    @field_validator("dezenas")
+    @classmethod
+    def _no_intervalo(cls, v: list[int]) -> list[int]:
+        if len(set(v)) != len(v):
+            raise ValueError("dezenas repetidas")
+        if any(n < N_MIN or n > N_MAX for n in v):
+            raise ValueError(f"dezenas fora de {N_MIN}..{N_MAX}")
+        return sorted(v)
+
+
+class PedidoPool(BaseModel):
+    pool: list[int] = Field(min_length=6, max_length=20)
+    top_k: int = Field(default=15, ge=1, le=100)
+    impares_puros: int | None = Field(default=None, ge=0, le=2)
+    excluir_salvos: bool = True
+
+    @field_validator("pool")
+    @classmethod
+    def _validar(cls, v: list[int]) -> list[int]:
+        limpo = sorted({n for n in v if N_MIN <= n <= N_MAX})
+        if len(limpo) < 6:
+            raise ValueError("pool precisa de ao menos 6 dezenas distintas em 1..60")
+        return limpo
+
+
+class PedidoSimulacao(BaseModel):
+    n: int = Field(default=100_000, ge=1, le=50_000_000)
+    top_k: int = Field(default=10, ge=1, le=100)
+    seed: int | None = None
+
+
+class PedidoBackend(BaseModel):
+    nome: str
+
+
+class PedidoSalvar(BaseModel):
+    jogos: list[list[int]]
+    origem: str = "web"
+
+
+class PedidoImportacao(BaseModel):
+    arquivo: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Serialização
+# ---------------------------------------------------------------------------
+def _serializar_busca(r: ResultadoBusca, engine: MegaSenaEngine) -> dict[str, Any]:
+    dados: dict[str, Any] = {
+        "backend": r.backend,
+        "avaliados": r.avaliados,
+        "aprovados": r.aprovados,
+        "taxa_aprovacao": r.taxa_aprovacao,
+        "segundos": r.segundos,
+        "numeros_vistos": sorted(r.numeros_vistos),
+        "motivos": [
+            {"motivo": m, "quantidade": q}
+            for m, q in sorted(r.motivos_reprovacao.items(), key=lambda kv: -kv[1])
+        ],
+        "top": [
+            {
+                **j.as_dict(),
+                "perfil": engine.perfil(j.numeros),
+                "salvo": engine.repo.contem(j.numeros),
+            }
+            for j in r.top
+        ],
+    }
+    for extra in ("taxa_aprovacao", "ic95_inferior", "ic95_superior"):
+        if hasattr(r, extra):
+            dados[extra] = getattr(r, extra)
+    return dados
+
+
+def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
+    motor = engine or MegaSenaEngine()
+
+    app = FastAPI(
+        title="Mega-Sena",
+        description="Análise combinatória e estatística — API local",
+        version="2.1.0",
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+    )
+
+    # -- metadados -------------------------------------------------------
+    @app.get("/api/status")
+    def status() -> dict[str, Any]:
+        return {
+            "backend_atual": motor.backend.nome,
+            "backends": listar_status(),
+            "disponiveis": nomes_disponiveis(),
+            "jogos_salvos": len(motor.repo),
+            "arquivo_jogos": str(motor.repo.caminho),
+            "historico": historico_disponivel(config.ARQUIVO_HISTORICO),
+            "planilhas": [p.name for p in sorted(config.PLANILHAS_DIR.glob("*.xlsx"))]
+            if config.PLANILHAS_DIR.exists()
+            else [],
+        }
+
+    @app.get("/api/matriz")
+    def matriz() -> dict[str, Any]:
+        """Geometria da matriz 6x10 — o front desenha a partir daqui."""
+        return {
+            "dezenas": [
+                {
+                    "n": n,
+                    "x": COORD[n][0],
+                    "y": COORD[n][1],
+                    "regiao": REGIAO[n],
+                    "quadrante": QUADRANTE[n],
+                    "primo": n in PRIMOS,
+                    "par": n % 2 == 0,
+                    "virada": n in motor.ruleset.virada,
+                    "top10": n in motor.ruleset.top10,
+                    "bot10": n in motor.ruleset.bot10,
+                    "mais12": n in SET_MAIS12,
+                    "menos12": n in SET_MENOS12,
+                }
+                for n in UNIVERSO
+            ]
+        }
+
+    @app.post("/api/backend")
+    def trocar_backend(pedido: PedidoBackend) -> dict[str, Any]:
+        try:
+            backend = motor.usar_backend(pedido.nome)
+        except BackendIndisponivel as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"backend": backend.nome, "linguagem": backend.linguagem}
+
+    # -- operações -------------------------------------------------------
+    @app.post("/api/validate")
+    def validar(pedido: Dezenas) -> dict[str, Any]:
+        v = motor.validar(pedido.dezenas)
+        saida: dict[str, Any] = {
+            "ok": v.ok,
+            "motivo": v.motivo,
+            "codigo": int(v.codigo),
+            "padrao": list(v.padrao) if v.padrao else None,
+            "score_regional": v.score_regional,
+            "dezenas": pedido.dezenas,
+        }
+        if v.ok:
+            saida["score_analise"] = motor.pontuar(pedido.dezenas, v.score_regional)
+            saida["perfil"] = motor.perfil(pedido.dezenas)
+            saida["salvo"] = motor.repo.contem(pedido.dezenas)
+        return saida
+
+    @app.post("/api/combine")
+    def combinar(pedido: PedidoPool) -> dict[str, Any]:
+        r = motor.combinacoes(
+            pedido.pool,
+            top_k=pedido.top_k,
+            impares_puros=pedido.impares_puros,
+            excluir_salvos=pedido.excluir_salvos,
+        )
+        return _serializar_busca(r, motor)
+
+    @app.post("/api/simulate")
+    def simular(pedido: PedidoSimulacao) -> dict[str, Any]:
+        r = motor.simular(pedido.n, top_k=pedido.top_k, seed=pedido.seed)
+        return _serializar_busca(r, motor)
+
+    @app.post("/api/diagnose")
+    def diagnosticar(pedido: PedidoPool) -> dict[str, Any]:
+        d = motor.auxiliar(
+            pedido.pool, top_k=pedido.top_k, impares_puros=pedido.impares_puros
+        )
+        return {
+            **_serializar_busca(d.resultado, motor),
+            "pool": d.pool,
+            "numeros_inuteis": d.numeros_inuteis,
+            "sugestoes": d.sugestoes,
+        }
+
+    # -- jogos salvos ----------------------------------------------------
+    @app.get("/api/jogos")
+    def listar_jogos() -> dict[str, Any]:
+        return {
+            "total": len(motor.repo),
+            "jogos": [
+                {**j.as_dict(), "perfil": motor.perfil(j.numeros)}
+                for j in reversed(motor.repo.jogos)
+            ],
+        }
+
+    @app.post("/api/jogos")
+    def salvar_jogos(pedido: PedidoSalvar) -> dict[str, Any]:
+        salvos, recusados = 0, []
+        for nums in pedido.jogos:
+            ok, msg = motor.salvar(nums, origem=pedido.origem)
+            if ok:
+                salvos += 1
+            else:
+                recusados.append({"dezenas": sorted(nums), "motivo": msg})
+        return {"salvos": salvos, "recusados": recusados, "total": len(motor.repo)}
+
+    # -- análise ---------------------------------------------------------
+    @app.get("/api/analyze")
+    def analisar(
+        fonte: Literal["historico", "salvos", "simulado"] = "historico",
+        n_simulado: int = 2000,
+        usar_r: bool = True,
+    ) -> dict[str, Any]:
+        if fonte == "historico":
+            sorteios = carregar_historico(config.ARQUIVO_HISTORICO)
+            if not sorteios:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Histórico não importado. Use 'Importar planilha' primeiro.",
+                )
+            rotulo = "histórico oficial"
+        elif fonte == "salvos":
+            sorteios = motor.repo.sorteios()
+            if len(sorteios) < 5:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Apenas {len(sorteios)} jogo(s) salvo(s) — insuficiente para análise.",
+                )
+            rotulo = "jogos salvos"
+        else:
+            analisador = MegaSenaAnalyzer.simulado(n_simulado, preferir_r=usar_r)
+            sorteios, rotulo = analisador.sorteios, f"{n_simulado} sorteios simulados"
+
+        r = MegaSenaAnalyzer(sorteios, preferir_r=usar_r).executar()
+        return {
+            "fonte": rotulo,
+            "total_sorteios": r.total_sorteios,
+            "fonte_testes": r.fonte_testes,
+            "estatisticas": r.estatisticas,
+            "frequencias": [{"n": n, "qtd": r.frequencias[n]} for n in UNIVERSO],
+            "atrasos": [{"n": n, "qtd": r.atrasos[n]} for n in UNIVERSO],
+            "limite_quente": r.limite_quente,
+            "limite_frio": r.limite_frio,
+            "quentes": [{"n": n, "qtd": q} for n, q in r.quentes],
+            "frios": [{"n": n, "qtd": q} for n, q in r.frios],
+            "atrasados": r.atrasados,
+            "padroes": r.padroes,
+            "top_pares": [
+                {"a": p[0], "b": p[1], "qtd": q} for p, q in r.top_pares
+            ],
+            "matriz_pares": r.matriz_pares.tolist(),
+            "avisos": r.avisos,
+        }
+
+    @app.get("/api/probabilidades")
+    def probabilidades() -> dict[str, Any]:
+        return {
+            "faixas": [
+                {"faixa": k, **v} for k, v in tabela_probabilidades().items()
+            ],
+            "multiplos_jogos": [
+                {"jogos": n, "probabilidade": probabilidade_com_jogos(n)}
+                for n in (1, 10, 100, 1_000, 10_000, 100_000, 1_000_000)
+            ],
+        }
+
+    # -- importação ------------------------------------------------------
+    @app.post("/api/importar")
+    def importar(pedido: PedidoImportacao) -> dict[str, Any]:
+        if pedido.arquivo:
+            caminho = config.PLANILHAS_DIR / Path(pedido.arquivo).name
+        else:
+            planilhas = sorted(config.PLANILHAS_DIR.glob("*.xlsx"))
+            if not planilhas:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Nenhuma planilha .xlsx em {config.PLANILHAS_DIR}",
+                )
+            caminho = planilhas[0]
+
+        if not caminho.exists():
+            raise HTTPException(status_code=404, detail=f"não encontrado: {caminho.name}")
+
+        try:
+            resultado = importar_planilha(caminho)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        if not resultado.total:
+            raise HTTPException(
+                status_code=422,
+                detail="Nenhum sorteio válido encontrado — a planilha tem aba com coluna 'Concurso'?",
+            )
+
+        salvar_historico(resultado, config.ARQUIVO_HISTORICO)
+        intervalo = resultado.intervalo
+        return {
+            "arquivo": caminho.name,
+            "total": resultado.total,
+            "concurso_inicial": intervalo[0] if intervalo else None,
+            "concurso_final": intervalo[1] if intervalo else None,
+            "por_aba": resultado.por_aba,
+            "abas_ignoradas": resultado.abas_ignoradas,
+            "linhas_descartadas": resultado.linhas_descartadas,
+        }
+
+    # -- front-end -------------------------------------------------------
+    @app.get("/")
+    def raiz() -> FileResponse:
+        indice = ESTATICOS / "index.html"
+        if not indice.exists():  # pragma: no cover
+            return JSONResponse(
+                {"erro": "front-end não encontrado", "api": "/api/docs"}, status_code=500
+            )
+        return FileResponse(indice)
+
+    if ESTATICOS.exists():
+        app.mount("/static", StaticFiles(directory=ESTATICOS), name="static")
+
+    return app

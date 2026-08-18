@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mega-Sena — análise combinatória e estatística</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%2392D050'/></svg>">
+</head>
+<body>
+
+<header class="topo">
+  <div class="topo-conteudo">
+    <div class="marca">
+      <div class="marca-icone">MS</div>
+      <div class="marca-texto">
+        <h1>Mega-Sena</h1>
+        <p>Análise combinatória e estatística aplicada</p>
+      </div>
+    </div>
+
+    <div class="backend-caixa">
+      <label class="backend-rotulo" for="sel-backend">Motor de cálculo</label>
+      <select id="sel-backend" aria-label="Motor de cálculo"></select>
+      <span id="selo-backend" class="selo"></span>
+    </div>
+  </div>
+
+  <nav class="abas" role="tablist" aria-label="Seções">
+    <button class="aba" role="tab" data-painel="p-jogar"     aria-selected="true">Jogar</button>
+    <button class="aba" role="tab" data-painel="p-buscar"    aria-selected="false">Buscar</button>
+    <button class="aba" role="tab" data-painel="p-analise"   aria-selected="false">Análise</button>
+    <button class="aba" role="tab" data-painel="p-salvos"    aria-selected="false">Salvos</button>
+    <button class="aba" role="tab" data-painel="p-dados"     aria-selected="false">Dados &amp; motores</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ================================================================ JOGAR -->
+<section class="painel" id="p-jogar" role="tabpanel">
+  <div class="grade grade-2">
+
+    <div class="cartao">
+      <h2 class="cartao-titulo">Matriz cartesiana</h2>
+      <p class="cartao-sub">Clique nas dezenas para montar o jogo ou o conjunto de busca.</p>
+
+      <div class="matriz-envolucro">
+        <div class="tabuleiro">
+          <div class="faixa-titulo">MEGA SENAS</div>
+          <div class="matriz" id="matriz" role="group" aria-label="Dezenas de 1 a 60"></div>
+        </div>
+
+        <div class="legenda">
+          <span><i class="ponto" style="background:var(--ambar-vivo)"></i> primo</span>
+          <span><i class="ponto" style="background:var(--azul)"></i> par</span>
+          <span><i class="ponto" style="background:var(--vermelho)"></i> ímpar</span>
+          <span><i class="ponto" style="background:var(--verde-fraco);border-color:var(--verde-vivo)"></i> aparece em jogo válido</span>
+          <span><i class="ponto" style="background:var(--tinta)"></i> nunca aparece</span>
+        </div>
+
+        <div class="linha-botoes">
+          <button class="botao botao-sutil" id="b-limpar">Limpar seleção</button>
+          <button class="botao botao-sutil" id="b-aleatorio">Sortear 6</button>
+          <button class="botao botao-sutil" id="b-sugerir-pool">Sugerir conjunto de 15</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="cartao" style="margin-bottom:22px">
+        <h2 class="cartao-titulo">Seleção atual</h2>
+        <p class="cartao-sub" id="txt-selecao">Nenhuma dezena selecionada.</p>
+        <div class="jogo" id="jogo-selecionado"></div>
+
+        <div class="linha-botoes" style="margin-top:18px">
+          <button class="botao botao-primario" id="b-validar" disabled>Validar jogo</button>
+          <button class="botao botao-verde" id="b-salvar-jogo" disabled>Salvar</button>
+        </div>
+
+        <div id="res-validacao" style="margin-top:18px"></div>
+      </div>
+
+      <div class="cartao">
+        <h2 class="cartao-titulo">Probabilidades exatas</h2>
+        <p class="cartao-sub">Valem para qualquer bilhete, com qualquer estratégia de escolha.</p>
+        <div id="tab-probabilidades"><div class="vazio"><span class="carregando"></span></div></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- =============================================================== BUSCAR -->
+<section class="painel" id="p-buscar" role="tabpanel" hidden>
+  <div class="grade grade-2">
+
+    <div class="cartao">
+      <h2 class="cartao-titulo">Parâmetros</h2>
+      <p class="cartao-sub">O conjunto vem da matriz na aba <em>Jogar</em> ou do campo abaixo.</p>
+
+      <div class="campo">
+        <label for="i-pool">Conjunto de dezenas (6 a 20)</label>
+        <input type="text" id="i-pool" placeholder="04 07 08 09 15 19 26 28 33 37 44 48 54 56 60">
+        <p class="dica" id="dica-pool">Separe por espaço ou vírgula.</p>
+      </div>
+
+      <div class="campo">
+        <label>Ímpares puros (sem primos), quantidade exata</label>
+        <div class="segmentado" id="seg-impares" role="group">
+          <button data-valor="" aria-pressed="false">Livre</button>
+          <button data-valor="0" aria-pressed="false">0</button>
+          <button data-valor="1" aria-pressed="false">1</button>
+          <button data-valor="2" aria-pressed="true">2</button>
+        </div>
+      </div>
+
+      <div class="campo">
+        <label for="i-topk">Quantos jogos retornar</label>
+        <input type="number" id="i-topk" value="15" min="1" max="100">
+      </div>
+
+      <div class="campo">
+        <label class="alternador">
+          <input type="checkbox" id="c-excluir" checked>
+          Excluir jogos que já salvei
+        </label>
+      </div>
+
+      <div class="linha-botoes">
+        <button class="botao botao-primario" id="b-combinar">Enumerar combinações</button>
+        <button class="botao botao-neutro" id="b-diagnosticar">Diagnosticar conjunto</button>
+      </div>
+
+      <h3 class="secao-titulo">Monte Carlo</h3>
+      <div class="campo">
+        <label for="i-n">Jogos aleatórios a sortear</label>
+        <input type="number" id="i-n" value="100000" min="1" max="50000000" step="10000">
+        <p class="dica">Amostra o espaço inteiro C(60,6) em vez de um conjunto fixo.</p>
+      </div>
+      <button class="botao botao-neutro" id="b-simular">Simular</button>
+    </div>
+
+    <div class="cartao" id="cartao-resultados">
+      <h2 class="cartao-titulo">Resultados</h2>
+      <p class="cartao-sub" id="txt-resultado-sub">Escolha uma operação ao lado.</p>
+      <div id="res-busca">
+        <div class="vazio"><span class="icone">◎</span>Nenhuma busca executada ainda.</div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================================================== ANÁLISE -->
+<section class="painel" id="p-analise" role="tabpanel" hidden>
+  <div class="cartao" style="margin-bottom:22px">
+    <h2 class="cartao-titulo">Fonte dos dados</h2>
+    <p class="cartao-sub" id="txt-fonte-analise">Escolha o conjunto de sorteios a analisar.</p>
+
+    <div class="linha-botoes">
+      <button class="botao botao-primario" id="b-analisar-historico">Histórico oficial da planilha</button>
+      <button class="botao botao-neutro" id="b-analisar-salvos">Meus jogos salvos</button>
+      <button class="botao botao-neutro" id="b-analisar-simulado">2.000 sorteios simulados</button>
+    </div>
+  </div>
+
+  <div id="res-analise">
+    <div class="vazio"><span class="icone">◔</span>Nenhuma análise executada ainda.</div>
+  </div>
+</section>
+
+<!-- =============================================================== SALVOS -->
+<section class="painel" id="p-salvos" role="tabpanel" hidden>
+  <div class="cartao">
+    <h2 class="cartao-titulo">Jogos salvos</h2>
+    <p class="cartao-sub" id="txt-salvos">Carregando…</p>
+    <div id="res-salvos"></div>
+  </div>
+</section>
+
+<!-- ======================================================== DADOS/MOTORES -->
+<section class="painel" id="p-dados" role="tabpanel" hidden>
+  <div class="grade grade-2">
+
+    <div class="cartao">
+      <h2 class="cartao-titulo">Planilha de acompanhamento</h2>
+      <p class="cartao-sub">
+        A importação lê apenas as abas com coluna <em>Concurso</em> e valida cada linha —
+        abas de análise e linhas de resumo são ignoradas. Nada é sobrescrito nos seus jogos salvos.
+      </p>
+
+      <div id="info-historico"></div>
+
+      <div class="linha-botoes" style="margin-top:18px">
+        <button class="botao botao-primario" id="b-importar">Importar planilha</button>
+      </div>
+
+      <h3 class="secao-titulo">Arquivos em data/planilhas</h3>
+      <div id="lista-planilhas"></div>
+    </div>
+
+    <div class="cartao">
+      <h2 class="cartao-titulo">Motores de cálculo</h2>
+      <p class="cartao-sub">
+        As regras são reimplementadas em cada linguagem, mas todos os parâmetros vêm
+        do mesmo núcleo Python — e os testes de paridade garantem resultados idênticos.
+      </p>
+      <div id="lista-backends"></div>
+    </div>
+
+  </div>
+</section>
+
+</main>
+
+<footer class="rodape">
+  <strong>Aviso.</strong> Material educacional e estatístico. A Mega-Sena tem sorteios
+  independentes: nenhuma análise do passado altera a probabilidade de um sorteio futuro.
+  A chance de sena é 1 em 50.063.860 por bilhete, qualquer que seja a estratégia de escolha
+  das dezenas. Os filtros deste projeto reduzem o espaço amostral — não a aleatoriedade.
+  Se jogar, jogue por entretenimento e apenas o que puder perder.
+</footer>
+
+<div class="torradas" id="torradas" aria-live="polite"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

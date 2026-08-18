@@ -1,0 +1,309 @@
+"""Regras de validação de um jogo — funções puras.
+
+O `RuleSet` concentra *todos* os parâmetros numéricos e conjuntos usados pelas
+regras. Ele é serializável (`to_dict`) e é essa serialização que alimenta os
+backends C++ e Julia: os três idiomas reimplementam apenas o *algoritmo*, nunca
+os *dados*. Isso mantém a paridade verificável (ver tests/test_parity.py).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Sequence
+
+from . import historical as hist
+from .constants import (
+    DEZENAS_POR_JOGO,
+    N_MAX,
+    N_MIN,
+    PADROES_VALIDOS,
+    PESO_REGIAO,
+    PRIMOS,
+    SCORE_REGIONAL_MINIMO,
+)
+from .geometry import COLUNA, LINHA, QUADRANTE, REGIAO
+from .models import Validacao
+from .reasons import Motivo
+
+
+@dataclass(frozen=True)
+class RuleSet:
+    """Configuração completa das regras. Imutável e serializável."""
+
+    # --- conjuntos de referência
+    primos: frozenset[int] = PRIMOS
+    virada: frozenset[int] = hist.VIRADA_NAO_CAIU
+    dez_nao_caiu: frozenset[int] = hist.DEZ_NAO_CAIU
+    mais12: frozenset[int] = hist.SET_MAIS12
+    menos12: frozenset[int] = hist.SET_MENOS12
+    top4: frozenset[int] = hist.TOP4
+    top10: frozenset[int] = hist.TOP10
+    bot4: frozenset[int] = hist.BOT4
+    bot10: frozenset[int] = hist.BOT10
+
+    # --- limiares geométricos
+    max_por_linha: int = 4
+    max_por_quadrante: int = 4
+    max_quadrantes_vazios: int = 2
+    max_por_coluna: int = 2
+    colunas_com_par_permitidas: tuple[int, ...] = (1, 2)
+    max_consecutivos: int = 3          # 3+ consecutivos reprova
+    max_por_regiao: int = 4            # 4+ na mesma região reprova
+    min_regioes_distintas: int = 2
+
+    # --- limiares de conjuntos
+    virada_min: int = 1
+    virada_max: int = 2
+    min_mais12: int = 1
+    min_menos12: int = 1
+    min_top10: int = 1
+    min_bot10: int = 1
+
+    score_regional_minimo: float = SCORE_REGIONAL_MINIMO
+    padroes_validos: frozenset[tuple[int, int, int]] = PADROES_VALIDOS
+    peso_regiao: dict[str, float] = field(default_factory=lambda: dict(PESO_REGIAO))
+
+    # --- filtro opcional (usado por Combinações / Auxílio)
+    impares_puros_exato: int | None = None
+
+    def com_impares_puros(self, valor: int | None) -> "RuleSet":
+        """Cópia do ruleset com o filtro exato de ímpares puros aplicado."""
+        from dataclasses import replace
+
+        return replace(self, impares_puros_exato=valor)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialização consumida pelos backends nativos (C++, Julia)."""
+        return {
+            "primos": sorted(self.primos),
+            "virada": sorted(self.virada),
+            "dez_nao_caiu": sorted(self.dez_nao_caiu),
+            "mais12": sorted(self.mais12),
+            "menos12": sorted(self.menos12),
+            "top4": sorted(self.top4),
+            "top10": sorted(self.top10),
+            "bot4": sorted(self.bot4),
+            "bot10": sorted(self.bot10),
+            "max_por_linha": self.max_por_linha,
+            "max_por_quadrante": self.max_por_quadrante,
+            "max_quadrantes_vazios": self.max_quadrantes_vazios,
+            "max_por_coluna": self.max_por_coluna,
+            "colunas_com_par_permitidas": list(self.colunas_com_par_permitidas),
+            "max_consecutivos": self.max_consecutivos,
+            "max_por_regiao": self.max_por_regiao,
+            "min_regioes_distintas": self.min_regioes_distintas,
+            "virada_min": self.virada_min,
+            "virada_max": self.virada_max,
+            "min_mais12": self.min_mais12,
+            "min_menos12": self.min_menos12,
+            "min_top10": self.min_top10,
+            "min_bot10": self.min_bot10,
+            "score_regional_minimo": self.score_regional_minimo,
+            "padroes_validos": [list(p) for p in sorted(self.padroes_validos)],
+            "peso_regiao": self.peso_regiao,
+            "impares_puros_exato": self.impares_puros_exato,
+            # tabelas geométricas + pesos: evitam reimplementação de fórmulas
+            "linha": [LINHA[n] for n in range(N_MIN, N_MAX + 1)],
+            "coluna": [COLUNA[n] for n in range(N_MIN, N_MAX + 1)],
+            "quadrante": [QUADRANTE[n] for n in range(N_MIN, N_MAX + 1)],
+            "peso_regiao_por_numero": [
+                self.peso_regiao[REGIAO[n]] for n in range(N_MIN, N_MAX + 1)
+            ],
+            "regiao_id": _regiao_ids(),
+        }
+
+
+def _regiao_ids() -> list[int]:
+    rotulos = sorted(PESO_REGIAO)
+    idx = {r: i for i, r in enumerate(rotulos)}
+    return [idx[REGIAO[n]] for n in range(N_MIN, N_MAX + 1)]
+
+
+RULESET_PADRAO = RuleSet()
+
+
+# ---------------------------------------------------------------------------
+# Classificação em grupos
+# ---------------------------------------------------------------------------
+def contar_grupos(nums: Iterable[int], rs: RuleSet = RULESET_PADRAO) -> tuple[int, int, int]:
+    """(ímpares sem primos, pares sem primos, primos)."""
+    nums = list(nums)
+    primos = sum(1 for n in nums if n in rs.primos)
+    pares_np = sum(1 for n in nums if n % 2 == 0 and n not in rs.primos)
+    return len(nums) - primos - pares_np, pares_np, primos
+
+
+def score_regional(nums: Iterable[int], rs: RuleSet = RULESET_PADRAO) -> float:
+    return sum(rs.peso_regiao[REGIAO[n]] for n in nums)
+
+
+# ---------------------------------------------------------------------------
+# Validação
+# ---------------------------------------------------------------------------
+def validar(nums: Sequence[int], rs: RuleSet = RULESET_PADRAO) -> Validacao:
+    """Aplica todas as regras na ordem original do app.
+
+    A ordem importa: a primeira regra violada é a mensagem devolvida, e o
+    diagnóstico do modo Auxílio agrega essas mensagens.
+    """
+    nums = list(nums)
+
+    if len(nums) != DEZENAS_POR_JOGO:
+        return Validacao(
+            False,
+            f"Você precisa digitar exatamente {DEZENAS_POR_JOGO} números.",
+            codigo=Motivo.QUANTIDADE,
+        )
+    if any(n < N_MIN or n > N_MAX for n in nums):
+        return Validacao(
+            False, f"Os números devem estar entre {N_MIN} e {N_MAX}.", codigo=Motivo.INTERVALO
+        )
+    if len(set(nums)) != DEZENAS_POR_JOGO:
+        return Validacao(False, "Não pode repetir número.", codigo=Motivo.REPETIDO)
+
+    # --- progressão aritmética de razão 1
+    s = sorted(nums)
+    run = 1
+    for i in range(1, len(s)):
+        if s[i] == s[i - 1] + 1:
+            run += 1
+            if run >= rs.max_consecutivos:
+                return Validacao(
+                    False,
+                    "Regra PA: não pode ter sequência consecutiva (razão=1) com "
+                    f"{rs.max_consecutivos}+ números.",
+                    codigo=Motivo.PA_CONSECUTIVA,
+                )
+        else:
+            run = 1
+
+    # --- linhas
+    if max(Counter(LINHA[n] for n in nums).values()) > rs.max_por_linha:
+        return Validacao(
+            False,
+            f"Regra de linha: no máximo {rs.max_por_linha} números na mesma linha.",
+            codigo=Motivo.LINHA_EXCEDIDA,
+        )
+
+    # --- quadrantes
+    contq = Counter(QUADRANTE[n] for n in nums)
+    if max(contq.values()) > rs.max_por_quadrante:
+        return Validacao(
+            False,
+            f"Regra Quadrantes: no máximo {rs.max_por_quadrante} números em um único quadrante.",
+            codigo=Motivo.QUADRANTE_EXCEDIDO,
+        )
+    vazios = sum(1 for q in (1, 2, 3, 4) if contq.get(q, 0) == 0)
+    if vazios > rs.max_quadrantes_vazios:
+        return Validacao(
+            False,
+            f"Regra Quadrantes: não aceitar mais de {rs.max_quadrantes_vazios} quadrantes vazios.",
+            codigo=Motivo.QUADRANTES_VAZIOS,
+        )
+
+    # --- conjunto Virada
+    if rs.virada:
+        c = sum(1 for n in nums if n in rs.virada)
+        if c < rs.virada_min or c > rs.virada_max:
+            return Validacao(
+                False,
+                f"Regra Virada: precisa ter de {rs.virada_min} a {rs.virada_max} números "
+                "do conjunto 'Virada (não caiu)'.",
+                codigo=Motivo.VIRADA,
+            )
+
+    # --- janelas de 12 meses
+    if rs.mais12 and sum(1 for n in nums if n in rs.mais12) < rs.min_mais12:
+        return Validacao(
+            False,
+            "Regra 12m: precisa ter pelo menos 1 número do grupo 'Mais 12 meses'.",
+            codigo=Motivo.MAIS_12M,
+        )
+    if rs.menos12 and sum(1 for n in nums if n in rs.menos12) < rs.min_menos12:
+        return Validacao(
+            False,
+            "Regra 12m: precisa ter pelo menos 1 número do grupo 'Menos 12 meses'.",
+            codigo=Motivo.MENOS_12M,
+        )
+
+    # --- frequência 2025
+    if rs.top10 and sum(1 for n in nums if n in rs.top10) < rs.min_top10:
+        return Validacao(
+            False,
+            "Regra FREQ: precisa ter pelo menos 1 número do TOP10 (mais frequentes 2025).",
+            codigo=Motivo.TOP10,
+        )
+    if rs.bot10 and sum(1 for n in nums if n in rs.bot10) < rs.min_bot10:
+        return Validacao(
+            False,
+            "Regra FREQ: precisa ter pelo menos 1 número do BOTTOM10 (menos frequentes 2025).",
+            codigo=Motivo.BOTTOM10,
+        )
+
+    # --- colunas
+    ccols = Counter(COLUNA[n] for n in nums)
+    if max(ccols.values()) > rs.max_por_coluna:
+        return Validacao(
+            False,
+            f"Regra de colunas: não pode ter {rs.max_por_coluna + 1}+ números na mesma coluna.",
+            codigo=Motivo.COLUNA_EXCEDIDA,
+        )
+    colunas_com_2 = sum(1 for v in ccols.values() if v == 2)
+    if colunas_com_2 not in rs.colunas_com_par_permitidas:
+        return Validacao(
+            False,
+            "Regra de colunas: precisa ter exatamente 1 coluna com 2 números OU "
+            "2 colunas com 2 números.",
+            codigo=Motivo.COLUNAS_COM_PAR,
+        )
+
+    # --- padrão (ímpares puros, pares puros, primos)
+    padrao = contar_grupos(nums, rs)
+    if padrao not in rs.padroes_validos:
+        return Validacao(
+            False,
+            f"Padrão (impares_sem_primos, pares_sem_primos, primos)={padrao} não permitido.",
+            padrao=padrao,
+            codigo=Motivo.PADRAO_INVALIDO,
+        )
+
+    if rs.impares_puros_exato is not None and padrao[0] != rs.impares_puros_exato:
+        return Validacao(
+            False,
+            f"Regra Comb: precisa ter EXATAMENTE {rs.impares_puros_exato} ímpares puros "
+            "(sem primos).",
+            padrao=padrao,
+            codigo=Motivo.IMPARES_PUROS_EXATO,
+        )
+
+    # --- dispersão regional
+    cr = Counter(REGIAO[n] for n in nums)
+    if len(cr) < rs.min_regioes_distintas:
+        return Validacao(
+            False,
+            "Concentrado demais: caiu em apenas 1 região.",
+            padrao=padrao,
+            codigo=Motivo.REGIAO_UNICA,
+        )
+    if max(cr.values()) >= rs.max_por_regiao:
+        return Validacao(
+            False,
+            f"Concentrado demais: {rs.max_por_regiao} ou mais números na mesma região.",
+            padrao=padrao,
+            codigo=Motivo.REGIAO_CONCENTRADA,
+        )
+
+    reg = score_regional(nums, rs)
+    if reg < rs.score_regional_minimo:
+        return Validacao(
+            False,
+            f"Score regional baixo: {reg:.2f} < {rs.score_regional_minimo:.2f}.",
+            score_regional=reg,
+            padrao=padrao,
+            codigo=Motivo.SCORE_REGIONAL_BAIXO,
+        )
+
+    return Validacao(
+        True, f"Aprovado! reg={reg:.2f}", score_regional=reg, padrao=padrao, codigo=Motivo.OK
+    )

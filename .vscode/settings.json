@@ -1,0 +1,25 @@
+{
+  "python.analysis.extraPaths": ["${workspaceFolder}/src"],
+  "python.analysis.typeCheckingMode": "basic",
+  "python.testing.pytestEnabled": true,
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestArgs": ["tests"],
+
+  "terminal.integrated.env.windows": { "PYTHONPATH": "${workspaceFolder}/src" },
+  "terminal.integrated.env.linux": { "PYTHONPATH": "${workspaceFolder}/src" },
+  "terminal.integrated.env.osx": { "PYTHONPATH": "${workspaceFolder}/src" },
+
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    "**/*.egg-info": true,
+    "build": true
+  },
+
+  "[python]": { "editor.rulers": [100], "editor.formatOnSave": false },
+  "[julia]": { "editor.rulers": [92] },
+  "[cpp]": { "editor.rulers": [100] },
+
+  "C_Cpp.default.cppStandard": "c++17",
+  "julia.enableTelemetry": false
+}

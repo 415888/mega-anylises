@@ -1,0 +1,62 @@
+[
+  {
+    "id": 1,
+    "numeros": [
+      4,
+      15,
+      26,
+      33,
+      37,
+      54
+    ],
+    "data": "08/08/2026 02:00:09",
+    "score_regional": 7.8,
+    "score_analise": 13.092,
+    "origem": "cli-combine"
+  },
+  {
+    "id": 2,
+    "numeros": [
+      15,
+      26,
+      33,
+      37,
+      54,
+      56
+    ],
+    "data": "08/08/2026 02:00:09",
+    "score_regional": 7.5,
+    "score_analise": 12.8887,
+    "origem": "cli-combine"
+  },
+  {
+    "id": 3,
+    "numeros": [
+      4,
+      7,
+      15,
+      26,
+      33,
+      56
+    ],
+    "data": "08/08/2026 02:00:09",
+    "score_regional": 7.6,
+    "score_analise": 12.6987,
+    "origem": "cli-combine"
+  },
+  {
+    "id": 4,
+    "numeros": [
+      9,
+      17,
+      26,
+      27,
+      36,
+      40
+    ],
+    "data": "08/08/2026 11:10:46",
+    "score_regional": 7.9,
+    "score_analise": 11.852,
+    "origem": "web-lote"
+  }
+]

@@ -1,0 +1,170 @@
+"""Regras de validação — a especificação executável do domínio."""
+
+from __future__ import annotations
+
+import itertools
+
+import pytest
+
+from megasena.core import validar
+from megasena.core.constants import PADROES_VALIDOS, PARES_PUROS, PRIMOS, UNIVERSO
+from megasena.core.geometry import COLUNA, LINHA, QUADRANTE, REGIAO, coordenada
+from megasena.core.reasons import Motivo
+from megasena.core.rules import RULESET_PADRAO, contar_grupos, score_regional
+
+
+# ---------------------------------------------------------------------------
+# Geometria
+# ---------------------------------------------------------------------------
+def test_coordenadas_dos_cantos():
+    assert coordenada(1) == (1, 6)      # topo-esquerda
+    assert coordenada(10) == (10, 6)    # topo-direita
+    assert coordenada(51) == (1, 1)     # base-esquerda
+    assert coordenada(60) == (10, 1)    # base-direita
+
+
+def test_toda_dezena_tem_regiao_com_peso():
+    for n in UNIVERSO:
+        assert REGIAO[n] in RULESET_PADRAO.peso_regiao
+
+
+def test_quadrantes_cobrem_o_universo():
+    assert set(QUADRANTE.values()) == {1, 2, 3, 4}
+
+
+# ---------------------------------------------------------------------------
+# Entradas malformadas
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "nums, codigo",
+    [
+        ([1, 2, 3], Motivo.QUANTIDADE),
+        ([1, 2, 3, 4, 5, 6, 7], Motivo.QUANTIDADE),
+        ([0, 2, 3, 4, 5, 7], Motivo.INTERVALO),
+        ([1, 2, 3, 4, 5, 61], Motivo.INTERVALO),
+        ([1, 1, 3, 4, 5, 7], Motivo.REPETIDO),
+    ],
+)
+def test_entradas_invalidas(nums, codigo):
+    v = validar(nums)
+    assert not v.ok
+    assert v.codigo == codigo
+
+
+def test_ordem_de_entrada_nao_importa():
+    a = [4, 15, 26, 33, 37, 54]
+    assert validar(a).codigo == validar(list(reversed(a))).codigo
+
+
+# ---------------------------------------------------------------------------
+# Regras geométricas
+# ---------------------------------------------------------------------------
+def test_pa_de_tres_consecutivos_reprova():
+    v = validar([1, 2, 3, 20, 40, 55])
+    assert not v.ok
+    assert v.codigo == Motivo.PA_CONSECUTIVA
+
+
+def test_dois_consecutivos_nao_reprovam_por_pa():
+    v = validar([1, 2, 20, 33, 45, 58])
+    assert v.codigo != Motivo.PA_CONSECUTIVA
+
+
+def test_cinco_na_mesma_linha_reprova(ruleset_geometrico):
+    # 1, 3, 5, 7 e 9 estão todos na linha do topo
+    v = validar([1, 3, 5, 7, 9, 55], ruleset_geometrico)
+    assert not v.ok
+    assert v.codigo == Motivo.LINHA_EXCEDIDA
+
+
+def test_tres_na_mesma_coluna_reprova(ruleset_geometrico):
+    # 1, 11 e 21 compartilham a coluna 1
+    v = validar([1, 11, 21, 35, 47, 58], ruleset_geometrico)
+    assert not v.ok
+    assert v.codigo == Motivo.COLUNA_EXCEDIDA
+
+
+def test_quatro_na_mesma_linha_e_aceito(ruleset_geometrico):
+    """O limite é 4 por linha — 4 não pode reprovar."""
+    v = validar([1, 3, 5, 9, 34, 57], ruleset_geometrico)
+    assert v.codigo != Motivo.LINHA_EXCEDIDA
+
+
+def test_tres_quadrantes_vazios_reprova(ruleset_geometrico):
+    # todas as dezenas no quadrante superior esquerdo
+    v = validar([1, 3, 12, 14, 25, 23], ruleset_geometrico)
+    assert not v.ok
+    assert v.codigo in {Motivo.QUADRANTE_EXCEDIDO, Motivo.QUADRANTES_VAZIOS}
+
+
+# ---------------------------------------------------------------------------
+# Grupos e padrões
+# ---------------------------------------------------------------------------
+def test_contar_grupos_soma_seis():
+    for jogo in [[4, 15, 26, 33, 37, 54], [2, 3, 5, 7, 11, 13], [1, 9, 21, 25, 27, 33]]:
+        assert sum(contar_grupos(jogo)) == 6
+
+
+def test_grupos_sao_disjuntos():
+    assert not (PRIMOS & PARES_PUROS)
+    assert len(PRIMOS) + len(PARES_PUROS) + len(
+        {n for n in UNIVERSO if n % 2 == 1 and n not in PRIMOS}
+    ) == 60
+
+
+def test_padroes_validos_somam_seis():
+    for padrao in PADROES_VALIDOS:
+        assert sum(padrao) == 6
+
+
+def test_jogo_aprovado_tem_padrao_permitido():
+    """Varre um pool até achar um jogo válido e confere o invariante."""
+    pool = [4, 7, 8, 9, 15, 19, 26, 28, 33, 37, 44, 48, 54, 56, 60]
+    for comb in itertools.combinations(pool, 6):
+        v = validar(comb)
+        if v.ok:
+            assert v.padrao in PADROES_VALIDOS
+            assert v.score_regional >= RULESET_PADRAO.score_regional_minimo
+            return
+    pytest.fail("nenhum jogo válido no pool de referência")
+
+
+# ---------------------------------------------------------------------------
+# Filtro de ímpares puros
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("alvo", [0, 1, 2])
+def test_filtro_impares_puros_e_respeitado(pool, alvo):
+    rs = RULESET_PADRAO.com_impares_puros(alvo)
+    encontrou = False
+    for comb in itertools.combinations(pool, 6):
+        v = validar(comb, rs)
+        if v.ok:
+            encontrou = True
+            assert contar_grupos(comb)[0] == alvo
+    assert encontrou, f"nenhum jogo com {alvo} ímpares puros"
+
+
+def test_filtro_impares_e_subconjunto_do_livre(pool):
+    livre = {c for c in itertools.combinations(pool, 6) if validar(c).ok}
+    uniao = set()
+    for alvo in (0, 1, 2):
+        rs = RULESET_PADRAO.com_impares_puros(alvo)
+        uniao |= {c for c in itertools.combinations(pool, 6) if validar(c, rs).ok}
+    assert uniao <= livre
+
+
+# ---------------------------------------------------------------------------
+# Score regional
+# ---------------------------------------------------------------------------
+def test_score_regional_e_soma_dos_pesos():
+    jogo = [4, 15, 26, 33, 37, 54]
+    esperado = sum(RULESET_PADRAO.peso_regiao[REGIAO[n]] for n in jogo)
+    assert score_regional(jogo) == pytest.approx(esperado)
+
+
+def test_ruleset_serializa_tabelas_completas():
+    d = RULESET_PADRAO.to_dict()
+    for chave in ("linha", "coluna", "quadrante", "regiao_id", "peso_regiao_por_numero"):
+        assert len(d[chave]) == 60, chave
+    assert d["linha"] == [LINHA[n] for n in UNIVERSO]
+    assert d["coluna"] == [COLUNA[n] for n in UNIVERSO]

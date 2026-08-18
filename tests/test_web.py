@@ -1,0 +1,337 @@
+"""API HTTP e importação de planilha.
+
+Pulados automaticamente se FastAPI/openpyxl não estiverem instalados —
+o núcleo do projeto não depende deles.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+fastapi = pytest.importorskip("fastapi", reason="fastapi não instalado")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from megasena.engine import MegaSenaEngine  # noqa: E402
+from megasena.web.api import criar_app  # noqa: E402
+
+POOL = [4, 7, 8, 9, 15, 19, 26, 28, 33, 37, 44, 48, 54, 56, 60]
+JOGO_VALIDO = [4, 15, 26, 33, 37, 54]
+
+
+@pytest.fixture
+def cliente(tmp_path):
+    engine = MegaSenaEngine(caminho_dados=tmp_path / "jogos.json", backend="python")
+    return TestClient(criar_app(engine))
+
+
+# ---------------------------------------------------------------------------
+# Metadados
+# ---------------------------------------------------------------------------
+def test_status_lista_backends(cliente):
+    r = cliente.get("/api/status")
+    assert r.status_code == 200
+    dados = r.json()
+    assert dados["backend_atual"] == "python"
+    assert any(b["nome"] == "python" and b["disponivel"] for b in dados["backends"])
+
+
+def test_matriz_tem_60_dezenas_coerentes(cliente):
+    dezenas = cliente.get("/api/matriz").json()["dezenas"]
+    assert len(dezenas) == 60
+    assert [d["n"] for d in dezenas] == list(range(1, 61))
+
+    d7 = next(d for d in dezenas if d["n"] == 7)
+    assert d7["primo"] is True
+    assert d7["par"] is False
+    assert d7["virada"] is True     # 7 pertence ao conjunto Virada
+
+    for d in dezenas:
+        assert 1 <= d["x"] <= 10
+        assert 1 <= d["y"] <= 6
+        assert d["quadrante"] in (1, 2, 3, 4)
+
+
+def test_index_e_estaticos_servidos(cliente):
+    assert cliente.get("/").status_code == 200
+    css = cliente.get("/static/app.css")
+    assert css.status_code == 200
+    assert "--verde" in css.text
+
+
+# ---------------------------------------------------------------------------
+# Validação
+# ---------------------------------------------------------------------------
+def test_validate_aprovado(cliente):
+    r = cliente.post("/api/validate", json={"dezenas": JOGO_VALIDO})
+    assert r.status_code == 200
+    dados = r.json()
+    assert dados["ok"] is True
+    assert dados["codigo"] == 0
+    assert dados["score_analise"] == pytest.approx(13.092, abs=1e-3)
+    assert sum(dados["padrao"]) == 6
+
+
+def test_validate_reprovado_traz_codigo(cliente):
+    dados = cliente.post("/api/validate", json={"dezenas": [1, 2, 3, 4, 5, 6]}).json()
+    assert dados["ok"] is False
+    assert dados["codigo"] == 4          # Motivo.PA_CONSECUTIVA
+    assert "PA" in dados["motivo"]
+
+
+@pytest.mark.parametrize(
+    "dezenas",
+    [
+        [1, 1, 3, 4, 5, 6],      # repetida
+        [0, 2, 3, 4, 5, 7],      # fora do intervalo
+        [1, 2, 3, 4, 5],         # faltando uma
+        [1, 2, 3, 4, 5, 6, 7],   # sobrando
+    ],
+)
+def test_validate_rejeita_entrada_malformada(cliente, dezenas):
+    assert cliente.post("/api/validate", json={"dezenas": dezenas}).status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Buscas
+# ---------------------------------------------------------------------------
+def test_combine_retorna_top_ordenado(cliente):
+    dados = cliente.post(
+        "/api/combine",
+        json={"pool": POOL, "top_k": 10, "impares_puros": 2, "excluir_salvos": False},
+    ).json()
+
+    assert dados["avaliados"] == 5005      # C(15,6)
+    assert dados["aprovados"] == 111
+    scores = [j["score_analise"] for j in dados["top"]]
+    assert scores == sorted(scores, reverse=True)
+    assert all("perfil" in j and "salvo" in j for j in dados["top"])
+
+
+def test_combine_rejeita_pool_pequeno(cliente):
+    assert cliente.post("/api/combine", json={"pool": [1, 2, 3]}).status_code == 422
+
+
+def test_diagnose_explica_pool_travado(cliente):
+    dados = cliente.post(
+        "/api/diagnose", json={"pool": [1, 3, 5, 11, 17, 21, 25, 31, 35, 41]}
+    ).json()
+
+    assert dados["aprovados"] == 0
+    assert len(dados["numeros_inuteis"]) == 10
+    assert dados["motivos"], "deveria listar os motivos de reprovação"
+    assert any("VIRADA" in s for s in dados["sugestoes"])
+
+
+def test_simulate(cliente):
+    dados = cliente.post("/api/simulate", json={"n": 5000, "top_k": 3, "seed": 1}).json()
+    assert dados["avaliados"] == 5000
+    assert 0 <= dados["aprovados"] <= 5000
+    assert len(dados["top"]) <= 3
+
+
+def test_troca_de_backend_invalido(cliente):
+    assert cliente.post("/api/backend", json={"nome": "cobol"}).status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Jogos salvos
+# ---------------------------------------------------------------------------
+def test_ciclo_salvar_listar(cliente):
+    assert cliente.get("/api/jogos").json()["total"] == 0
+
+    r = cliente.post("/api/jogos", json={"jogos": [JOGO_VALIDO], "origem": "teste"})
+    assert r.json()["salvos"] == 1
+
+    listagem = cliente.get("/api/jogos").json()
+    assert listagem["total"] == 1
+    assert listagem["jogos"][0]["numeros"] == JOGO_VALIDO
+
+    # duplicado não entra
+    repetido = cliente.post("/api/jogos", json={"jogos": [JOGO_VALIDO]}).json()
+    assert repetido["salvos"] == 0
+    assert repetido["recusados"]
+
+
+def test_nao_salva_jogo_reprovado(cliente):
+    r = cliente.post("/api/jogos", json={"jogos": [[1, 2, 3, 4, 5, 6]]}).json()
+    assert r["salvos"] == 0
+    assert "não aprovado" in r["recusados"][0]["motivo"].lower()
+
+
+def test_combine_exclui_salvos(cliente):
+    cliente.post("/api/jogos", json={"jogos": [JOGO_VALIDO]})
+    dados = cliente.post(
+        "/api/combine",
+        json={"pool": POOL, "top_k": 5, "impares_puros": 2, "excluir_salvos": True},
+    ).json()
+    assert JOGO_VALIDO not in [j["numeros"] for j in dados["top"]]
+
+
+# ---------------------------------------------------------------------------
+# Análise e probabilidades
+# ---------------------------------------------------------------------------
+def test_analyze_simulado(cliente):
+    dados = cliente.get("/api/analyze?fonte=simulado&n_simulado=300&usar_r=false").json()
+    assert dados["total_sorteios"] == 300
+    assert len(dados["frequencias"]) == 60
+    assert len(dados["matriz_pares"]) == 60
+    assert 0 <= dados["estatisticas"]["chi2_p"] <= 1
+
+
+def test_analyze_salvos_insuficientes(cliente):
+    assert cliente.get("/api/analyze?fonte=salvos").status_code == 400
+
+
+def test_probabilidades_somam_um(cliente):
+    faixas = cliente.get("/api/probabilidades").json()["faixas"]
+    assert sum(f["probabilidade"] for f in faixas) == pytest.approx(1.0)
+
+
+# ---------------------------------------------------------------------------
+# Importação de planilha
+# ---------------------------------------------------------------------------
+openpyxl = pytest.importorskip("openpyxl", reason="openpyxl não instalado")
+
+
+def _planilha_falsa(caminho, linhas, linha_hdr=1, col=1, titulo="2022"):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = titulo
+    ws.cell(linha_hdr, col, "Concurso")
+    ws.cell(linha_hdr, col + 1, "Datas do Sorteio")
+    for i, (concurso, data, dezenas) in enumerate(linhas, start=linha_hdr + 1):
+        ws.cell(i, col, concurso)
+        ws.cell(i, col + 1, data)
+        for k, d in enumerate(dezenas):
+            ws.cell(i, col + 2 + k, d)
+    wb.save(caminho)
+    return caminho
+
+
+def test_importa_planilha_simples(tmp_path):
+    from megasena.core.importers import importar_planilha
+
+    caminho = _planilha_falsa(
+        tmp_path / "p.xlsx",
+        [
+            (2441, "05/01/2022", [9, 41, 42, 46, 47, 54]),
+            (2442, "08/01/2022", [2, 7, 9, 25, 41, 49]),
+        ],
+    )
+    r = importar_planilha(caminho)
+    assert r.total == 2
+    assert r.intervalo == (2441, 2442)
+    assert r.sorteios[0].dezenas == [9, 41, 42, 46, 47, 54]   # já ordenado
+
+
+def test_importa_com_cabecalho_deslocado(tmp_path):
+    """O cabeçalho aparece em posições diferentes conforme o ano."""
+    from megasena.core.importers import importar_planilha
+
+    caminho = _planilha_falsa(
+        tmp_path / "p.xlsx",
+        [(2671, "04/01/2024", [16, 19, 43, 53, 57, 58])],
+        linha_hdr=6,
+        col=2,
+    )
+    assert importar_planilha(caminho).total == 1
+
+
+def test_importa_descarta_linhas_invalidas(tmp_path):
+    from megasena.core.importers import importar_planilha
+
+    caminho = _planilha_falsa(
+        tmp_path / "p.xlsx",
+        [
+            (2441, "05/01/2022", [9, 41, 42, 46, 47, 54]),   # válida
+            (2442, "08/01/2022", [9, 9, 42, 46, 47, 54]),    # repetida
+            (2443, "12/01/2022", [9, 41, 42, 46, 47, 99]),   # fora do intervalo
+            (2444, "15/01/2022", [9, 41, 42, None, 47, 54]), # vazia
+        ],
+    )
+    r = importar_planilha(caminho)
+    assert r.total == 1
+    assert r.linhas_descartadas == 3
+
+
+def test_aba_sem_cabecalho_e_ignorada(tmp_path):
+    from megasena.core.importers import importar_planilha
+
+    wb = openpyxl.Workbook()
+    wb.active.title = "Análise"
+    wb.active["B4"] = "Mais frequentes"
+    wb.save(tmp_path / "p.xlsx")
+
+    r = importar_planilha(tmp_path / "p.xlsx")
+    assert r.total == 0
+    assert "Análise" in r.abas_ignoradas
+
+
+def test_historico_salva_e_recarrega(tmp_path):
+    from megasena.core.importers import (
+        carregar_historico,
+        historico_disponivel,
+        importar_planilha,
+        salvar_historico,
+    )
+
+    caminho = _planilha_falsa(
+        tmp_path / "p.xlsx",
+        [(2441, "05/01/2022", [9, 41, 42, 46, 47, 54])],
+    )
+    r = importar_planilha(caminho)
+    destino = salvar_historico(r, tmp_path / "hist.json")
+
+    assert carregar_historico(destino) == [[9, 41, 42, 46, 47, 54]]
+    meta = historico_disponivel(destino)
+    assert meta["total"] == 1
+    assert meta["concurso_inicial"] == 2441
+
+
+def test_carregar_historico_ignora_json_de_jogos(tmp_path):
+    """Um jogos_megasena.json não deve ser confundido com histórico oficial."""
+    from megasena.core.importers import carregar_historico
+
+    caminho = tmp_path / "jogos.json"
+    caminho.write_text(json.dumps([{"id": 1, "numeros": [1, 2, 3, 4, 5, 6]}]))
+    assert carregar_historico(caminho) == []
+
+
+def test_importacao_nao_e_quadratica(tmp_path):
+    """Regressão: `ws.cell()` em workbook read_only reprocessa o XML a cada
+    acesso, tornando a leitura quadrática — 200 linhas passavam de 90s.
+    O leitor deve percorrer cada aba uma única vez."""
+    import time
+
+    linhas = [
+        (2400 + i, f"{(i % 28) + 1:02d}/01/2022", sorted(((i * 7 + k * 11) % 60) + 1 for k in range(6)))
+        for i in range(220)
+    ]
+    # remove as que dariam dezenas repetidas pela aritmética modular
+    linhas = [ln for ln in linhas if len(set(ln[2])) == 6]
+
+    caminho = _planilha_falsa(tmp_path / "grande.xlsx", linhas)
+
+    from megasena.core.importers import importar_planilha
+
+    inicio = time.perf_counter()
+    r = importar_planilha(caminho)
+    decorrido = time.perf_counter() - inicio
+
+    assert r.total == len(linhas)
+    assert decorrido < 10, f"importação levou {decorrido:.1f}s — leitura voltou a ser quadrática?"
+
+
+def test_analyzer_le_planilha_direto(tmp_path):
+    from megasena.analysis import MegaSenaAnalyzer
+
+    caminho = _planilha_falsa(
+        tmp_path / "p.xlsx",
+        [
+            (2441, "05/01/2022", [9, 41, 42, 46, 47, 54]),
+            (2442, "08/01/2022", [2, 7, 9, 25, 41, 49]),
+        ],
+    )
+    assert len(MegaSenaAnalyzer.de_arquivo(caminho).sorteios) == 2

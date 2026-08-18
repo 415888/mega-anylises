@@ -1,0 +1,296 @@
+# Mega-Sena — análise combinatória e estatística aplicada
+
+Projeto poliglota (Python + C++ + Julia + R) com **um único ponto de entrada**.
+
+> **Aviso.** Material educacional. A Mega-Sena tem sorteios independentes: nenhuma
+> análise do passado altera a probabilidade de um sorteio futuro. A chance de sena
+> é 1 em 50.063.860 por bilhete, qualquer que seja a estratégia de escolha.
+
+---
+
+## Rodar
+
+```bash
+pip install -r requirements.txt
+python run.py
+```
+
+Abre o **front-end web** em `http://127.0.0.1:8000`. No VSCode: abra a pasta e
+pressione **F5** → `▶ Run — Front-end web`.
+
+O `run.py` insere `src/` no `sys.path`, então não é preciso configurar `PYTHONPATH`
+nem instalar o pacote.
+
+### O front-end
+
+Cinco abas, todas ligadas ao mesmo motor:
+
+| Aba | O que faz |
+|---|---|
+| **Jogar** | matriz 6×10 clicável, validação de um jogo com o motivo exato da reprovação, probabilidades exatas |
+| **Buscar** | enumeração de combinações, Monte Carlo e diagnóstico de conjunto travado |
+| **Análise** | testes de hipótese, gráfico de frequências, extremos e padrões |
+| **Salvos** | seus jogos gravados; clique numa linha para recarregá-la na matriz |
+| **Dados & motores** | importação da planilha e estado de cada linguagem |
+
+O seletor de motor no topo troca entre Python, C++ e Julia em tempo real —
+útil para ver na prática a diferença de desempenho no mesmo problema.
+
+### Subcomandos
+
+```bash
+python run.py                     # front-end web (padrão)
+python run.py gui                 # interface Tkinter (desktop)
+python run.py importar            # lê data/planilhas/*.xlsx -> histórico JSON
+python run.py doctor              # o que está instalado da toolchain
+python run.py build               # compila o kernel C++
+python run.py validate 4 15 26 33 37 54
+python run.py combine 4 7 8 9 15 19 26 28 33 37 44 48 54 56 60 --impares 2 --top 15
+python run.py diagnose 1 3 5 11 17 21 25 31 35 41
+python run.py simulate -n 1000000 --top 10
+python run.py analyze --arquivo data/historico_oficial.json --graficos
+python run.py benchmark           # compara os backends no mesmo problema
+python run.py probs               # tabela de probabilidades exatas
+```
+
+Opções globais: `--backend {auto,python,cpp,julia}` e `--dados CAMINHO`.
+Para o web: `--porta`, `--host`, `--sem-navegador`.
+
+A API fica documentada em `http://127.0.0.1:8000/api/docs`.
+
+---
+
+## Arquitetura
+
+```
+run.py                    entrada única (GUI ou CLI)
+src/megasena/
+├── config.py             caminhos e variáveis de ambiente
+├── cli.py                subcomandos
+├── engine.py             casos de uso (combinar, simular, diagnosticar, salvar)
+├── analysis.py           estatística descritiva e inferencial
+├── reporting.py          relatório em texto, painel de gráficos, exportação
+├── core/                 ← domínio puro, sem UI e sem numpy
+│   ├── constants.py      universo, primos, padrões válidos, pesos regionais
+│   ├── historical.py     séries históricas (Virada, 12 meses, FREQ 2025)
+│   ├── geometry.py       matriz 6x10: coordenada, região, quadrante
+│   ├── rules.py          RuleSet + validar()  ← especificação executável
+│   ├── scoring.py        score heurístico
+│   ├── reasons.py        códigos de reprovação (contrato entre linguagens)
+│   ├── models.py         Jogo, JogoPontuado, Validacao, ResultadoBusca
+│   ├── importers.py      leitura das planilhas .xlsx de acompanhamento
+│   └── repository.py     persistência única do jogos_megasena.json
+├── web/                  ← front-end
+│   ├── api.py            rotas FastAPI sobre o engine
+│   └── static/           index.html, app.css, app.js (sem build, sem framework)
+├── backends/             ← estratégias de cálculo intercambiáveis
+│   ├── base.py           contrato
+│   ├── python_backend.py referência (sempre disponível)
+│   ├── cpp_backend.py    compila e conversa com o kernel C++
+│   ├── julia_backend.py  conversa com o kernel Julia
+│   ├── r_backend.py      testes de hipótese em R
+│   └── process.py        ponte JSON via stdin/stdout
+└── ui/tk_app.py          GUI Tkinter (hub)
+
+native/
+├── cpp/megasena_kernel.cpp   enumeração + Monte Carlo (C++17, sem dependências)
+├── julia/kernel.jl           Monte Carlo + estimativa intervalar
+└── r/stats_tests.R           qui-quadrado, Shapiro, KS, Anderson, binomial+Holm
+
+tests/                    pytest, incluindo paridade entre linguagens
+```
+
+### Por que cada linguagem
+
+| Linguagem | Papel | Motivo |
+|---|---|---|
+| **Python** | núcleo, GUI, orquestração, referência | expressividade; é a especificação executável das regras |
+| **C++** | enumeração combinatória e Monte Carlo | laço quente puro — ~300x mais rápido que o Python |
+| **Julia** | Monte Carlo + estimativa intervalar | código numérico legível e rápido; devolve IC de Wald 95% |
+| **R** | testes de hipótese | implementações canônicas de `chisq.test`, `shapiro.test`, `binom.test` + Holm |
+
+**Nenhuma delas é obrigatória.** O backend Python está sempre disponível; os
+demais são detectados em tempo de execução e, se faltarem, o app segue
+funcionando. `python run.py doctor` mostra o estado de cada um.
+
+### Como a duplicação de lógica é controlada
+
+O risco real de um projeto poliglota é a mesma regra divergir entre linguagens.
+Três mecanismos evitam isso:
+
+1. **Só o algoritmo é reimplementado, nunca os dados.** `RuleSet.to_dict()`
+   serializa todos os conjuntos, limiares, pesos e tabelas geométricas; C++ e
+   Julia recebem esse JSON e apenas executam o laço. Mudar um limiar em
+   `core/rules.py` muda os três backends de uma vez.
+2. **Códigos de motivo em vez de strings.** `core/reasons.py` define o contrato;
+   os kernels devolvem um inteiro e a mensagem em português é montada em Python.
+3. **Testes de paridade** (`tests/test_parity.py`) comparam contagens, Top-K,
+   scores e motivos de cada backend nativo contra o Python. Divergência quebra a
+   suíte. Backends ausentes são pulados, não falham.
+
+Detalhe de precisão: as somas do score associam em ordem diferente em cada
+linguagem, produzindo ruído de ~1e-15. Por isso a chave de ordenação é
+`(score arredondado em 9 casas, dezenas)` — o desempate lexicográfico garante
+Top-K idêntico nos três.
+
+---
+
+## Toolchain opcional
+
+| | Instalação | Verificar |
+|---|---|---|
+| C++ | `g++` ou `clang++` no PATH | `python run.py build` |
+| Julia | [julialang.org](https://julialang.org) + `julia -e 'using Pkg; Pkg.add("JSON")'` | `python run.py doctor` |
+| R | [r-project.org](https://www.r-project.org) + `install.packages(c("jsonlite","nortest"))` | `python run.py doctor` |
+
+No VSCode as tarefas de instalação estão em **Terminal → Run Task**.
+
+---
+
+## O que mudou em relação ao código original
+
+| Antes | Agora |
+|---|---|
+| Dois scripts isolados, cada um com seu parser do JSON | `JogoRepository` único, tolerante aos formatos legados |
+| Regras e score dentro da classe da GUI | `core/` puro, testável e reutilizável |
+| Busca no laço do Tk (`root.after`), UI congelando | thread separada + barra de progresso |
+| `plt.show()` bloqueando dentro da lógica | `reporting.plotar()` com `salvar_em` / `mostrar` |
+| Sem testes | 85 testes, incluindo paridade entre linguagens |
+| Sem ponto de entrada | `run.py` / `python -m megasena` |
+| Só interface desktop | front-end web + GUI Tkinter, sobre o mesmo motor |
+| Planilha usada à mão | importador que valida linha a linha |
+
+Comportamento de domínio preservado: as regras, os pesos regionais, os padrões
+válidos e a heurística de score são exatamente os mesmos do app original.
+
+---
+
+## Testes
+
+```bash
+python -m pytest tests -v
+```
+
+Ou pelo painel **Testing** do VSCode (já configurado em `.vscode/settings.json`).
+
+---
+
+## GitLab
+
+Na criação do projeto, deixe **"Nenhuma implantação planejada"** — o campo só
+serve para o GitLab sugerir templates, e este projeto roda localmente.
+
+```bash
+git init
+git add .
+git commit -m "Projeto Mega-Sena: núcleo poliglota, front-end web e análise"
+git remote add origin git@gitlab.com:SEU_USUARIO/megasena.git
+git push -u origin main
+```
+
+### O pipeline
+
+`.gitlab-ci.yml` roda a cada push, em três estágios:
+
+| Estágio | Job | O que faz |
+|---|---|---|
+| qualidade | `lint` | pyflakes: falha em segundos se houver nome indefinido |
+| testes | `testes:python` | suíte completa, publicada como relatório JUnit na interface |
+| testes | `testes:paridade-cpp` | compila o kernel C++ e **exige resultado idêntico ao Python** |
+| testes | `testes:versoes` | mesma suíte em Python 3.10, 3.11 e 3.12, em paralelo |
+| relatório | `relatorio:analise` | importa a planilha e publica gráficos e CSVs como artefatos |
+
+O job de paridade é o que justifica ter CI aqui: ele é a rede de proteção da
+arquitetura poliglota. Se uma alteração nas regras em `core/rules.py` não for
+refletida no kernel C++, os dois backends divergem e o pipeline quebra — em vez
+de a divergência aparecer silenciosamente num resultado de busca.
+
+`relatorio:analise` roda no branch padrão e em merge requests; nos demais
+branches fica disponível como job manual.
+
+### O que vai (e o que não vai) para o repositório
+
+Versionado: código, testes, configuração, e a **planilha original** em
+`data/planilhas/` — ela é a fonte da verdade.
+
+Ignorado, por serem derivados regeráveis: `build/` (kernel compilado),
+`output/` (gráficos e CSVs) e `data/historico_oficial.json` (gerado por
+`run.py importar`, tanto pelo botão na interface quanto pelo pipeline).
+
+Total: 52 arquivos, cerca de 600 KB.
+
+---
+
+## Planilha de acompanhamento
+
+`data/planilhas/MEGA SENA 2022.xlsx` fica intacto no projeto. A importação é
+sempre explícita — pelo botão na aba **Dados & motores** ou por `run.py importar` —
+e grava um arquivo separado (`data/historico_oficial.json`), sem tocar nos seus
+jogos salvos.
+
+O leitor não assume posições fixas: ele *procura* a coluna `Concurso` em cada aba
+e valida linha a linha contra as regras do domínio. Por isso lida com o cabeçalho
+em linhas e colunas diferentes a cada ano, e ignora sozinho as abas de análise,
+as linhas de resumo e as células mescladas.
+
+Resultado com a planilha atual:
+
+| Aba | Sorteios |
+|---|---|
+| 2022 | 110 |
+| 2023 | 119 |
+| 2024 | 140 |
+| 2025 | 144 |
+| **total** | **513** (concursos 2441–2954) |
+
+Abas ignoradas por não terem coluna `Concurso`: `2026` (ainda vazia), `JOGOS`,
+`J_2025`, `Planilha3`, `Planilha1`.
+
+### O que os 513 sorteios reais mostram
+
+Rodando `analyze` sobre eles: χ² p = 0,735 → **não se rejeita a hipótese de
+uniformidade**. A entropia observada é 5,8947 de 5,9069 bits possíveis (99,79%
+do máximo) e o índice de Gini fica em 0,072.
+
+Ou seja: as diferenças de frequência entre dezenas ao longo de quatro anos são
+exatamente do tamanho que o acaso produz. As classificações de "quente" e "frio"
+descrevem o passado — não indicam probabilidade futura.
+
+---
+
+## Design
+
+A paleta veio da própria planilha, por contagem de células:
+
+| Cor | Uso no .xlsx | Papel na interface |
+|---|---|---|
+| `#92D050` verde | 1321 células | identidade, estados positivos |
+| `#FF0000` vermelho | 918 | dezenas ímpares, reprovações |
+| `#FFC000` âmbar | 617 | dezenas primas, alertas |
+| `#0070C0` azul | 88 | dezenas pares |
+| `#002060` navy | 37 | reserva de contraste |
+
+A moldura (fundo, texto, cartões) usa neutros quentes de baixo contraste
+cromático, para que as cores fortes fiquem reservadas aos dados — que é como
+elas funcionam na planilha original. Os tons de fundo de texto foram rebaixados
+o suficiente para passar em WCAG 2.1 AA: todos os pares verificados ficam entre
+4,01:1 e 16,70:1.
+
+---
+
+## Formatos de dados
+
+`data/jogos_megasena.json` — lista de objetos:
+
+```json
+[{"id": 1, "numeros": [4,15,26,33,37,54], "data": "08/08/2026 02:00:09",
+  "score_regional": 7.8, "score_analise": 13.092, "origem": "cli-combine"}]
+```
+
+Histórico em texto (`analyze --arquivo`), um sorteio por linha:
+
+```
+04 15 26 33 37 54
+2023-01-01 10 20 30 40 50 60
+7,8,9,10,11,12
+```

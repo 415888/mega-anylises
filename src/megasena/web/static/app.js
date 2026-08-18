@@ -1,0 +1,760 @@
+/* =====================================================================
+   Mega-Sena — front-end
+
+   Sem framework nem build: o servidor é local e a superfície é pequena.
+   Estado central em `estado`, render por função pura sobre innerHTML.
+   ===================================================================== */
+
+'use strict';
+
+const estado = {
+  matriz: [],            // metadados das 60 dezenas, vindos de /api/matriz
+  selecionadas: new Set(),
+  imparesPuros: 2,       // null = livre
+  ultimaAnalise: null,
+  ultimaBusca: null,
+  status: null,
+  ocupado: false,
+};
+
+const $  = (s, raiz = document) => raiz.querySelector(s);
+const $$ = (s, raiz = document) => [...raiz.querySelectorAll(s)];
+
+const fmt      = n => (n ?? 0).toLocaleString('pt-BR');
+const fmtDec   = (n, c = 2) => (n ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
+const fmtPct   = (n, c = 3) => `${fmtDec((n ?? 0) * 100, c)}%`;
+const dd       = n => String(n).padStart(2, '0');
+const escapar  = t => String(t ?? '').replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ------------------------------------------------------------------ rede */
+async function api(rota, opcoes = {}) {
+  const resposta = await fetch(`/api${rota}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opcoes,
+  });
+  let corpo;
+  try { corpo = await resposta.json(); } catch { corpo = null; }
+
+  if (!resposta.ok) {
+    const detalhe = corpo?.detail;
+    throw new Error(
+      typeof detalhe === 'string' ? detalhe
+        : Array.isArray(detalhe) ? detalhe.map(d => d.msg).join('; ')
+          : `Erro ${resposta.status}`
+    );
+  }
+  return corpo;
+}
+
+const post = (rota, dados) => api(rota, { method: 'POST', body: JSON.stringify(dados) });
+
+/* --------------------------------------------------------------- torradas */
+function torrada(mensagem, tipo = 'ok') {
+  const el = document.createElement('div');
+  el.className = `torrada ${tipo}`;
+  el.textContent = mensagem;
+  $('#torradas').appendChild(el);
+  setTimeout(() => {
+    el.style.transition = 'opacity .25s, transform .25s';
+    el.style.opacity = '0';
+    el.style.transform = 'translateX(18px)';
+    setTimeout(() => el.remove(), 250);
+  }, 4200);
+}
+
+/* Executa uma ação assíncrona travando o botão e mostrando spinner. */
+async function comCarregamento(botao, acao) {
+  if (estado.ocupado) { torrada('Já existe um cálculo em andamento.', 'aviso'); return; }
+  estado.ocupado = true;
+
+  const original = botao?.innerHTML;
+  if (botao) { botao.disabled = true; botao.innerHTML = '<span class="carregando"></span> calculando…'; }
+
+  try {
+    return await acao();
+  } catch (erro) {
+    torrada(erro.message, 'erro');
+    return null;
+  } finally {
+    estado.ocupado = false;
+    if (botao) { botao.disabled = false; botao.innerHTML = original; }
+  }
+}
+
+/* ================================================================= MATRIZ */
+function classeDezena(n) {
+  const info = estado.matriz[n - 1];
+  if (!info) return 'impar';
+  return info.primo ? 'primo' : info.par ? 'par' : 'impar';
+}
+
+/* Traços grossos que reproduzem o desenho da planilha.
+   Coordenadas em índices de grade: linha 0 no topo (dezenas 1..10),
+   coluna 0 à esquerda.
+
+     - eixo vertical   entre as colunas 4 e 5  (dezenas 5 | 6)
+     - eixo horizontal entre as linhas  2 e 3  (dezenas 30 | 31)
+     - retângulo em volta da submatriz 4x8: linhas 1..4, colunas 1..8
+
+   Usa box-shadow inset porque `border` mudaria o tamanho da célula e
+   somaria espessura com a borda da vizinha. */
+const SUB = { i0: 1, i1: 4, j0: 1, j1: 8 };
+const TRACO = '3px';
+
+function bordasDaCelula(i, j) {
+  const cor = 'var(--grade-forte)';
+  const s = [];
+
+  if (j === 4) s.push(`inset -${TRACO} 0 0 ${cor}`);
+  if (j === 5) s.push(`inset ${TRACO} 0 0 ${cor}`);
+  if (i === 2) s.push(`inset 0 -${TRACO} 0 ${cor}`);
+  if (i === 3) s.push(`inset 0 ${TRACO} 0 ${cor}`);
+
+  const dentroLinhas = i >= SUB.i0 && i <= SUB.i1;
+  const dentroColunas = j >= SUB.j0 && j <= SUB.j1;
+
+  if (dentroColunas && i === SUB.i0) s.push(`inset 0 ${TRACO} 0 ${cor}`);
+  if (dentroColunas && i === SUB.i1) s.push(`inset 0 -${TRACO} 0 ${cor}`);
+  if (dentroLinhas && j === SUB.j0) s.push(`inset ${TRACO} 0 0 ${cor}`);
+  if (dentroLinhas && j === SUB.j1) s.push(`inset -${TRACO} 0 0 ${cor}`);
+
+  return [...new Set(s)].join(', ');
+}
+
+async function montarMatriz() {
+  const dados = await api('/matriz');
+  estado.matriz = dados.dezenas;
+
+  $('#matriz').innerHTML = estado.matriz.map(d => {
+    const i = 6 - d.y;      // linha da grade, 0 no topo
+    const j = d.x - 1;      // coluna da grade, 0 à esquerda
+    const sombra = bordasDaCelula(i, j);
+    const marcas = [d.virada ? '★' : '', d.top10 ? '▲' : '', d.bot10 ? '▼' : ''].join('');
+
+    return `<button class="dezena" data-n="${d.n}" type="button"
+      ${sombra ? `style="box-shadow:${sombra}"` : ''}
+      title="Dezena ${dd(d.n)} — região ${d.regiao}, quadrante ${d.quadrante}${d.primo ? ', primo' : ''}${d.virada ? ', conjunto Virada' : ''}"
+      aria-pressed="false">${dd(d.n)}${marcas ? `<span class="marcador">${marcas}</span>` : ''}</button>`;
+  }).join('');
+
+  $('#matriz').addEventListener('click', evento => {
+    const botao = evento.target.closest('.dezena');
+    if (botao) alternarDezena(Number(botao.dataset.n));
+  });
+}
+
+function alternarDezena(n) {
+  estado.selecionadas.has(n) ? estado.selecionadas.delete(n) : estado.selecionadas.add(n);
+  renderSelecao();
+}
+
+function renderSelecao() {
+  const nums = [...estado.selecionadas].sort((a, b) => a - b);
+
+  $$('#matriz .dezena').forEach(botao => {
+    const n = Number(botao.dataset.n);
+    const sel = estado.selecionadas.has(n);
+    botao.classList.toggle('sel', sel);
+    botao.classList.toggle(classeDezena(n), sel);
+    botao.setAttribute('aria-pressed', String(sel));
+    if (!sel) botao.classList.remove('primo', 'par', 'impar');
+  });
+
+  $('#jogo-selecionado').innerHTML = nums
+    .map(n => `<span class="bola ${classeDezena(n)}">${dd(n)}</span>`).join('');
+
+  $('#txt-selecao').textContent = nums.length === 0
+    ? 'Nenhuma dezena selecionada.'
+    : `${nums.length} dezena${nums.length > 1 ? 's' : ''} selecionada${nums.length > 1 ? 's' : ''}` +
+      (nums.length === 6 ? ' — pronto para validar.' : nums.length < 6
+        ? ` — faltam ${6 - nums.length} para um jogo.`
+        : ' — use a aba Buscar para enumerar combinações.');
+
+  $('#b-validar').disabled = nums.length !== 6;
+  $('#b-salvar-jogo').disabled = true;
+  $('#i-pool').value = nums.map(dd).join(' ');
+  atualizarDicaPool();
+
+  if (nums.length !== 6) $('#res-validacao').innerHTML = '';
+}
+
+function lerPool() {
+  return ($('#i-pool').value.match(/\d+/g) || [])
+    .map(Number).filter(n => n >= 1 && n <= 60);
+}
+
+function atualizarDicaPool() {
+  const pool = [...new Set(lerPool())];
+  const dica = $('#dica-pool');
+  if (pool.length === 0) { dica.textContent = 'Separe por espaço ou vírgula.'; return; }
+
+  const combinacoes = pool.length >= 6 ? binomial(pool.length, 6) : 0;
+  dica.textContent = pool.length < 6
+    ? `${pool.length} dezenas — mínimo 6.`
+    : pool.length > 20
+      ? `${pool.length} dezenas — máximo 20.`
+      : `${pool.length} dezenas → ${fmt(combinacoes)} combinações a avaliar.`;
+}
+
+function binomial(n, k) {
+  let r = 1;
+  for (let i = 0; i < k; i++) r = r * (n - i) / (i + 1);
+  return Math.round(r);
+}
+
+/* ============================================================== VALIDAÇÃO */
+async function validarJogo() {
+  const dezenas = [...estado.selecionadas].sort((a, b) => a - b);
+  const r = await comCarregamento($('#b-validar'), () => post('/validate', { dezenas }));
+  if (!r) return;
+
+  $('#res-validacao').innerHTML = r.ok
+    ? `<div class="aviso ok">
+         <strong>Jogo aprovado.</strong>
+         <div class="metricas" style="margin-top:12px">
+           <div class="metrica"><div class="rotulo">Score de análise</div><div class="valor">${fmtDec(r.score_analise, 3)}</div></div>
+           <div class="metrica"><div class="rotulo">Score regional</div><div class="valor">${fmtDec(r.score_regional)}</div></div>
+           <div class="metrica"><div class="rotulo">Padrão</div><div class="valor">${r.padrao.join('·')}</div>
+             <div class="nota">ímpar puro · par puro · primo</div></div>
+         </div>
+         <p style="margin:12px 0 0">
+           Frequência 2025: ${r.perfil.t10} no top 10, ${r.perfil.b10} no bottom 10.
+           ${r.salvo ? '<br><em>Este jogo já está salvo.</em>' : ''}
+         </p>
+       </div>`
+    : `<div class="aviso erro"><strong>Reprovado.</strong><br>${escapar(r.motivo)}</div>`;
+
+  $('#b-salvar-jogo').disabled = !r.ok || r.salvo;
+}
+
+async function salvarJogoAtual() {
+  const dezenas = [...estado.selecionadas].sort((a, b) => a - b);
+  const r = await comCarregamento($('#b-salvar-jogo'), () => post('/jogos', { jogos: [dezenas], origem: 'web' }));
+  if (!r) return;
+
+  if (r.salvos) {
+    torrada(`Jogo salvo. Total: ${r.total}.`);
+    $('#b-salvar-jogo').disabled = true;
+    carregarSalvos();
+    carregarStatus();
+  } else {
+    torrada(r.recusados[0]?.motivo || 'Não foi possível salvar.', 'aviso');
+  }
+}
+
+/* ================================================================= BUSCAS */
+function paramsPool() {
+  const pool = [...new Set(lerPool())].sort((a, b) => a - b);
+  if (pool.length < 6 || pool.length > 20) {
+    torrada('Informe de 6 a 20 dezenas distintas.', 'erro');
+    return null;
+  }
+  return {
+    pool,
+    top_k: Math.max(1, Math.min(100, Number($('#i-topk').value) || 15)),
+    impares_puros: estado.imparesPuros,
+    excluir_salvos: $('#c-excluir').checked,
+  };
+}
+
+async function combinar() {
+  const p = paramsPool();
+  if (!p) return;
+  const r = await comCarregamento($('#b-combinar'), () => post('/combine', p));
+  if (r) { estado.ultimaBusca = r; renderBusca(r, `Enumeração de C(${p.pool.length}, 6)`); }
+}
+
+async function simular() {
+  const n = Math.max(1, Number($('#i-n').value) || 100000);
+  const r = await comCarregamento($('#b-simular'), () => post('/simulate', { n, top_k: 10 }));
+  if (r) { estado.ultimaBusca = r; renderBusca(r, `Monte Carlo de ${fmt(n)} jogos`); }
+}
+
+async function diagnosticar() {
+  const p = paramsPool();
+  if (!p) return;
+  const r = await comCarregamento($('#b-diagnosticar'), () => post('/diagnose', { ...p, top_k: 10 }));
+  if (r) { estado.ultimaBusca = r; renderDiagnostico(r); }
+}
+
+function renderMetricasBusca(r) {
+  const ic = r.ic95_inferior !== undefined
+    ? `<div class="metrica"><div class="rotulo">IC 95% da taxa</div>
+         <div class="valor" style="font-size:17px">${fmtPct(r.ic95_inferior, 2)} – ${fmtPct(r.ic95_superior, 2)}</div>
+         <div class="nota">intervalo de Wald (Julia)</div></div>`
+    : '';
+
+  return `<div class="metricas">
+    <div class="metrica"><div class="rotulo">Avaliados</div><div class="valor">${fmt(r.avaliados)}</div></div>
+    <div class="metrica destaque"><div class="rotulo">Aprovados</div><div class="valor">${fmt(r.aprovados)}</div>
+      <div class="nota">${fmtPct(r.taxa_aprovacao)} do total</div></div>
+    <div class="metrica"><div class="rotulo">Tempo</div><div class="valor">${fmtDec(r.segundos, 3)}s</div>
+      <div class="nota">motor ${escapar(r.backend)}</div></div>
+    ${ic}
+  </div>`;
+}
+
+function tabelaJogos(jogos, idTabela) {
+  if (!jogos.length) {
+    return '<div class="vazio"><span class="icone">∅</span>Nenhum jogo aprovado com estes parâmetros.</div>';
+  }
+
+  const linhas = jogos.map((j, i) => `
+    <tr>
+      <td class="num">${i + 1}</td>
+      <td><div class="jogo">${j.numeros.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div></td>
+      <td class="num">${fmtDec(j.score_analise, 3)}</td>
+      <td class="num">${fmtDec(j.score_regional)}</td>
+      <td class="num">${j.perfil.t10}/${j.perfil.b10}</td>
+      <td>${j.salvo
+        ? '<span class="selo ok">salvo</span>'
+        : `<button class="botao botao-sutil" data-salvar="${j.numeros.join(',')}">salvar</button>`}</td>
+    </tr>`).join('');
+
+  return `<div class="rolavel"><table id="${idTabela}">
+    <thead><tr>
+      <th>#</th><th>Dezenas</th><th>Score</th><th>Regional</th>
+      <th title="quantas do top 10 / bottom 10 de frequência">T10/B10</th><th></th>
+    </tr></thead>
+    <tbody>${linhas}</tbody>
+  </table></div>
+  <div class="linha-botoes" style="margin-top:14px">
+    <button class="botao botao-verde" id="b-salvar-todos">Salvar todos os ${jogos.length}</button>
+  </div>`;
+}
+
+function renderBusca(r, titulo) {
+  $('#txt-resultado-sub').textContent = `${titulo} — motor ${r.backend}.`;
+  $('#res-busca').innerHTML = renderMetricasBusca(r) +
+    '<h3 class="secao-titulo">Melhores jogos</h3>' + tabelaJogos(r.top, 'tab-busca');
+  ligarBotoesSalvar(r.top);
+}
+
+function renderDiagnostico(r) {
+  $('#txt-resultado-sub').textContent = `Diagnóstico do conjunto — motor ${r.backend}.`;
+
+  const inuteis = r.numeros_inuteis.length
+    ? `<div class="aviso"><strong>${r.numeros_inuteis.length} dezena(s) nunca aparecem em jogo válido:</strong>
+         <div class="jogo" style="margin-top:9px">
+           ${r.numeros_inuteis.map(n => `<span class="bola sm" style="background:var(--tinta)">${dd(n)}</span>`).join('')}
+         </div>
+       </div>`
+    : '<div class="aviso ok">Todas as dezenas do conjunto participam de ao menos um jogo válido.</div>';
+
+  const motivos = r.motivos.length
+    ? `<table><thead><tr><th>Regra que barrou</th><th class="num">Combinações</th><th style="width:34%"></th></tr></thead>
+       <tbody>${r.motivos.slice(0, 10).map(m => `
+         <tr><td>${escapar(m.motivo)}</td><td class="num">${fmt(m.quantidade)}</td>
+         <td><div class="barra" style="width:${(m.quantidade / r.motivos[0].quantidade * 100).toFixed(1)}%"></div></td></tr>`).join('')}
+       </tbody></table>`
+    : '';
+
+  $('#res-busca').innerHTML = renderMetricasBusca(r) + inuteis +
+    '<h3 class="secao-titulo">Por que as combinações foram reprovadas</h3>' + motivos +
+    '<h3 class="secao-titulo">Sugestões</h3>' +
+    `<div class="aviso info">${r.sugestoes.map(escapar).join('<br>')}</div>` +
+    '<h3 class="secao-titulo">Melhores jogos válidos</h3>' + tabelaJogos(r.top, 'tab-diag');
+
+  ligarBotoesSalvar(r.top);
+  pintarMatriz({ inuteis: r.numeros_inuteis, vistos: r.numeros_vistos });
+}
+
+function pintarMatriz({ inuteis = [], vistos = [], quentes = [], frias = [] }) {
+  const cInut = new Set(inuteis), cVis = new Set(vistos);
+  const cQ = new Set(quentes), cF = new Set(frias);
+
+  $$('#matriz .dezena').forEach(botao => {
+    const n = Number(botao.dataset.n);
+    botao.classList.toggle('inutil', cInut.has(n));
+    botao.classList.toggle('vista', cVis.has(n) && !cInut.has(n));
+    botao.classList.toggle('quente', cQ.has(n));
+    botao.classList.toggle('fria', cF.has(n));
+  });
+}
+
+function ligarBotoesSalvar(jogos) {
+  $$('[data-salvar]').forEach(botao => {
+    botao.addEventListener('click', async () => {
+      const dezenas = botao.dataset.salvar.split(',').map(Number);
+      const r = await post('/jogos', { jogos: [dezenas], origem: 'web-busca' }).catch(e => {
+        torrada(e.message, 'erro'); return null;
+      });
+      if (!r) return;
+      if (r.salvos) {
+        botao.outerHTML = '<span class="selo ok">salvo</span>';
+        torrada(`Jogo salvo. Total: ${r.total}.`);
+        carregarSalvos(); carregarStatus();
+      } else {
+        torrada(r.recusados[0]?.motivo || 'Não salvo.', 'aviso');
+      }
+    });
+  });
+
+  const todos = $('#b-salvar-todos');
+  if (todos) {
+    todos.addEventListener('click', () => comCarregamento(todos, async () => {
+      const r = await post('/jogos', { jogos: jogos.map(j => j.numeros), origem: 'web-lote' });
+      torrada(`${r.salvos} novo(s) salvo(s); ${r.recusados.length} já existiam. Total: ${r.total}.`);
+      carregarSalvos(); carregarStatus();
+      if (estado.ultimaBusca) {
+        estado.ultimaBusca.top.forEach(j => { j.salvo = true; });
+        $$('[data-salvar]').forEach(b => { b.outerHTML = '<span class="selo ok">salvo</span>'; });
+      }
+    }));
+  }
+}
+
+/* ================================================================ ANÁLISE */
+async function analisar(fonte, botao) {
+  const r = await comCarregamento(botao, () => api(`/analyze?fonte=${fonte}&usar_r=true`));
+  if (!r) return;
+  estado.ultimaAnalise = r;
+  renderAnalise(r);
+}
+
+function renderAnalise(r) {
+  const e = r.estatisticas;
+  const freqs = r.frequencias.map(f => f.qtd);
+  const quentes = r.quentes.map(q => q.n);
+  const frias = r.frios.map(f => f.n);
+
+  const testes = [
+    ['Qui-quadrado (uniformidade)', e.chi2_p, e.uniforme, 'uniforme', 'desvia da uniforme'],
+    ['Shapiro-Wilk (normalidade)', e.shapiro_p, e.shapiro_normal, 'normal', 'não normal'],
+    ['Kolmogorov-Smirnov', e.ks_p, e.ks_normal, 'normal', 'não normal'],
+  ].filter(t => t[1] !== undefined && t[1] !== null);
+
+  const linhasTeste = testes.map(([nome, p, ok, simN, naoN]) => `
+    <tr><td>${nome}</td><td class="num">${fmtDec(p, 6)}</td>
+    <td><span class="selo ${ok ? 'ok' : 'aviso'}">${ok ? simN : naoN}</span></td></tr>`).join('');
+
+  const linhasBinom = e.binom_significativos_holm !== undefined
+    ? `<tr><td>Binomial exato + correção de Holm</td>
+         <td class="num">${e.binom_significativos_holm}</td>
+         <td><span class="selo ${e.binom_significativos_holm ? 'aviso' : 'ok'}">
+           ${e.binom_significativos_holm ? 'dezena(s) fora do esperado' : 'nenhuma dezena atípica'}</span></td></tr>`
+    : '';
+
+  const conclusao = e.uniforme
+    ? `<div class="aviso ok"><strong>Compatível com sorteio uniforme.</strong>
+         Em ${fmt(r.total_sorteios)} sorteios, as diferenças de frequência entre dezenas estão
+         dentro do que o acaso produz. Aleatoriedade relativa de ${fmtDec((e.aleatoriedade_relativa ?? 0) * 100, 2)}%
+         da entropia máxima. Não há dezena "quente" no sentido de ser mais provável — as
+         classificações abaixo descrevem o passado, não preveem o futuro.</div>`
+    : `<div class="aviso"><strong>Desvio da uniformidade detectado</strong> (p = ${fmtDec(e.chi2_p, 6)}).
+         Com poucos sorteios isso é esperado por variação amostral. Só seria evidência de viés
+         físico se persistisse ao longo de milhares de concursos.</div>`;
+
+  $('#res-analise').innerHTML = `
+    <div class="cartao" style="margin-bottom:22px">
+      <h2 class="cartao-titulo">${escapar(r.fonte)}</h2>
+      <p class="cartao-sub">${fmt(r.total_sorteios)} sorteios · testes calculados via ${escapar(r.fonte_testes)}</p>
+
+      <div class="metricas">
+        <div class="metrica"><div class="rotulo">Frequência média</div><div class="valor">${fmtDec(e.freq_media, 1)}</div>
+          <div class="nota">por dezena</div></div>
+        <div class="metrica"><div class="rotulo">Desvio padrão</div><div class="valor">${fmtDec(e.freq_desvio_padrao, 1)}</div>
+          <div class="nota">CV ${fmtDec(e.coef_variacao, 2)}%</div></div>
+        <div class="metrica"><div class="rotulo">Entropia</div><div class="valor">${fmtDec(e.entropia, 3)}</div>
+          <div class="nota">máx. ${fmtDec(e.entropia_maxima, 3)} bits</div></div>
+        <div class="metrica"><div class="rotulo">Índice de Gini</div><div class="valor">${fmtDec(e.indice_gini, 4)}</div>
+          <div class="nota">0 = distribuição perfeita</div></div>
+      </div>
+
+      <h3 class="secao-titulo">Conclusão</h3>
+      ${conclusao}
+    </div>
+
+    <div class="cartao" style="margin-bottom:22px">
+      <h2 class="cartao-titulo">Frequência por dezena</h2>
+      <p class="cartao-sub">Vermelho acima de +1 desvio, azul abaixo de −1 desvio; a linha verde é a média.</p>
+      ${graficoBarras(r)}
+    </div>
+
+    <div class="grade grade-2" style="margin-bottom:22px">
+      <div class="cartao">
+        <h2 class="cartao-titulo">Testes de hipótese</h2>
+        <p class="cartao-sub">Hipótese nula: as dezenas são equiprováveis.</p>
+        <table><thead><tr><th>Teste</th><th class="num">valor</th><th>leitura</th></tr></thead>
+        <tbody>${linhasTeste}${linhasBinom}</tbody></table>
+      </div>
+
+      <div class="cartao">
+        <h2 class="cartao-titulo">Extremos observados</h2>
+        <p class="cartao-sub">Descrição do passado — não indica probabilidade futura.</p>
+
+        <h3 class="secao-titulo">Mais sorteadas</h3>
+        <div class="jogo">${r.quentes.slice(0, 12).map(q =>
+          `<span class="bola sm ${classeDezena(q.n)}" title="${q.qtd} vezes">${dd(q.n)}</span>`).join('') || '<em>nenhuma acima de +1σ</em>'}</div>
+
+        <h3 class="secao-titulo">Menos sorteadas</h3>
+        <div class="jogo">${r.frios.slice(0, 12).map(f =>
+          `<span class="bola sm ${classeDezena(f.n)}" title="${f.qtd} vezes">${dd(f.n)}</span>`).join('') || '<em>nenhuma abaixo de −1σ</em>'}</div>
+
+        <h3 class="secao-titulo">Maiores atrasos</h3>
+        <div class="jogo">${r.atrasos.slice().sort((a, b) => b.qtd - a.qtd).slice(0, 12).map(a =>
+          `<span class="bola sm ${classeDezena(a.n)}" title="${a.qtd} sorteios sem sair">${dd(a.n)}</span>`).join('')}</div>
+      </div>
+    </div>
+
+    <div class="cartao">
+      <h2 class="cartao-titulo">Padrões nos sorteios</h2>
+      <p class="cartao-sub">Frequência observada de configurações notáveis.</p>
+      <table><thead><tr><th>Configuração</th><th class="num">Sorteios</th><th class="num">%</th><th style="width:30%"></th></tr></thead>
+      <tbody>${[
+        ['Todas as dezenas pares', r.padroes.todos_pares],
+        ['Todas as dezenas ímpares', r.padroes.todos_impares],
+        ['Todas entre 1 e 30', r.padroes.todos_baixos],
+        ['Todas entre 31 e 60', r.padroes.todos_altos],
+        ['Com 3 ou mais consecutivas', r.padroes.com_consecutivos],
+      ].map(([nome, qtd]) => {
+        const pct = qtd / Math.max(r.total_sorteios, 1) * 100;
+        return `<tr><td>${nome}</td><td class="num">${fmt(qtd)}</td><td class="num">${fmtDec(pct, 2)}%</td>
+                <td><div class="barra" style="width:${Math.min(pct * 8, 100).toFixed(1)}%"></div></td></tr>`;
+      }).join('')}</tbody></table>
+    </div>`;
+
+  pintarMatriz({ quentes, frias });
+}
+
+/* Gráfico de barras em SVG — sem dependência externa. */
+function graficoBarras(r) {
+  const L = 900, A = 260, mE = 34, mB = 24, mT = 12, mD = 8;
+  const dados = r.frequencias;
+  const max = Math.max(...dados.map(d => d.qtd)) || 1;
+  const larguraUtil = L - mE - mD;
+  const alturaUtil = A - mT - mB;
+  const passo = larguraUtil / dados.length;
+  const media = r.estatisticas.freq_media;
+  const yMedia = mT + alturaUtil - (media / max) * alturaUtil;
+
+  const barras = dados.map((d, i) => {
+    const h = (d.qtd / max) * alturaUtil;
+    const cls = d.qtd > r.limite_quente ? ' quente' : d.qtd < r.limite_frio ? ' fria' : '';
+    return `<rect class="barra-svg${cls}" x="${(mE + i * passo + passo * .14).toFixed(1)}"
+      y="${(mT + alturaUtil - h).toFixed(1)}" width="${(passo * .72).toFixed(1)}" height="${h.toFixed(1)}" rx="1">
+      <title>Dezena ${dd(d.n)}: ${d.qtd} vezes</title></rect>`;
+  }).join('');
+
+  const rotulos = dados.filter((_, i) => i % 5 === 4).map((d, k) => {
+    const i = (k + 1) * 5 - 1;
+    return `<text x="${(mE + i * passo + passo / 2).toFixed(1)}" y="${A - 8}" text-anchor="middle">${d.n}</text>`;
+  }).join('');
+
+  return `<svg class="grafico" viewBox="0 0 ${L} ${A}" role="img"
+      aria-label="Frequência de cada dezena de 1 a 60">
+    <line class="eixo" x1="${mE}" y1="${mT + alturaUtil}" x2="${L - mD}" y2="${mT + alturaUtil}"/>
+    <line class="media" x1="${mE}" y1="${yMedia.toFixed(1)}" x2="${L - mD}" y2="${yMedia.toFixed(1)}"/>
+    <text x="${mE - 5}" y="${(yMedia + 3).toFixed(1)}" text-anchor="end">${fmtDec(media, 0)}</text>
+    <text x="${mE - 5}" y="${mT + 8}" text-anchor="end">${max}</text>
+    ${barras}${rotulos}
+  </svg>`;
+}
+
+/* ================================================================= SALVOS */
+async function carregarSalvos() {
+  const r = await api('/jogos').catch(() => null);
+  if (!r) return;
+
+  $('#txt-salvos').textContent = r.total
+    ? `${r.total} jogo(s) no arquivo. Clique numa linha para carregar na matriz.`
+    : 'Nenhum jogo salvo ainda.';
+
+  $('#res-salvos').innerHTML = r.total
+    ? `<div class="rolavel"><table>
+        <thead><tr><th>#</th><th>Dezenas</th><th>Score</th><th>Regional</th><th>Origem</th><th>Data</th></tr></thead>
+        <tbody>${r.jogos.map(j => `
+          <tr style="cursor:pointer" data-carregar="${j.numeros.join(',')}">
+            <td class="num">${j.id}</td>
+            <td><div class="jogo">${j.numeros.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div></td>
+            <td class="num">${j.score_analise !== null ? fmtDec(j.score_analise, 3) : '—'}</td>
+            <td class="num">${j.score_regional !== null ? fmtDec(j.score_regional) : '—'}</td>
+            <td><span class="selo">${escapar(j.origem)}</span></td>
+            <td style="white-space:nowrap;color:var(--tinta-suave)">${escapar(j.data)}</td>
+          </tr>`).join('')}
+        </tbody></table></div>`
+    : '<div class="vazio"><span class="icone">◇</span>Valide um jogo na aba Jogar ou salve resultados de uma busca.</div>';
+
+  $$('[data-carregar]').forEach(linha => {
+    linha.addEventListener('click', () => {
+      estado.selecionadas = new Set(linha.dataset.carregar.split(',').map(Number));
+      renderSelecao();
+      trocarAba('p-jogar');
+      torrada('Jogo carregado na matriz.');
+    });
+  });
+}
+
+/* ========================================================== DADOS/MOTORES */
+async function carregarStatus() {
+  const s = await api('/status').catch(() => null);
+  if (!s) return;
+  estado.status = s;
+
+  // seletor de motor
+  const sel = $('#sel-backend');
+  sel.innerHTML = s.disponiveis
+    .map(n => `<option value="${n}"${n === s.backend_atual ? ' selected' : ''}>${n}</option>`).join('');
+
+  const atual = s.backends.find(b => b.nome === s.backend_atual);
+  $('#selo-backend').className = 'selo ok';
+  $('#selo-backend').innerHTML = `<i class="ponto-status"></i>${escapar(atual?.linguagem || '')}`;
+
+  // motores
+  $('#lista-backends').innerHTML = s.backends.map(b => `
+    <div style="padding:13px 0;border-bottom:1px solid var(--borda)">
+      <div style="display:flex;align-items:center;gap:9px;margin-bottom:5px">
+        <span class="selo ${b.disponivel ? 'ok' : 'erro'}">
+          <i class="ponto-status"></i>${b.disponivel ? 'pronto' : 'ausente'}</span>
+        <strong>${escapar(b.linguagem)}</strong>
+        <span style="color:var(--tinta-suave);font-size:12px">${escapar(b.papel)}</span>
+      </div>
+      <div style="font-size:12px;color:var(--tinta-suave);font-family:var(--mono);word-break:break-word">
+        ${escapar(b.detalhe)}</div>
+    </div>`).join('') + `
+    <div class="aviso info" style="margin-top:16px">
+      Nenhum motor é obrigatório: o Python é a implementação de referência e está sempre
+      disponível. C++ acelera a enumeração, Julia acrescenta intervalo de confiança na
+      simulação e R traz os testes de hipótese canônicos.
+    </div>`;
+
+  // histórico importado
+  $('#info-historico').innerHTML = s.historico
+    ? `<div class="metricas">
+         <div class="metrica destaque"><div class="rotulo">Sorteios importados</div>
+           <div class="valor">${fmt(s.historico.total)}</div></div>
+         <div class="metrica"><div class="rotulo">Concursos</div>
+           <div class="valor" style="font-size:19px">${s.historico.concurso_inicial} – ${s.historico.concurso_final}</div></div>
+         <div class="metrica"><div class="rotulo">Importado em</div>
+           <div class="valor" style="font-size:15px">${escapar(s.historico.importado_em || '—')}</div></div>
+       </div>
+       <div style="margin-top:12px;font-size:13px;color:var(--tinta-media)">
+         Por aba: ${Object.entries(s.historico.por_aba || {})
+           .map(([aba, qtd]) => `<strong>${escapar(aba)}</strong> ${qtd}`).join(' · ')}
+       </div>`
+    : '<div class="aviso">Nenhum histórico importado ainda. Clique em <strong>Importar planilha</strong>.</div>';
+
+  $('#lista-planilhas').innerHTML = s.planilhas.length
+    ? s.planilhas.map(p => `<div style="font-family:var(--mono);font-size:13px;padding:5px 0">${escapar(p)}</div>`).join('')
+    : '<div style="font-size:13px;color:var(--tinta-suave)">Coloque arquivos .xlsx em <code>data/planilhas/</code>.</div>';
+
+  // rótulo da fonte na aba de análise
+  $('#txt-fonte-analise').textContent = s.historico
+    ? `Histórico com ${fmt(s.historico.total)} sorteios reais (concursos ${s.historico.concurso_inicial}–${s.historico.concurso_final}) e ${s.jogos_salvos} jogo(s) salvo(s).`
+    : `Nenhum histórico importado. Você tem ${s.jogos_salvos} jogo(s) salvo(s).`;
+}
+
+async function importarPlanilha() {
+  const r = await comCarregamento($('#b-importar'), () => post('/importar', {}));
+  if (!r) return;
+  torrada(`${fmt(r.total)} sorteios importados de ${r.arquivo} (concursos ${r.concurso_inicial}–${r.concurso_final}).`);
+  carregarStatus();
+}
+
+async function carregarProbabilidades() {
+  const r = await api('/probabilidades').catch(() => null);
+  if (!r) { $('#tab-probabilidades').innerHTML = ''; return; }
+
+  $('#tab-probabilidades').innerHTML = `
+    <table><thead><tr><th>Acertos</th><th class="num">1 em</th><th class="num">Probabilidade</th></tr></thead>
+    <tbody>${r.faixas.filter(f => f.um_em < 1e9).map(f => `
+      <tr><td>${escapar(f.faixa)}</td>
+      <td class="num">${fmt(Math.round(f.um_em))}</td>
+      <td class="num">${fmtDec(f.probabilidade * 100, 6)}%</td></tr>`).join('')}
+    </tbody></table>
+    <p class="dica" style="margin-top:12px">
+      Com 1.000 bilhetes distintos, a chance de sena é
+      ${fmtDec(r.multiplos_jogos.find(m => m.jogos === 1000).probabilidade * 100, 6)}%.
+    </p>`;
+}
+
+/* =================================================================== ABAS */
+function trocarAba(idPainel) {
+  $$('.aba').forEach(a => a.setAttribute('aria-selected', String(a.dataset.painel === idPainel)));
+  $$('.painel').forEach(p => { p.hidden = p.id !== idPainel; });
+}
+
+/* ================================================================= EVENTOS */
+function ligarEventos() {
+  $$('.aba').forEach(aba => aba.addEventListener('click', () => trocarAba(aba.dataset.painel)));
+
+  $('#b-limpar').addEventListener('click', () => {
+    estado.selecionadas.clear();
+    renderSelecao();
+    pintarMatriz({});
+  });
+
+  $('#b-aleatorio').addEventListener('click', () => {
+    const nums = new Set();
+    while (nums.size < 6) nums.add(1 + Math.floor(Math.random() * 60));
+    estado.selecionadas = nums;
+    renderSelecao();
+  });
+
+  $('#b-sugerir-pool').addEventListener('click', () => {
+    // conjunto equilibrado: cobre Virada, top10, bottom10 e os três tipos de dezena
+    const m = estado.matriz;
+    const pega = (filtro, qtd) => m.filter(filtro).sort(() => Math.random() - .5).slice(0, qtd).map(d => d.n);
+    const nums = new Set([
+      ...pega(d => d.virada, 2),
+      ...pega(d => d.top10, 3),
+      ...pega(d => d.bot10, 3),
+      ...pega(d => d.primo, 3),
+      ...pega(d => d.par && !d.primo, 3),
+      ...pega(d => !d.par && !d.primo, 3),
+    ]);
+    while (nums.size < 15) nums.add(1 + Math.floor(Math.random() * 60));
+    estado.selecionadas = new Set([...nums].slice(0, 15));
+    renderSelecao();
+    trocarAba('p-buscar');
+    torrada('Conjunto de 15 dezenas sugerido — cobre todos os grupos exigidos pelas regras.');
+  });
+
+  $('#b-validar').addEventListener('click', validarJogo);
+  $('#b-salvar-jogo').addEventListener('click', salvarJogoAtual);
+
+  $('#i-pool').addEventListener('input', atualizarDicaPool);
+
+  $('#seg-impares').addEventListener('click', evento => {
+    const botao = evento.target.closest('button');
+    if (!botao) return;
+    $$('#seg-impares button').forEach(b => b.setAttribute('aria-pressed', String(b === botao)));
+    estado.imparesPuros = botao.dataset.valor === '' ? null : Number(botao.dataset.valor);
+  });
+
+  $('#b-combinar').addEventListener('click', combinar);
+  $('#b-simular').addEventListener('click', simular);
+  $('#b-diagnosticar').addEventListener('click', diagnosticar);
+
+  $('#b-analisar-historico').addEventListener('click', e => analisar('historico', e.currentTarget));
+  $('#b-analisar-salvos').addEventListener('click', e => analisar('salvos', e.currentTarget));
+  $('#b-analisar-simulado').addEventListener('click', e => analisar('simulado', e.currentTarget));
+
+  $('#b-importar').addEventListener('click', importarPlanilha);
+
+  $('#sel-backend').addEventListener('change', async evento => {
+    try {
+      const r = await post('/backend', { nome: evento.target.value });
+      torrada(`Motor alterado para ${r.linguagem}.`);
+      carregarStatus();
+    } catch (erro) {
+      torrada(erro.message, 'erro');
+      carregarStatus();
+    }
+  });
+}
+
+/* =================================================================== INÍCIO */
+(async function iniciar() {
+  ligarEventos();
+  try {
+    await montarMatriz();
+    renderSelecao();
+  } catch (erro) {
+    torrada(`Falha ao carregar a matriz: ${erro.message}`, 'erro');
+  }
+  carregarStatus();
+  carregarSalvos();
+  carregarProbabilidades();
+})();

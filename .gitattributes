@@ -1,0 +1,9 @@
+# Planilhas são binários: nunca normalizar fim de linha nem tentar diff textual.
+*.xlsx binary
+*.xlsm binary
+*.png  binary
+
+# Scripts com shebang precisam de LF mesmo em checkout no Windows.
+*.sh   text eol=lf
+*.jl   text eol=lf
+*.R    text eol=lf

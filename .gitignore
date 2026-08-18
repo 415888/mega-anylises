@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Kernel C++ compilado — regerado por `run.py build`
+build/
+
+# Relatórios, gráficos e CSVs exportados
+output/
+
+# Derivado da planilha — regerado por `run.py importar`.
+# A planilha em data/planilhas/ é a fonte da verdade e VAI para o repositório.
+data/historico_oficial.json
+
+# Editores
+.idea/
+*.swp
+.DS_Store

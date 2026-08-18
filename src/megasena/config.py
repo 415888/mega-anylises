@@ -1,0 +1,61 @@
+"""Caminhos e configuração global do projeto."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+# .../src/megasena/config.py -> raiz do projeto
+PACKAGE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = PACKAGE_DIR.parent.parent
+
+DATA_DIR = Path(os.environ.get("MEGASENA_DATA_DIR", PROJECT_ROOT / "data"))
+NATIVE_DIR = PROJECT_ROOT / "native"
+BUILD_DIR = PROJECT_ROOT / "build"
+OUTPUT_DIR = Path(os.environ.get("MEGASENA_OUTPUT_DIR", PROJECT_ROOT / "output"))
+
+ARQUIVO_JOGOS = DATA_DIR / "jogos_megasena.json"
+
+# Planilhas de acompanhamento (entrada) e histórico importado (saída).
+# A importação é sempre explícita — nada aqui muda o comportamento padrão.
+PLANILHAS_DIR = DATA_DIR / "planilhas"
+ARQUIVO_HISTORICO = DATA_DIR / "historico_oficial.json"
+
+CPP_SOURCE = NATIVE_DIR / "cpp" / "megasena_kernel.cpp"
+CPP_BINARY = BUILD_DIR / ("megasena_kernel.exe" if os.name == "nt" else "megasena_kernel")
+
+# Compilador C++ explícito. Útil quando o PATH já tem um g++ antigo embutido
+# em outro software (Amesim, MATLAB, Strawberry Perl...) e você não quer — nem
+# deve — mexer no PATH do sistema por causa deste projeto.
+#     Windows: $env:MEGASENA_CXX = "C:\msys64\ucrt64\bin\g++.exe"
+CXX = os.environ.get("MEGASENA_CXX")
+
+# Locais onde compiladores modernos costumam ficar no Windows. São tentados
+# antes do PATH, justamente para não esbarrar num MinGW antigo de terceiros.
+CXX_LOCAIS_CONHECIDOS = (
+    r"C:\msys64\ucrt64\bin\g++.exe",
+    r"C:\msys64\mingw64\bin\g++.exe",
+    r"C:\msys64\clang64\bin\clang++.exe",
+    r"C:\mingw64\bin\g++.exe",
+    r"C:\TDM-GCC-64\bin\g++.exe",
+    r"C:\Program Files\LLVM\bin\clang++.exe",
+    r"C:\ProgramData\chocolatey\bin\g++.exe",
+)
+JULIA_SCRIPT = NATIVE_DIR / "julia" / "kernel.jl"
+R_SCRIPT = NATIVE_DIR / "r" / "stats_tests.R"
+
+# Backend preferido; "auto" escolhe o mais rápido disponível.
+BACKEND_PADRAO = os.environ.get("MEGASENA_BACKEND", "auto")
+
+# Timeout (s) para chamadas a processos externos (C++/Julia/R)
+TIMEOUT_NATIVO = int(os.environ.get("MEGASENA_TIMEOUT", "600"))
+
+
+# Servidor web local
+WEB_HOST = os.environ.get("MEGASENA_HOST", "127.0.0.1")
+WEB_PORT = int(os.environ.get("MEGASENA_PORT", "8000"))
+
+
+def garantir_diretorios() -> None:
+    for d in (DATA_DIR, PLANILHAS_DIR, BUILD_DIR, OUTPUT_DIR):
+        d.mkdir(parents=True, exist_ok=True)

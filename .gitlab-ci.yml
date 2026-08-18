@@ -1,0 +1,115 @@
+# =====================================================================
+# Pipeline do projeto Mega-Sena
+#
+# Três estágios:
+#   qualidade  — lint rápido, falha em segundos se houver nome indefinido
+#   testes     — suíte completa; a paridade entre linguagens roda aqui
+#   relatorio  — análise dos sorteios reais, publicada como artefato
+#
+# O job de paridade é o que dá valor a este pipeline: ele compila o kernel
+# C++ e compara o resultado contra a referência Python. Se as duas
+# implementações divergirem, o pipeline quebra — que é exatamente o risco
+# de uma arquitetura poliglota.
+# =====================================================================
+
+default:
+  image: python:3.12-slim
+  cache:
+    key:
+      files:
+        - requirements.txt
+    paths:
+      - .cache/pip
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PYTHONPATH: "$CI_PROJECT_DIR/src"
+  # matplotlib sem display no runner
+  MPLBACKEND: "Agg"
+
+stages:
+  - qualidade
+  - testes
+  - relatorio
+
+# ---------------------------------------------------------------------
+.python: &python
+  before_script:
+    - python -m pip install --quiet --upgrade pip
+    - pip install --quiet -r requirements.txt
+
+# ---------------------------------------------------------------------
+lint:
+  stage: qualidade
+  before_script:
+    - pip install --quiet pyflakes
+  script:
+    - echo "Procurando nomes indefinidos e imports mortos..."
+    - python -m pyflakes src/ tests/ run.py
+  # não precisa das dependências pesadas: roda em segundos
+  cache: {}
+
+# ---------------------------------------------------------------------
+testes:python:
+  <<: *python
+  stage: testes
+  script:
+    - python run.py doctor
+    - python -m pytest tests -v --junitxml=relatorio-testes.xml
+  artifacts:
+    when: always
+    reports:
+      junit: relatorio-testes.xml
+    expire_in: 1 week
+
+# Compila o kernel C++ e exige paridade com o backend Python.
+testes:paridade-cpp:
+  <<: *python
+  stage: testes
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq g++
+    - python -m pip install --quiet --upgrade pip
+    - pip install --quiet -r requirements.txt
+  script:
+    - python run.py build --force
+    - python run.py doctor
+    - echo "Comparando C++ contra a referência Python..."
+    - python -m pytest tests/test_parity.py -v
+    - python run.py benchmark
+  artifacts:
+    when: always
+    paths:
+      - build/
+    expire_in: 1 day
+
+# Versões suportadas. Permite ver cedo se uma delas quebra.
+testes:versoes:
+  <<: *python
+  stage: testes
+  image: python:$VERSAO_PYTHON-slim
+  parallel:
+    matrix:
+      - VERSAO_PYTHON: ["3.10", "3.11", "3.12"]
+  script:
+    - python -m pytest tests -q
+  allow_failure: false
+
+# ---------------------------------------------------------------------
+# Importa a planilha versionada e publica o relatório estatístico.
+relatorio:analise:
+  <<: *python
+  stage: relatorio
+  script:
+    - mkdir -p output
+    - python run.py importar
+    - python run.py analyze --arquivo data/historico_oficial.json --png output/painel.png | tee output/relatorio.txt
+    - python run.py analyze --arquivo data/historico_oficial.json --exportar csv --saida output/analise
+  artifacts:
+    paths:
+      - output/
+    expire_in: 1 month
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - when: manual
+      allow_failure: true

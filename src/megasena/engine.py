@@ -1,0 +1,214 @@
+"""Motor de aplicação: orquestra núcleo, backends e repositório.
+
+Camada única de casos de uso, consumida tanto pela GUI quanto pela CLI. É aqui
+que "gerar combinações", "simular" e "diagnosticar um pool" existem — as
+interfaces só apresentam o resultado.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Sequence
+
+from . import config
+from .backends import obter_backend
+from .backends.base import Backend
+from .core.constants import UNIVERSO
+from .core.historical import SET_MAIS12, SET_MENOS12
+from .core.models import Jogo, JogoPontuado, ResultadoBusca, Validacao
+from .core.repository import JogoRepository
+from .core.rules import PADROES_VALIDOS, RULESET_PADRAO, RuleSet, validar
+from .core.scoring import SCORE_PADRAO, ScoreConfig, perfil, score_heuristico
+
+
+@dataclass
+class Diagnostico:
+    """Saída do modo Auxílio: o que impede o pool de gerar jogos válidos."""
+
+    pool: list[int]
+    resultado: ResultadoBusca
+    numeros_inuteis: list[int] = field(default_factory=list)
+    sugestoes: list[str] = field(default_factory=list)
+
+    @property
+    def total_combinacoes(self) -> int:
+        return self.resultado.avaliados
+
+
+class MegaSenaEngine:
+    """Fachada da aplicação."""
+
+    def __init__(
+        self,
+        caminho_dados: str | None = None,
+        backend: str = config.BACKEND_PADRAO,
+        ruleset: RuleSet = RULESET_PADRAO,
+        score_cfg: ScoreConfig = SCORE_PADRAO,
+    ):
+        config.garantir_diretorios()
+        self.repo = JogoRepository(caminho_dados or config.ARQUIVO_JOGOS)
+        self.ruleset = ruleset
+        self.score_cfg = score_cfg
+        self._nome_backend = backend
+        self._backend: Backend | None = None
+
+    # -- backend -----------------------------------------------------------
+    @property
+    def backend(self) -> Backend:
+        if self._backend is None:
+            self._backend = obter_backend(self._nome_backend)
+        return self._backend
+
+    def usar_backend(self, nome: str) -> Backend:
+        self._nome_backend = nome
+        self._backend = None
+        return self.backend
+
+    # -- validação de um jogo isolado --------------------------------------
+    def validar(self, nums: Sequence[int], impares_puros: int | None = None) -> Validacao:
+        rs = self.ruleset.com_impares_puros(impares_puros)
+        return validar(nums, rs)
+
+    def pontuar(self, nums: Sequence[int], score_regional: float) -> float:
+        return score_heuristico(nums, score_regional, self.ruleset, self.score_cfg)
+
+    def perfil(self, nums: Sequence[int]) -> dict[str, int]:
+        return perfil(nums, self.ruleset)
+
+    def descrever(self, nums: Sequence[int]) -> str:
+        """Linha de status pronta para a GUI/CLI."""
+        v = self.validar(nums)
+        if not v.ok:
+            return v.motivo
+        sc = self.pontuar(nums, v.score_regional)
+        i, p, r = v.padrao
+        return (
+            f"Aprovado! reg={v.score_regional:.2f} | anal={sc:.2f} | "
+            f"(impNP={i}, parNP={p}, prim={r})"
+        )
+
+    # -- casos de uso ------------------------------------------------------
+    def combinacoes(
+        self,
+        pool: Sequence[int],
+        top_k: int = 15,
+        impares_puros: int | None = None,
+        excluir_salvos: bool = True,
+    ) -> ResultadoBusca:
+        """Enumera C(len(pool), 6) e devolve o Top-K aprovado."""
+        rs = self.ruleset.com_impares_puros(impares_puros)
+        return self.backend.enumerar(
+            pool,
+            top_k=top_k,
+            rs=rs,
+            cfg=self.score_cfg,
+            excluir=self.repo.chaves() if excluir_salvos else set(),
+        )
+
+    def simular(self, n: int, top_k: int = 10, seed: int | None = None) -> ResultadoBusca:
+        return self.backend.simular(
+            n, top_k=top_k, rs=self.ruleset, cfg=self.score_cfg, seed=seed
+        )
+
+    def auxiliar(
+        self, pool: Sequence[int], top_k: int = 10, impares_puros: int | None = None
+    ) -> Diagnostico:
+        """Enumera coletando motivos e explica por que o pool trava."""
+        pool = sorted(set(pool))
+        rs = self.ruleset.com_impares_puros(impares_puros)
+        resultado = self.backend.enumerar(
+            pool, top_k=top_k, rs=rs, cfg=self.score_cfg, coletar_motivos=True
+        )
+        inuteis = sorted(set(pool) - resultado.numeros_vistos)
+        return Diagnostico(
+            pool=list(pool),
+            resultado=resultado,
+            numeros_inuteis=inuteis,
+            sugestoes=self.sugestoes(pool, impares_puros),
+        )
+
+    # -- sugestões ---------------------------------------------------------
+    def sugestoes(self, pool: Sequence[int], impares_puros: int | None = None) -> list[str]:
+        rs = self.ruleset
+        conj = set(pool)
+        out: list[str] = []
+
+        def faltando(nome: str, alvo: frozenset[int], limite: int = 20) -> None:
+            if alvo and not (conj & alvo):
+                amostra = sorted(alvo)[:limite]
+                reticencias = " ..." if len(alvo) > limite else "."
+                out.append(
+                    f"• Nenhum número do conjunto {nome}. Adicione 1 entre: "
+                    + ", ".join(f"{n:02d}" for n in amostra)
+                    + reticencias
+                )
+
+        faltando("VIRADA", rs.virada)
+        faltando("MAIS12", SET_MAIS12)
+        faltando("MENOS12", SET_MENOS12)
+        faltando("TOP10 2025", rs.top10)
+        faltando("BOTTOM10 2025", rs.bot10)
+
+        n_imp = sum(1 for n in pool if n % 2 == 1 and n not in rs.primos)
+        n_par = sum(1 for n in pool if n % 2 == 0 and n not in rs.primos)
+        n_pri = sum(1 for n in pool if n in rs.primos)
+
+        viavel = any(
+            n_imp >= i and n_par >= p and n_pri >= r for (i, p, r) in PADROES_VALIDOS
+        )
+        if not viavel:
+            out.append(
+                "• Nenhum PADRÃO (impNP, parNP, primos) é alcançável com este pool.\n"
+                f"  Disponível: impNP={n_imp}, parNP={n_par}, primos={n_pri}."
+            )
+
+        if impares_puros is not None:
+            out.append(
+                f"• Filtro ativo: o jogo deve ter EXATAMENTE {impares_puros} "
+                "ímpares puros (sem primos)."
+            )
+            if n_imp < impares_puros:
+                out.append(
+                    f"  ⚠ O pool só tem {n_imp} ímpares puros — impossível atingir "
+                    f"{impares_puros}."
+                )
+
+        if not out:
+            out.append(
+                "• Pool viável nos conjuntos. Se ainda não aparecerem jogos válidos, "
+                "o bloqueio tende a ser colunas/quadrantes/PA/linhas."
+            )
+        return out
+
+    # -- persistência ------------------------------------------------------
+    def salvar(self, nums: Sequence[int], origem: str = "megasena") -> tuple[bool, str]:
+        v = self.validar(nums)
+        if not v.ok:
+            return False, f"Jogo não aprovado: {v.motivo}"
+
+        jogo = Jogo(
+            id=self.repo.proximo_id(),
+            numeros=sorted(nums),
+            score_regional=round(v.score_regional, 4),
+            score_analise=round(self.pontuar(nums, v.score_regional), 4),
+            origem=origem,
+        )
+        if not self.repo.adicionar(jogo):
+            return False, "Esse jogo já existe no arquivo. Não salvei duplicado."
+        return True, f"Jogo #{jogo.id} salvo em {self.repo.caminho.name}."
+
+    def salvar_lote(self, jogos: Sequence[JogoPontuado], origem: str = "lote") -> int:
+        salvos = 0
+        for j in jogos:
+            ok, _ = self.salvar(j.numeros, origem=origem)
+            salvos += int(ok)
+        return salvos
+
+    # -- estatísticas rápidas dos salvos -----------------------------------
+    def frequencias_salvas(self) -> dict[int, int]:
+        freq = {n: 0 for n in UNIVERSO}
+        for jogo in self.repo:
+            for n in jogo.numeros:
+                if n in freq:
+                    freq[n] += 1
+        return freq

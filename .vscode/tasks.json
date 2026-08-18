@@ -1,0 +1,38 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Compilar kernel C++",
+      "type": "shell",
+      "command": "python run.py build --force",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Instalar dependências Python",
+      "type": "shell",
+      "command": "python -m pip install -r requirements.txt"
+    },
+    {
+      "label": "Instalar dependências Julia",
+      "type": "shell",
+      "command": "julia -e 'using Pkg; Pkg.add(\"JSON\")'"
+    },
+    {
+      "label": "Instalar dependências R",
+      "type": "shell",
+      "command": "Rscript -e 'install.packages(c(\"jsonlite\",\"nortest\"), repos=\"https://cloud.r-project.org\")'"
+    },
+    {
+      "label": "Rodar testes",
+      "type": "shell",
+      "command": "python -m pytest -v tests",
+      "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      "label": "Diagnóstico da toolchain",
+      "type": "shell",
+      "command": "python run.py doctor"
+    }
+  ]
+}
