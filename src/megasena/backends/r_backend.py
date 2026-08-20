@@ -27,8 +27,8 @@ class RStatsBackend:
         if self._ok is not None:
             return self._ok
 
-        if shutil.which("Rscript") is None:
-            self._erro = "executável 'Rscript' não encontrado no PATH"
+        if self._executavel() is None:
+            self._erro = "executável 'Rscript' não encontrado no PATH nem nos locais conhecidos"
             self._ok = False
             return False
         if not config.R_SCRIPT.exists():
@@ -51,7 +51,22 @@ class RStatsBackend:
         return "Rscript + stats_tests.R" if self.disponivel() else (self._erro or "indisponível")
 
     def _comando(self) -> list[str]:
-        return ["Rscript", "--vanilla", str(config.R_SCRIPT)]
+        executavel = self._executavel()
+        if executavel is None:
+            raise RuntimeError("Rscript indisponível")
+        return [executavel, "--vanilla", str(config.R_SCRIPT)]
+
+    @staticmethod
+    def _executavel() -> str | None:
+        if config.RSCRIPT:
+            return config.RSCRIPT
+        encontrado = shutil.which("Rscript")
+        if encontrado:
+            return encontrado
+        for caminho in config.RSCRIPT_LOCAIS_CONHECIDOS:
+            if config.Path(caminho).exists():
+                return caminho
+        return None
 
     # ------------------------------------------------------------------
     def testes(self, frequencias: Sequence[float], n_sorteios: int) -> dict[str, Any]:

@@ -146,8 +146,7 @@ class MegaSenaEngine:
         faltando("VIRADA", rs.virada)
         faltando("MAIS12", SET_MAIS12)
         faltando("MENOS12", SET_MENOS12)
-        faltando("TOP10 2025", rs.top10)
-        faltando("BOTTOM10 2025", rs.bot10)
+        faltando("FREQ 2025 (mais/menos frequentes)", rs.top10 | rs.bot10)
 
         n_imp = sum(1 for n in pool if n % 2 == 1 and n not in rs.primos)
         n_par = sum(1 for n in pool if n % 2 == 0 and n not in rs.primos)

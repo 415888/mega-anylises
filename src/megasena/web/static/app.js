@@ -48,6 +48,7 @@ async function api(rota, opcoes = {}) {
 }
 
 const post = (rota, dados) => api(rota, { method: 'POST', body: JSON.stringify(dados) });
+const del  = rota => api(rota, { method: 'DELETE' });
 
 /* --------------------------------------------------------------- torradas */
 function torrada(mensagem, tipo = 'ok') {
@@ -563,25 +564,43 @@ async function carregarSalvos() {
 
   $('#res-salvos').innerHTML = r.total
     ? `<div class="rolavel"><table>
-        <thead><tr><th>#</th><th>Dezenas</th><th>Score</th><th>Regional</th><th>Origem</th><th>Data</th></tr></thead>
+        <thead><tr><th></th><th>#</th><th>Dezenas</th><th>Score</th><th>Regional</th><th>Origem</th><th>Data</th></tr></thead>
         <tbody>${r.jogos.map(j => `
-          <tr style="cursor:pointer" data-carregar="${j.numeros.join(',')}">
-            <td class="num">${j.id}</td>
-            <td><div class="jogo">${j.numeros.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div></td>
-            <td class="num">${j.score_analise !== null ? fmtDec(j.score_analise, 3) : '—'}</td>
-            <td class="num">${j.score_regional !== null ? fmtDec(j.score_regional) : '—'}</td>
-            <td><span class="selo">${escapar(j.origem)}</span></td>
-            <td style="white-space:nowrap;color:var(--tinta-suave)">${escapar(j.data)}</td>
+          <tr data-carregar="${j.numeros.join(',')}">
+            <td><button class="botao-lixeira" type="button" data-remover="${j.id}" title="Remover jogo #${j.id}" aria-label="Remover jogo #${j.id}">🗑</button></td>
+            <td class="num" style="cursor:pointer">${j.id}</td>
+            <td style="cursor:pointer"><div class="jogo">${j.numeros.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div></td>
+            <td class="num" style="cursor:pointer">${j.score_analise !== null ? fmtDec(j.score_analise, 3) : '—'}</td>
+            <td class="num" style="cursor:pointer">${j.score_regional !== null ? fmtDec(j.score_regional) : '—'}</td>
+            <td style="cursor:pointer"><span class="selo">${escapar(j.origem)}</span></td>
+            <td style="white-space:nowrap;color:var(--tinta-suave);cursor:pointer">${escapar(j.data)}</td>
           </tr>`).join('')}
         </tbody></table></div>`
     : '<div class="vazio"><span class="icone">◇</span>Valide um jogo na aba Jogar ou salve resultados de uma busca.</div>';
 
   $$('[data-carregar]').forEach(linha => {
-    linha.addEventListener('click', () => {
+    linha.addEventListener('click', evento => {
+      if (evento.target.closest('[data-remover]')) return;
       estado.selecionadas = new Set(linha.dataset.carregar.split(',').map(Number));
       renderSelecao();
       trocarAba('p-jogar');
       torrada('Jogo carregado na matriz.');
+    });
+  });
+
+  $$('[data-remover]').forEach(botao => {
+    botao.addEventListener('click', async evento => {
+      evento.stopPropagation();
+      const id = botao.dataset.remover;
+      if (!confirm(`Remover o jogo #${id}? Esta ação não pode ser desfeita.`)) return;
+      try {
+        await del(`/jogos/${id}`);
+        torrada(`Jogo #${id} removido.`);
+        carregarSalvos();
+        carregarStatus();
+      } catch (erro) {
+        torrada(erro.message, 'erro');
+      }
     });
   });
 }

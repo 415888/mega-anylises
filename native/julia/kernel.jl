@@ -66,7 +66,6 @@ struct Config
     min_mais12::Int
     min_menos12::Int
     min_top10::Int
-    min_bot10::Int
     score_regional_minimo::Float64
     impares_puros_exato::Int          # -1 = desligado
     padroes::Set{NTuple{3,Int}}
@@ -126,7 +125,7 @@ function carregar_config(payload::Dict)::Config
         Int(getn(r, "min_regioes_distintas", 2)),
         Int(getn(r, "virada_min", 1)), Int(getn(r, "virada_max", 2)),
         Int(getn(r, "min_mais12", 1)), Int(getn(r, "min_menos12", 1)),
-        Int(getn(r, "min_top10", 1)), Int(getn(r, "min_bot10", 1)),
+        Int(getn(r, "min_top10", 1)),
         Float64(getn(r, "score_regional_minimo", 6.5)),
         imp === nothing ? -1 : Int(imp),
         padroes,
@@ -156,7 +155,7 @@ function validar(jogo::Vector{Int}, c::Config)
     cq = zeros(Int, 4)
     cc = zeros(Int, 12)
     cr = zeros(Int, 16)
-    n_vir = n_mais = n_menos = n_t10 = n_b10 = 0
+    n_vir = n_mais = n_menos = n_freq = 0
     n_primo = n_par_np = 0
 
     @inbounds for n in jogo
@@ -167,8 +166,7 @@ function validar(jogo::Vector{Int}, c::Config)
         n_vir += c.virada[n]
         n_mais += c.mais12[n]
         n_menos += c.menos12[n]
-        n_t10 += c.top10[n]
-        n_b10 += c.bot10[n]
+        n_freq += (c.top10[n] || c.bot10[n]) ? 1 : 0
         if c.primo[n]
             n_primo += 1
         elseif n % 2 == 0
@@ -183,8 +181,7 @@ function validar(jogo::Vector{Int}, c::Config)
     (n_vir < c.virada_min || n_vir > c.virada_max) && return (VIRADA, 0.0)
     n_mais < c.min_mais12 && return (MAIS_12M, 0.0)
     n_menos < c.min_menos12 && return (MENOS_12M, 0.0)
-    n_t10 < c.min_top10 && return (TOP10, 0.0)
-    n_b10 < c.min_bot10 && return (BOTTOM10, 0.0)
+    n_freq < c.min_top10 && return (TOP10, 0.0)
 
     maximum(cc) > c.max_por_coluna && return (COLUNA_EXCEDIDA, 0.0)
     com_par = count(==(2), cc)

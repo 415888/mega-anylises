@@ -58,5 +58,65 @@
     "score_regional": 7.9,
     "score_analise": 11.852,
     "origem": "web-lote"
+  },
+  {
+    "id": 5,
+    "numeros": [
+      9,
+      13,
+      21,
+      32,
+      33,
+      59
+    ],
+    "data": "18/08/2026 21:58:26",
+    "score_regional": 6.4,
+    "score_analise": 9.0487,
+    "origem": "web"
+  },
+  {
+    "id": 6,
+    "numeros": [
+      3,
+      5,
+      11,
+      27,
+      33,
+      54
+    ],
+    "data": "18/08/2026 23:20:26",
+    "score_regional": 7.0,
+    "score_analise": 10.9653,
+    "origem": "web"
+  },
+  {
+    "id": 7,
+    "numeros": [
+      1,
+      5,
+      13,
+      24,
+      30,
+      53
+    ],
+    "data": "18/08/2026 23:22:24",
+    "score_regional": 6.8,
+    "score_analise": 8.6687,
+    "origem": "web-lote"
+  },
+  {
+    "id": 8,
+    "numeros": [
+      5,
+      7,
+      14,
+      27,
+      48,
+      54
+    ],
+    "data": "18/08/2026 23:35:59",
+    "score_regional": 7.2,
+    "score_analise": 11.1787,
+    "origem": "web-busca"
   }
 ]

@@ -237,6 +237,12 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
                 recusados.append({"dezenas": sorted(nums), "motivo": msg})
         return {"salvos": salvos, "recusados": recusados, "total": len(motor.repo)}
 
+    @app.delete("/api/jogos/{jogo_id}")
+    def remover_jogo(jogo_id: int) -> dict[str, Any]:
+        if not motor.repo.remover(jogo_id):
+            raise HTTPException(status_code=404, detail=f"Jogo #{jogo_id} não encontrado.")
+        return {"removido": jogo_id, "total": len(motor.repo)}
+
     # -- análise ---------------------------------------------------------
     @app.get("/api/analyze")
     def analisar(

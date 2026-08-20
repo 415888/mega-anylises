@@ -367,6 +367,16 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 .botao-neutro:hover:not(:disabled) { background: var(--papel-fundo); }
 
 .botao-sutil { background: none; color: var(--tinta-media); padding: 5px 9px; font-size: 13px; }
+
+.botao-lixeira {
+  background: none;
+  color: var(--tinta-suave);
+  padding: 5px 7px;
+  font-size: 15px;
+  line-height: 1;
+  border-radius: var(--r-sm);
+}
+.botao-lixeira:hover:not(:disabled) { background: var(--vermelho-fraco); color: var(--vermelho); }
 .botao-sutil:hover:not(:disabled) { background: var(--papel-fundo); color: var(--tinta); }
 
 .linha-botoes { display: flex; flex-wrap: wrap; gap: 9px; }

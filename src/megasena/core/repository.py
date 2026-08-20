@@ -95,6 +95,15 @@ class JogoRepository:
         self.salvar()
         return True
 
+    def remover(self, jogo_id: int) -> bool:
+        """Retorna False se nenhum jogo com esse id existia."""
+        restante = [j for j in self._jogos if j.id != jogo_id]
+        if len(restante) == len(self._jogos):
+            return False
+        self._jogos = restante
+        self.salvar()
+        return True
+
     def salvar(self) -> None:
         self.caminho.parent.mkdir(parents=True, exist_ok=True)
         payload = [j.as_dict() for j in self._jogos]

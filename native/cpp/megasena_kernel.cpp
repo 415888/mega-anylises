@@ -220,7 +220,7 @@ struct Config {
     int max_por_regiao = 4;
     int min_regioes_distintas = 2;
     int virada_min = 1, virada_max = 2;
-    int min_mais12 = 1, min_menos12 = 1, min_top10 = 1, min_bot10 = 1;
+    int min_mais12 = 1, min_menos12 = 1, min_top10 = 1;
     double score_regional_minimo = 6.5;
     int impares_puros_exato = -1;  // -1 = desligado
 
@@ -294,7 +294,6 @@ static Config carregar_config(const mj::Value& root) {
     c.min_mais12 = geti("min_mais12", c.min_mais12);
     c.min_menos12 = geti("min_menos12", c.min_menos12);
     c.min_top10 = geti("min_top10", c.min_top10);
-    c.min_bot10 = geti("min_bot10", c.min_bot10);
     c.score_regional_minimo = getd("score_regional_minimo", c.score_regional_minimo);
 
     if (r.has("impares_puros_exato") && !r.at("impares_puros_exato").is_null()) {
@@ -379,15 +378,14 @@ static int validar(const int* jogo, const Config& c, double& score_reg_out) {
     if (vazios > c.max_quadrantes_vazios) return QUADRANTES_VAZIOS;
 
     // conjuntos históricos
-    int n_vir = 0, n_mais = 0, n_menos = 0, n_t10 = 0, n_b10 = 0;
+    int n_vir = 0, n_mais = 0, n_menos = 0, n_freq = 0;
     int n_t4 = 0, n_b4 = 0, n_dez = 0, n_primo = 0, n_par_np = 0;
     for (int i = 0; i < K; ++i) {
         int n = jogo[i];
         n_vir += c.virada[n];
         n_mais += c.mais12[n];
         n_menos += c.menos12[n];
-        n_t10 += c.top10[n];
-        n_b10 += c.bot10[n];
+        n_freq += (c.top10[n] || c.bot10[n]) ? 1 : 0;
         n_t4 += c.top4[n];
         n_b4 += c.bot4[n];
         n_dez += c.dez[n];
@@ -398,8 +396,7 @@ static int validar(const int* jogo, const Config& c, double& score_reg_out) {
     if (n_vir < c.virada_min || n_vir > c.virada_max) return VIRADA;
     if (n_mais < c.min_mais12) return MAIS_12M;
     if (n_menos < c.min_menos12) return MENOS_12M;
-    if (n_t10 < c.min_top10) return TOP10;
-    if (n_b10 < c.min_bot10) return BOTTOM10;
+    if (n_freq < c.min_top10) return TOP10;
 
     // colunas
     int cc[12] = {0};

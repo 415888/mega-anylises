@@ -47,8 +47,8 @@ ROTULO_CURTO: dict[int, str] = {
     Motivo.VIRADA: "conjunto Virada",
     Motivo.MAIS_12M: "grupo Mais 12 meses",
     Motivo.MENOS_12M: "grupo Menos 12 meses",
-    Motivo.TOP10: "TOP10 frequência",
-    Motivo.BOTTOM10: "BOTTOM10 frequência",
+    Motivo.TOP10: "FREQ (mais/menos frequentes)",
+    Motivo.BOTTOM10: "BOTTOM10 frequência",  # não usado desde a fusão em FREQ (código preservado p/ paridade)
     Motivo.COLUNA_EXCEDIDA: "coluna excedida",
     Motivo.COLUNAS_COM_PAR: "colunas com 2 dezenas",
     Motivo.PADRAO_INVALIDO: "padrão ímpar/par/primo",

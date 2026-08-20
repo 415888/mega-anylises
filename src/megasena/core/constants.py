@@ -37,6 +37,7 @@ PADROES_VALIDOS = frozenset(
         (1, 3, 2),
         (2, 3, 1),
         (0, 4, 2),
+        (3, 1, 2),
     }
 )
 
@@ -49,7 +50,7 @@ PESO_REGIAO = {
     "I-E": 0.9, "I-C": 1.0, "I-D": 0.8,
 }
 
-SCORE_REGIONAL_MINIMO = 6.5
+SCORE_REGIONAL_MINIMO = 6.35
 
 # ---------------------------------------------------------------------------
 # Probabilidades exatas (C(60,6))

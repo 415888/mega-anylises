@@ -36,6 +36,7 @@ CXX_LOCAIS_CONHECIDOS = (
     r"C:\msys64\ucrt64\bin\g++.exe",
     r"C:\msys64\mingw64\bin\g++.exe",
     r"C:\msys64\clang64\bin\clang++.exe",
+    r"C:\ProgramData\mingw64\mingw64\bin\g++.exe",
     r"C:\mingw64\bin\g++.exe",
     r"C:\TDM-GCC-64\bin\g++.exe",
     r"C:\Program Files\LLVM\bin\clang++.exe",
@@ -43,6 +44,12 @@ CXX_LOCAIS_CONHECIDOS = (
 )
 JULIA_SCRIPT = NATIVE_DIR / "julia" / "kernel.jl"
 R_SCRIPT = NATIVE_DIR / "r" / "stats_tests.R"
+RSCRIPT = os.environ.get("MEGASENA_RSCRIPT")
+RSCRIPT_LOCAIS_CONHECIDOS = (
+    r"C:\Program Files\R\R-4.6.1\bin\Rscript.exe",
+    r"C:\Program Files\R\R-4.5.0\bin\Rscript.exe",
+    r"C:\Program Files\R\R-4.4.0\bin\Rscript.exe",
+)
 
 # Backend preferido; "auto" escolhe o mais rápido disponível.
 BACKEND_PADRAO = os.environ.get("MEGASENA_BACKEND", "auto")

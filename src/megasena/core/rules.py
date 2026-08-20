@@ -58,7 +58,6 @@ class RuleSet:
     min_mais12: int = 1
     min_menos12: int = 1
     min_top10: int = 1
-    min_bot10: int = 1
 
     score_regional_minimo: float = SCORE_REGIONAL_MINIMO
     padroes_validos: frozenset[tuple[int, int, int]] = PADROES_VALIDOS
@@ -98,7 +97,6 @@ class RuleSet:
             "min_mais12": self.min_mais12,
             "min_menos12": self.min_menos12,
             "min_top10": self.min_top10,
-            "min_bot10": self.min_bot10,
             "score_regional_minimo": self.score_regional_minimo,
             "padroes_validos": [list(p) for p in sorted(self.padroes_validos)],
             "peso_regiao": self.peso_regiao,
@@ -227,18 +225,13 @@ def validar(nums: Sequence[int], rs: RuleSet = RULESET_PADRAO) -> Validacao:
             codigo=Motivo.MENOS_12M,
         )
 
-    # --- frequência 2025
-    if rs.top10 and sum(1 for n in nums if n in rs.top10) < rs.min_top10:
+    # --- frequência 2025 (extremos: mais ou menos frequentes)
+    freq_extremos = rs.top10 | rs.bot10
+    if freq_extremos and sum(1 for n in nums if n in freq_extremos) < rs.min_top10:
         return Validacao(
             False,
-            "Regra FREQ: precisa ter pelo menos 1 número do TOP10 (mais frequentes 2025).",
+            "Regra FREQ: precisa ter pelo menos 1 número do TOP10 (mais/menos frequentes 2025).",
             codigo=Motivo.TOP10,
-        )
-    if rs.bot10 and sum(1 for n in nums if n in rs.bot10) < rs.min_bot10:
-        return Validacao(
-            False,
-            "Regra FREQ: precisa ter pelo menos 1 número do BOTTOM10 (menos frequentes 2025).",
-            codigo=Motivo.BOTTOM10,
         )
 
     # --- colunas

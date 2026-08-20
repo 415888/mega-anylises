@@ -154,6 +154,23 @@ def test_ciclo_salvar_listar(cliente):
     assert repetido["recusados"]
 
 
+def test_ciclo_salvar_remover(cliente):
+    r = cliente.post("/api/jogos", json={"jogos": [JOGO_VALIDO], "origem": "teste"})
+    assert r.json()["salvos"] == 1
+
+    jogo_id = cliente.get("/api/jogos").json()["jogos"][0]["id"]
+
+    removido = cliente.delete(f"/api/jogos/{jogo_id}")
+    assert removido.status_code == 200
+    assert removido.json()["removido"] == jogo_id
+
+    assert cliente.get("/api/jogos").json()["total"] == 0
+
+
+def test_remover_jogo_inexistente(cliente):
+    assert cliente.delete("/api/jogos/999").status_code == 404
+
+
 def test_nao_salva_jogo_reprovado(cliente):
     r = cliente.post("/api/jogos", json={"jogos": [[1, 2, 3, 4, 5, 6]]}).json()
     assert r["salvos"] == 0
