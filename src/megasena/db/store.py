@@ -9,6 +9,7 @@ próprio `sqlite3` da linha de comando.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -18,7 +19,7 @@ from typing import Any, Iterable, Iterator
 
 from ..core.constants import DEZENAS_POR_JOGO, N_MAX, N_MIN
 
-SCHEMA_VERSAO = "1"
+SCHEMA_VERSAO = "2"
 FONTE_CAIXA = "caixa-api"
 
 
@@ -119,6 +120,19 @@ def ler_ultimo_sorteio(caminho: str | Path) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 # Banco
 # ---------------------------------------------------------------------------
+def _registrar_funcoes_matematicas(con: sqlite3.Connection) -> None:
+    """Garante exp() e ln() no SQL (a visão v_premiacao usa as duas).
+
+    Nem todo SQLite embutido no Python vem com as funções matemáticas
+    ligadas (depende da compilação, sobretudo no Windows).
+    """
+    try:
+        con.execute("SELECT exp(1), ln(2)")
+    except sqlite3.OperationalError:
+        con.create_function("exp", 1, math.exp, deterministic=True)
+        con.create_function("ln", 1, math.log, deterministic=True)
+
+
 class BancoSorteios:
     def __init__(self, caminho: str | Path):
         self.caminho = Path(caminho)
@@ -127,6 +141,7 @@ class BancoSorteios:
         self.con = sqlite3.connect(str(caminho))
         self.con.row_factory = sqlite3.Row
         self.con.execute("PRAGMA foreign_keys = ON")
+        _registrar_funcoes_matematicas(self.con)
         self.criar_schema()
 
     # -- ciclo de vida ------------------------------------------------------
