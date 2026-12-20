@@ -217,3 +217,28 @@ def test_opcional_desconhecida_ou_impares_sem_valor():
         RULESET_PADRAO.com_opcional("inventada")
     with pytest.raises(ValueError):
         RULESET_PADRAO.com_opcional("impares")
+
+
+# ---------------------------------------------------------------------------
+# Regra 13 · Diagonal (pétrea): no máximo 4 dezenas na mesma diagonal
+# ---------------------------------------------------------------------------
+from megasena.core.rules import max_na_diagonal  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "jogo, esperado",
+    [
+        ((5, 16, 27, 38, 49, 60), 6),     # ↘ passo 11, a diagonal inteira
+        ((10, 19, 28, 37, 46, 55), 6),    # ↙ passo 9
+        ((1, 12, 23, 34, 50, 58), 4),     # 4 em ↘
+        ((10, 11, 30, 31, 50, 51), 1),    # 10→11 e 30→31 não são diagonal (não dá a volta)
+    ],
+)
+def test_max_na_diagonal(jogo, esperado):
+    assert max_na_diagonal(jogo) == esperado
+
+
+@pytest.mark.parametrize("jogo", [(5, 16, 27, 38, 49, 60), (6, 17, 28, 39, 50, 53)])
+def test_diagonal_e_petrea_e_reprova_5_ou_mais(jogo):
+    v = validar(jogo, RULESET_PETREAS)
+    assert not v.ok and v.codigo == Motivo.DIAGONAL_EXCEDIDA

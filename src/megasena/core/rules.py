@@ -52,6 +52,7 @@ class RuleSet:
     max_consecutivos: int = 3          # 3+ consecutivos reprova
     max_por_regiao: int = 4            # 4+ na mesma região reprova
     min_regioes_distintas: int = 2
+    max_por_diagonal: int = 4          # 5+ na mesma diagonal (passo 9 ou 11) reprova
 
     # --- limiares de conjuntos
     virada_min: int = 0                # aceita as Viradas 2022–2024 (nenhuma dezena do conjunto)
@@ -129,6 +130,7 @@ class RuleSet:
             "max_consecutivos": self.max_consecutivos,
             "max_por_regiao": self.max_por_regiao,
             "min_regioes_distintas": self.min_regioes_distintas,
+            "max_por_diagonal": self.max_por_diagonal,
             "virada_min": self.virada_min,
             "virada_max": self.virada_max,
             "min_mais12": self.min_mais12,
@@ -166,13 +168,14 @@ REGRAS_PETREAS: dict[int, str] = {
     4: "Quadrantes (até 4 por quadrante, até 2 vazios)",
     9: "Padrão ímpar/par/primo",
     11: "Regiões (2+ regiões, menos de 4 na mesma)",
+    13: "Diagonal (até 4 na mesma diagonal)",
 }
 
 # Regras opcionais: a configuração liga no máximo UMA delas.
 REGRAS_OPCIONAIS: dict[str, str] = {
     "virada": "5 · Virada (até 2 do conjunto 'não caiu')",
     "12m": "6 · 12 meses (1+ de 'Mais 12m' e 1+ de 'Menos 12m')",
-    "freq": "7 · FREQ (1+ das mais/menos frequentes de 2025)",
+    "freq": "7 · FREQ (1+ das mais/menos frequentes do ano corrente)",
     "colunas": "8 · Colunas (até 2 por coluna, 1 ou 2 colunas com par)",
     "impares": "10 · Ímpares puros (exatamente N)",
     "score": "12 · Score regional mínimo",
@@ -191,6 +194,18 @@ def contar_grupos(nums: Iterable[int], rs: RuleSet = RULESET_PADRAO) -> tuple[in
     primos = sum(1 for n in nums if n in rs.primos)
     pares_np = sum(1 for n in nums if n % 2 == 0 and n not in rs.primos)
     return len(nums) - primos - pares_np, pares_np, primos
+
+
+def max_na_diagonal(nums: Iterable[int]) -> int:
+    """Maior quantidade de dezenas sobre uma mesma diagonal da cartela.
+
+    Na cartela, ↘ mantém coluna+linha constante (passo 11: 05 16 27 38 49 60)
+    e ↙ mantém coluna−linha constante (passo 9: 10 19 28 37 46 55).
+    """
+    nums = list(nums)
+    d1 = Counter(COLUNA[n] + LINHA[n] for n in nums)
+    d2 = Counter(COLUNA[n] - LINHA[n] for n in nums)
+    return max(max(d1.values()), max(d2.values()))
 
 
 def score_regional(nums: Iterable[int], rs: RuleSet = RULESET_PADRAO) -> float:
@@ -286,12 +301,12 @@ def validar(nums: Sequence[int], rs: RuleSet = RULESET_PADRAO) -> Validacao:
             codigo=Motivo.MENOS_12M,
         )
 
-    # --- frequência 2025 (extremos: mais ou menos frequentes)
+    # --- frequência do ano corrente (extremos: mais ou menos frequentes)
     freq_extremos = rs.top10 | rs.bot10
     if freq_extremos and sum(1 for n in nums if n in freq_extremos) < rs.min_top10:
         return Validacao(
             False,
-            "Regra FREQ: precisa ter pelo menos 1 número do TOP10 (mais/menos frequentes 2025).",
+            "Regra FREQ: precisa ter pelo menos 1 número do TOP10 (mais/menos frequentes do ano corrente).",
             codigo=Motivo.TOP10,
         )
 
@@ -357,6 +372,16 @@ def validar(nums: Sequence[int], rs: RuleSet = RULESET_PADRAO) -> Validacao:
             score_regional=reg,
             padrao=padrao,
             codigo=Motivo.SCORE_REGIONAL_BAIXO,
+        )
+
+    # --- diagonais da cartela 10x6 (↘ passo 11 e ↙ passo 9), sem dar a volta
+    if max_na_diagonal(nums) > rs.max_por_diagonal:
+        return Validacao(
+            False,
+            f"Regra Diagonal: no máximo {rs.max_por_diagonal} números na mesma diagonal.",
+            score_regional=reg,
+            padrao=padrao,
+            codigo=Motivo.DIAGONAL_EXCEDIDA,
         )
 
     return Validacao(

@@ -94,6 +94,56 @@ _SQL_ULTIMO = (
 )
 
 
+def ler_frequencia_ano(
+    caminho: str | Path, ano: int | None = None
+) -> dict[str, Any] | None:
+    """Quantas vezes cada dezena saiu num ano, lido do banco. Somente leitura.
+
+    Sem `ano`, usa o ano corrente (relógio da máquina). Se o ano corrente ainda
+    não tem sorteio no banco (ex.: começo de janeiro), cai para o ano do
+    concurso mais recente. Devolve None se o banco não existir ou estiver vazio.
+    O dicionário `freq` traz as 60 dezenas, com 0 para as que não saíram.
+    """
+    from datetime import date
+
+    caminho = Path(caminho)
+    if not caminho.exists():
+        return None
+    con = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        def ler(a: int) -> list[tuple]:
+            return con.execute(
+                "SELECT numero, d1, d2, d3, d4, d5, d6 FROM concurso"
+                " WHERE substr(data_sorteio, 1, 4) = ? ORDER BY numero",
+                (f"{a:04d}",),
+            ).fetchall()
+
+        alvo = ano if ano is not None else date.today().year
+        linhas = ler(alvo)
+        if not linhas and ano is None:
+            ultimo = con.execute("SELECT MAX(data_sorteio) FROM concurso").fetchone()[0]
+            if ultimo:
+                alvo = int(ultimo[:4])
+                linhas = ler(alvo)
+    except sqlite3.OperationalError:  # arquivo sem a tabela `concurso`
+        return None
+    finally:
+        con.close()
+    if not linhas:
+        return None
+    freq = {n: 0 for n in range(1, 61)}
+    for linha in linhas:
+        for n in linha[1:]:
+            freq[n] += 1
+    return {
+        "ano": alvo,
+        "sorteios": len(linhas),
+        "concurso_inicial": linhas[0][0],
+        "concurso_final": linhas[-1][0],
+        "freq": freq,
+    }
+
+
 def ler_ultimo_sorteio(caminho: str | Path) -> dict[str, Any] | None:
     """Concurso mais recente: número, data ISO e dezenas. Somente leitura.
 

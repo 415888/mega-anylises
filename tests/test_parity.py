@@ -255,3 +255,18 @@ def test_paridade_com_uma_opcional(referencia, pool, nome, regra):
     assert obtido.aprovados == esperado.aprovados
     assert obtido.motivos_reprovacao == esperado.motivos_reprovacao
     assert [j.numeros for j in obtido.top] == [j.numeros for j in esperado.top]
+
+
+@pytest.mark.parametrize("nome", NATIVOS)
+def test_paridade_regra_diagonal(referencia, nome):
+    nativo = carregar(nome)
+    # duas diagonais inteiras (↘ passo 11 e ↙ passo 9) + extras
+    pool = [5, 16, 27, 38, 49, 60, 10, 19, 28, 37, 46, 55, 2, 33]
+    from megasena.core.rules import RULESET_PETREAS
+
+    esperado = referencia.enumerar(pool, top_k=12, rs=RULESET_PETREAS, coletar_motivos=True)
+    obtido = nativo.enumerar(pool, top_k=12, rs=RULESET_PETREAS, coletar_motivos=True)
+
+    assert "diagonal (5+ na mesma diagonal)" in esperado.motivos_reprovacao
+    assert obtido.aprovados == esperado.aprovados
+    assert obtido.motivos_reprovacao == esperado.motivos_reprovacao

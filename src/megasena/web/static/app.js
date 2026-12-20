@@ -9,6 +9,7 @@
 
 const estado = {
   matriz: [],            // metadados das 60 dezenas, vindos de /api/matriz
+  frequencia: null,      // { ano, sorteios, ... } que define ▲ top 10 / ▼ bottom 10
   selecionadas: new Set(),
   regraOpcional: 'impares', // null = só as regras pétreas
   imparesPuros: 2,       // usado só quando regraOpcional === 'impares'
@@ -98,9 +99,22 @@ function classeDezena(n) {
    última coluna): 28 dezenas. Centro = as 32 restantes. */
 const naMoldura = n => n <= 10 || n >= 51 || n % 10 === 0 || n % 10 === 1;
 
+const anoFreq = () => estado.frequencia?.ano ?? 'do ano';
+
+function renderLegendaFrequencia() {
+  const f = estado.frequencia;
+  const alvo = $('#legenda-freq');
+  if (!alvo) return;
+  alvo.textContent = f?.sorteios
+    ? `▲ top 10 · ▼ bottom 10 de ${f.ano} (${fmt(f.sorteios)} sorteios, até o ${fmt(f.concurso_final)})`
+    : `▲ top 10 · ▼ bottom 10 de ${anoFreq()}`;
+}
+
 async function montarMatriz() {
   const dados = await api('/matriz');
   estado.matriz = dados.dezenas;
+  estado.frequencia = dados.frequencia ?? null;
+  renderLegendaFrequencia();
 
   const fichas = estado.matriz.map(d => {
     const linha = 7 - d.y;   // 1 no topo (dezenas 1..10)
@@ -108,8 +122,8 @@ async function montarMatriz() {
     const extras = [d.primo ? 'primo' : d.par ? 'par' : 'ímpar',
       naMoldura(d.n) ? 'moldura' : 'centro',
       `região ${d.regiao}`, `quadrante ${d.quadrante}`,
-      d.virada ? 'conjunto Virada' : '', d.top10 ? 'top 10' : '',
-      d.bot10 ? 'bottom 10' : ''].filter(Boolean).join(', ');
+      d.virada ? 'conjunto Virada' : '', d.top10 ? `top 10 de ${anoFreq()}` : '',
+      d.bot10 ? `bottom 10 de ${anoFreq()}` : ''].filter(Boolean).join(', ');
     const marcas = [d.virada ? '★' : '', d.top10 ? '▲' : '', d.bot10 ? '▼' : ''].join('');
     return `<button class="dezena" data-n="${d.n}" type="button"
       style="grid-row:${linha};grid-column:${coluna}"
@@ -394,7 +408,7 @@ async function validarJogo() {
              <div class="nota">ímpar puro · par puro · primo</div></div>
          </div>
          <p style="margin:12px 0 0">
-           Frequência 2025: ${r.perfil.t10} no top 10, ${r.perfil.b10} no bottom 10.
+           Frequência ${anoFreq()}: ${r.perfil.t10} no top 10, ${r.perfil.b10} no bottom 10.
            ${r.salvo ? '<br><em>Este jogo já está salvo.</em>' : ''}
          </p>
        </div>`
