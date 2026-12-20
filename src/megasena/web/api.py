@@ -25,7 +25,7 @@ from ..core.importers import (
     carregar_historico,
     historico_disponivel,
     importar_planilha,
-    salvar_historico,
+    listar_planilhas,
 )
 from ..core.models import ResultadoBusca
 from ..engine import MegaSenaEngine
@@ -134,7 +134,8 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
             "jogos_salvos": len(motor.repo),
             "arquivo_jogos": str(motor.repo.caminho),
             "historico": historico_disponivel(config.ARQUIVO_HISTORICO),
-            "planilhas": [p.name for p in sorted(config.PLANILHAS_DIR.glob("*.xlsx"))]
+            "planilhas": [p.name for p in listar_planilhas(config.PLANILHAS_DIR)]
+            if config.PLANILHAS_DIR.exists() else []
             if config.PLANILHAS_DIR.exists()
             else [],
         }
@@ -306,41 +307,60 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
     # -- importação ------------------------------------------------------
     @app.post("/api/importar")
     def importar(pedido: PedidoImportacao) -> dict[str, Any]:
+        """Lê as planilhas (.xlsx/.xlsm/.csv) para o banco SQL e regera o histórico."""
+        from ..db import BancoSorteios, registros_do_resultado
+
         if pedido.arquivo:
-            caminho = config.PLANILHAS_DIR / Path(pedido.arquivo).name
+            planilhas = [config.PLANILHAS_DIR / Path(pedido.arquivo).name]
+        elif config.PLANILHAS_DIR.exists():
+            planilhas = listar_planilhas(config.PLANILHAS_DIR)
         else:
-            planilhas = sorted(config.PLANILHAS_DIR.glob("*.xlsx"))
-            if not planilhas:
-                raise HTTPException(
-                    status_code=404,
-                    detail=f"Nenhuma planilha .xlsx em {config.PLANILHAS_DIR}",
-                )
-            caminho = planilhas[0]
-
-        if not caminho.exists():
-            raise HTTPException(status_code=404, detail=f"não encontrado: {caminho.name}")
-
-        try:
-            resultado = importar_planilha(caminho)
-        except Exception as exc:  # noqa: BLE001
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-        if not resultado.total:
+            planilhas = []
+        if not planilhas:
             raise HTTPException(
-                status_code=422,
-                detail="Nenhum sorteio válido encontrado — a planilha tem aba com coluna 'Concurso'?",
+                status_code=404,
+                detail=f"Nenhuma planilha .xlsx/.xlsm/.csv em {config.PLANILHAS_DIR}",
             )
+        for caminho in planilhas:
+            if not caminho.exists():
+                raise HTTPException(status_code=404, detail=f"não encontrado: {caminho.name}")
 
-        salvar_historico(resultado, config.ARQUIVO_HISTORICO)
-        intervalo = resultado.intervalo
+        por_aba: dict[str, int] = {}
+        abas_ignoradas: list[str] = []
+        descartadas = 0
+        lidos = 0
+        with BancoSorteios(config.ARQUIVO_DB) as banco:
+            for caminho in planilhas:
+                try:
+                    resultado = importar_planilha(caminho)
+                except Exception as exc:  # noqa: BLE001
+                    raise HTTPException(status_code=400, detail=str(exc)) from exc
+                banco.gravar(registros_do_resultado(resultado))
+                lidos += resultado.total
+                descartadas += resultado.linhas_descartadas
+                abas_ignoradas += [f"{caminho.name}!{a}" for a in resultado.abas_ignoradas]
+                multiplos = len(planilhas) > 1
+                por_aba.update({(f"{caminho.name}!{a}" if multiplos else a): q
+                                for a, q in resultado.por_aba.items()})
+
+            if not lidos:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Nenhum sorteio válido encontrado — a planilha tem coluna 'Concurso'?",
+                )
+            banco.exportar_historico_json(config.ARQUIVO_HISTORICO)
+            resumo = banco.resumo()
+
         return {
-            "arquivo": caminho.name,
-            "total": resultado.total,
-            "concurso_inicial": intervalo[0] if intervalo else None,
-            "concurso_final": intervalo[1] if intervalo else None,
-            "por_aba": resultado.por_aba,
-            "abas_ignoradas": resultado.abas_ignoradas,
-            "linhas_descartadas": resultado.linhas_descartadas,
+            "arquivo": ", ".join(p.name for p in planilhas),
+            "total": resumo["total"],
+            "lidos_das_planilhas": lidos,
+            "concurso_inicial": resumo["concurso_inicial"],
+            "concurso_final": resumo["concurso_final"],
+            "por_aba": por_aba,
+            "abas_ignoradas": abas_ignoradas,
+            "linhas_descartadas": descartadas,
+            "banco": config.ARQUIVO_DB.name,
         }
 
     # -- front-end -------------------------------------------------------

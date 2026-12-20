@@ -352,3 +352,21 @@ def test_analyzer_le_planilha_direto(tmp_path):
         ],
     )
     assert len(MegaSenaAnalyzer.de_arquivo(caminho).sorteios) == 2
+
+
+def test_api_importar_grava_no_banco_sql(tmp_path, monkeypatch, cliente):
+    from megasena import config
+
+    pasta = tmp_path / "planilhas"
+    pasta.mkdir()
+    _planilha_falsa(pasta / "a.xlsx", [(2441, "05/01/2022", [9, 41, 42, 46, 47, 54])])
+    _planilha_falsa(pasta / "b.xlsx", [(2956, "03/01/2026", [1, 2, 3, 4, 5, 6])], titulo="2026")
+    monkeypatch.setattr(config, "PLANILHAS_DIR", pasta)
+    monkeypatch.setattr(config, "ARQUIVO_DB", tmp_path / "m.db")
+    monkeypatch.setattr(config, "ARQUIVO_HISTORICO", tmp_path / "hist.json")
+
+    r = cliente.post("/api/importar", json={})
+    assert r.status_code == 200, r.text
+    dados = r.json()
+    assert dados["total"] == 2 and dados["concurso_final"] == 2956
+    assert (tmp_path / "m.db").exists()

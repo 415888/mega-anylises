@@ -15,15 +15,24 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
 from .constants import DEZENAS_POR_JOGO, N_MAX, N_MIN
 
 CABECALHO = "concurso"
-MAX_LINHAS_CABECALHO = 15   # o cabeçalho nunca aparece abaixo disso
-MAX_COLUNAS_CABECALHO = 6
+MAX_LINHAS_CABECALHO = 30   # o cabeçalho nunca aparece abaixo disso
+MAX_COLUNAS_CABECALHO = 20
+
+# Extensões aceitas. .xls (Excel 97-2003) precisa ser salvo de novo como .xlsx.
+EXTENSOES_PLANILHA = (".xlsx", ".xlsm", ".csv")
+
+# Rótulos que marcam a coluna da data e a primeira dezena no cabeçalho.
+# Cobrem a planilha de acompanhamento ("Datas do Sorteio", "JAN") e o arquivo
+# oficial que a Caixa disponibiliza ("Data do Sorteio", "Bola1".."Bola6").
+_ROTULO_DATA = re.compile(r"^data")
+_ROTULO_DEZENA = re.compile(r"^(bola|dezena|d)\s*0?1$|^1[ªa°o]?\s*(bola|dezena)")
 
 
 @dataclass
@@ -72,10 +81,21 @@ class ResultadoImportacao:
 # Normalização de células
 # ---------------------------------------------------------------------------
 def _normalizar_data(valor: Any) -> str:
+    """Devolve a data como DD/MM/AAAA, ou "" se a célula não for uma data."""
     if isinstance(valor, (datetime, date)):
         return valor.strftime("%d/%m/%Y")
-    texto = str(valor or "").strip()
-    return texto.split(" ")[0] if texto else ""
+    if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+        # Data gravada como número serial do Excel (dias desde 30/12/1899).
+        if 20000 < valor < 80000:
+            return (datetime(1899, 12, 30) + timedelta(days=int(valor))).strftime("%d/%m/%Y")
+        return ""
+    texto = str(valor or "").strip().split(" ")[0].split("T")[0]
+    for formato in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y"):
+        try:
+            return datetime.strptime(texto, formato).strftime("%d/%m/%Y")
+        except ValueError:
+            continue
+    return ""
 
 
 def _para_dezena(valor: Any) -> int | None:
@@ -126,26 +146,69 @@ def _celula(matriz: list[tuple], linha: int, coluna: int):
     return None
 
 
-def _achar_cabecalho(matriz: list[tuple]) -> tuple[int, int] | None:
-    """Devolve (linha, coluna) 0-based da célula 'Concurso', ou None."""
+def _candidatos_cabecalho(matriz: list[tuple]) -> list[tuple[int, int]]:
+    """Todas as células 'Concurso' no topo da aba, (linha, coluna) 0-based."""
+    achados = []
     for linha in range(min(len(matriz), MAX_LINHAS_CABECALHO)):
         for coluna in range(MAX_COLUNAS_CABECALHO):
             valor = _celula(matriz, linha, coluna)
             if isinstance(valor, str) and valor.strip().lower() == CABECALHO:
-                return linha, coluna
-    return None
+                achados.append((linha, coluna))
+    return achados
 
 
-def _ler_aba(ws, nome_arquivo: str) -> Iterator[tuple[Sorteio | None, bool]]:
+def _achar_cabecalho(matriz: list[tuple]) -> tuple[int, int] | None:
+    """Devolve (linha, coluna) do cabeçalho 'Concurso' que rende mais sorteios.
+
+    Abas de análise às vezes têm outra célula 'Concurso' (num quadro de
+    resumo, por exemplo); por isso cada candidata é testada e fica a que
+    produz mais linhas válidas.
+    """
+    melhor, melhor_qtd = None, -1
+    for candidato in _candidatos_cabecalho(matriz):
+        qtd = sum(1 for s, _ in _ler_desde(matriz, *candidato) if s is not None)
+        if qtd > melhor_qtd:
+            melhor, melhor_qtd = candidato, qtd
+    return melhor
+
+
+def _rotulo(valor: Any) -> str:
+    return re.sub(r"\s+", " ", str(valor or "")).strip().lower()
+
+
+def _colunas(matriz: list[tuple], linha_hdr: int, col_concurso: int) -> tuple[int, int]:
+    """Acha as colunas da data e da primeira dezena pelo rótulo do cabeçalho.
+
+    Sem rótulo reconhecível, cai no layout clássico: data logo após o
+    concurso e as seis dezenas em seguida.
+    """
+    cabecalho = matriz[linha_hdr] if linha_hdr < len(matriz) else ()
+    col_data = col_concurso + 1
+    col_dezenas = col_concurso + 2
+    for coluna in range(col_concurso + 1, len(cabecalho)):
+        rotulo = _rotulo(cabecalho[coluna])
+        if _ROTULO_DATA.match(rotulo):
+            col_data = coluna
+            col_dezenas = coluna + 1
+            break
+    for coluna in range(col_concurso + 1, len(cabecalho)):
+        if _ROTULO_DEZENA.search(_rotulo(cabecalho[coluna])):
+            col_dezenas = coluna
+            break
+    return col_data, col_dezenas
+
+
+def _ler_matriz(matriz: list[tuple], fonte: str) -> Iterator[tuple[Sorteio | None, bool]]:
     """Gera (sorteio, descartada) para cada linha após o cabeçalho."""
-    matriz = _valores(ws)
     achado = _achar_cabecalho(matriz)
     if achado is None:
         return
+    yield from _ler_desde(matriz, *achado, fonte=fonte)
 
-    linha_hdr, col_concurso = achado
-    col_data = col_concurso + 1
-    col_dezenas = col_concurso + 2
+
+def _ler_desde(matriz: list[tuple], linha_hdr: int, col_concurso: int,
+               fonte: str = "") -> Iterator[tuple[Sorteio | None, bool]]:
+    col_data, col_dezenas = _colunas(matriz, linha_hdr, col_concurso)
 
     for linha in range(linha_hdr + 1, len(matriz)):
         concurso = _para_concurso(_celula(matriz, linha, col_concurso))
@@ -156,53 +219,110 @@ def _ler_aba(ws, nome_arquivo: str) -> Iterator[tuple[Sorteio | None, bool]]:
             _para_dezena(_celula(matriz, linha, col_dezenas + k))
             for k in range(DEZENAS_POR_JOGO)
         ]
-        if any(d is None for d in dezenas) or len(set(dezenas)) != DEZENAS_POR_JOGO:
+        data = _normalizar_data(_celula(matriz, linha, col_data))
+        if (any(d is None for d in dezenas) or len(set(dezenas)) != DEZENAS_POR_JOGO
+                or not data):
             yield None, True
             continue
 
         yield (
             Sorteio(
                 concurso=concurso,
-                data=_normalizar_data(_celula(matriz, linha, col_data)),
+                data=data,
                 dezenas=sorted(dezenas),  # type: ignore[arg-type]
-                fonte=f"{nome_arquivo}!{ws.title}",
+                fonte=fonte,
             ),
             False,
         )
 
 
+def _ler_aba(ws, nome_arquivo: str) -> Iterator[tuple[Sorteio | None, bool]]:
+    yield from _ler_matriz(_valores(ws), f"{nome_arquivo}!{ws.title}")
+
+
+def _ler_csv(caminho: Path) -> list[tuple]:
+    """Lê um CSV exportado do Excel (separador ; ou , e acentos em UTF-8 ou Latin-1)."""
+    import csv
+
+    bruto = caminho.read_bytes()
+    for codificacao in ("utf-8-sig", "cp1252"):
+        try:
+            texto = bruto.decode(codificacao)
+            break
+        except UnicodeDecodeError:
+            continue
+    amostra = texto[:4096]
+    try:
+        dialeto = csv.Sniffer().sniff(amostra, delimiters=";,\t")
+    except csv.Error:
+        separador = ";" if amostra.count(";") > amostra.count(",") else ","
+
+        class dialeto(csv.excel):  # type: ignore[no-redef]
+            delimiter = separador
+    return [tuple(c.strip() for c in linha) for linha in csv.reader(texto.splitlines(), dialeto)]
+
+
 # ---------------------------------------------------------------------------
 # API pública
 # ---------------------------------------------------------------------------
+def listar_planilhas(*caminhos: str | Path) -> list[Path]:
+    """Expande arquivos e pastas na lista de planilhas importáveis, sem temporários do Excel."""
+    saida: list[Path] = []
+    for item in caminhos:
+        item = Path(item)
+        candidatos = sorted(item.iterdir()) if item.is_dir() else [item]
+        for c in candidatos:
+            if c.name.startswith("~$"):
+                continue
+            if c.suffix.lower() in EXTENSOES_PLANILHA or (not item.is_dir()):
+                saida.append(c)
+    return saida
+
+
 def importar_planilha(caminho: str | Path, abas: list[str] | None = None) -> ResultadoImportacao:
     """Lê uma planilha .xlsx e devolve os sorteios oficiais encontrados.
 
     Args:
-        caminho: arquivo .xlsx.
+        caminho: arquivo .xlsx, .xlsm ou .csv.
         abas: nomes das abas a ler. Se None, tenta todas — as que não têm
             cabeçalho "Concurso" são registradas como ignoradas.
     """
-    try:
-        import openpyxl
-    except ImportError as exc:  # pragma: no cover
-        raise ImportError(
-            "openpyxl é necessário para importar planilhas: pip install openpyxl"
-        ) from exc
-
     caminho = Path(caminho)
     if not caminho.exists():
         raise FileNotFoundError(f"planilha não encontrada: {caminho}")
 
-    wb = openpyxl.load_workbook(caminho, data_only=True, read_only=True)
+    extensao = caminho.suffix.lower()
+    if extensao == ".xls":
+        raise ValueError(
+            f"{caminho.name}: formato .xls (Excel 97-2003) não é suportado. "
+            "Abra no Excel e use Salvar como > Pasta de Trabalho do Excel (.xlsx)."
+        )
+    if extensao not in EXTENSOES_PLANILHA:
+        raise ValueError(f"{caminho.name}: use .xlsx, .xlsm ou .csv")
+
+    if extensao == ".csv":
+        folhas = [(caminho.stem, _ler_csv(caminho))]
+        wb = None
+    else:
+        try:
+            import openpyxl
+        except ImportError as exc:  # pragma: no cover
+            raise ImportError(
+                "openpyxl é necessário para importar planilhas: pip install openpyxl"
+            ) from exc
+        wb = openpyxl.load_workbook(caminho, data_only=True, read_only=True)
+        folhas = ((ws.title, ws) for ws in wb.worksheets)
+
     resultado = ResultadoImportacao()
     vistos: set[int] = set()
 
-    for ws in wb.worksheets:
-        if abas is not None and ws.title not in abas:
+    for titulo, folha in folhas:
+        if abas is not None and titulo not in abas:
             continue
 
+        matriz = folha if isinstance(folha, list) else _valores(folha)
         encontrados = 0
-        for sorteio, descartada in _ler_aba(ws, caminho.name):
+        for sorteio, descartada in _ler_matriz(matriz, f"{caminho.name}!{titulo}"):
             if descartada:
                 resultado.linhas_descartadas += 1
                 continue
@@ -215,11 +335,12 @@ def importar_planilha(caminho: str | Path, abas: list[str] | None = None) -> Res
             encontrados += 1
 
         if encontrados:
-            resultado.por_aba[ws.title] = encontrados
+            resultado.por_aba[titulo] = encontrados
         else:
-            resultado.abas_ignoradas.append(ws.title)
+            resultado.abas_ignoradas.append(titulo)
 
-    wb.close()
+    if wb is not None:
+        wb.close()
     resultado.sorteios.sort(key=lambda s: s.concurso)
     return resultado
 

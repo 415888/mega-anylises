@@ -48,7 +48,9 @@ def cmd_importar(args) -> int:
     if args.arquivo:
         caminho = Path(args.arquivo)
     else:
-        planilhas = sorted(config.PLANILHAS_DIR.glob("*.xlsx"))
+        from .core.importers import listar_planilhas
+
+        planilhas = listar_planilhas(config.PLANILHAS_DIR) if config.PLANILHAS_DIR.exists() else []
         if not planilhas:
             print(f"[erro] nenhuma planilha .xlsx em {config.PLANILHAS_DIR}", file=sys.stderr)
             return 1
@@ -106,19 +108,35 @@ def _imprimir_gravacao(res) -> None:
 
 
 def cmd_db_importar(args) -> int:
-    from .db import registros_da_planilha
+    from .core.importers import importar_planilha, listar_planilhas
+    from .db import registros_do_resultado
 
-    planilhas = [Path(a) for a in args.arquivos] or sorted(config.PLANILHAS_DIR.glob("*.xlsx"))
+    planilhas = listar_planilhas(*(args.arquivos or [config.PLANILHAS_DIR]))
     if not planilhas:
-        print(f"[erro] nenhuma planilha .xlsx em {config.PLANILHAS_DIR}", file=sys.stderr)
+        print(f"[erro] nenhuma planilha .xlsx/.xlsm/.csv em {config.PLANILHAS_DIR}",
+              file=sys.stderr)
         return 1
+    falhas = 0
     with _abrir_banco(args) as banco:
         for caminho in planilhas:
             print(f"Lendo {caminho.name}...")
-            _imprimir_gravacao(banco.gravar(registros_da_planilha(caminho)))
+            try:
+                resultado = importar_planilha(caminho, abas=args.abas)
+            except (OSError, ValueError, ImportError) as exc:
+                print(f"  [erro] {exc}", file=sys.stderr)
+                falhas += 1
+                continue
+            if not resultado.total:
+                print("  [aviso] nenhum sorteio encontrado (falta uma coluna 'Concurso'?)")
+                continue
+            print("  abas ............ " + ", ".join(
+                f"{aba}: {qtd}" for aba, qtd in resultado.por_aba.items()))
+            if resultado.linhas_descartadas:
+                print(f"  linhas inválidas  {resultado.linhas_descartadas} (ignoradas)")
+            _imprimir_gravacao(banco.gravar(registros_do_resultado(resultado)))
         print(f"[ok] banco {banco.caminho} com {banco.total()} concursos")
         _exportar_json(banco, args)
-    return 0
+    return 1 if falhas else 0
 
 
 def cmd_db_atualizar(args) -> int:
@@ -471,8 +489,10 @@ def construir_parser() -> argparse.ArgumentParser:
     dbp.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
     dbs = dbp.add_subparsers(dest="acao_db", required=True)
 
-    di = dbs.add_parser("importar", help="planilhas .xlsx -> banco")
-    di.add_argument("arquivos", nargs="*", help="padrão: todas de data/planilhas")
+    di = dbs.add_parser("importar", help="planilhas .xlsx/.xlsm/.csv -> banco")
+    di.add_argument("arquivos", nargs="*",
+                    help="arquivos ou pastas (padrão: tudo em data/planilhas)")
+    di.add_argument("--abas", nargs="+", help="limita a estas abas")
     di.add_argument("--sem-json", action="store_true", help="não regera historico_oficial.json")
     di.set_defaults(func=cmd_db_importar)
 

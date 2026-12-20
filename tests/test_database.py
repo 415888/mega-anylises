@@ -131,3 +131,109 @@ def test_importa_planilha_versionada_e_exporta_json(tmp_path):
     sorteios = carregar_historico(destino)
     assert len(sorteios) == 513
     assert sorteios[-1] == [1, 9, 37, 39, 42, 44]
+
+
+# ---------------------------------------------------------------------------
+# Leitura de Excel em layouts diferentes
+# ---------------------------------------------------------------------------
+openpyxl = pytest.importorskip("openpyxl")
+
+
+def test_le_o_arquivo_oficial_da_caixa(tmp_path):
+    """Layout do download da Caixa: Bola1..Bola6 e colunas de premiação depois."""
+    from megasena.core.importers import importar_planilha
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "MEGA SENA"
+    ws.append(["Concurso", "Data do Sorteio", "Bola1", "Bola2", "Bola3", "Bola4", "Bola5",
+               "Bola6", "Ganhadores 6 acertos", "Cidade / UF", "Rateio 6 acertos"])
+    ws.append([2955, "31/12/2025", 9, 13, 21, 32, 33, 59, 6, "", "R$171.000.000,00"])
+    ws.append([2956, "03/01/2026", 1, 2, 3, 4, 5, 6, 0, "", "R$0,00"])
+    wb.save(tmp_path / "Mega-Sena.xlsx")
+
+    r = importar_planilha(tmp_path / "Mega-Sena.xlsx")
+    assert [s.concurso for s in r.sorteios] == [2955, 2956]
+    assert r.sorteios[0].dezenas == [9, 13, 21, 32, 33, 59]
+    assert r.sorteios[1].data == "03/01/2026"
+
+
+def test_ignora_celula_concurso_de_quadro_de_resumo(tmp_path):
+    """Uma aba de análise com outra célula 'Concurso' acima da tabela real."""
+    from megasena.core.importers import importar_planilha
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.cell(1, 12, "Concurso")      # quadro de resumo, sem sorteios embaixo
+    ws.cell(2, 12, 14)
+    ws.cell(4, 1, "Concurso")
+    ws.cell(4, 2, "Data")
+    ws.append([3000, "10/06/2026", 10, 20, 30, 40, 50, 60])
+    wb.save(tmp_path / "p.xlsx")
+
+    r = importar_planilha(tmp_path / "p.xlsx")
+    assert r.total == 1 and r.sorteios[0].concurso == 3000
+
+
+def test_data_como_numero_serial_do_excel_e_linha_sem_data(tmp_path):
+    from megasena.core.importers import importar_planilha
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Concurso", "Data", "D1", "D2", "D3", "D4", "D5", "D6"])
+    ws.append([2956, 46025, 1, 2, 3, 4, 5, 6])          # 03/01/2026 sem formatação
+    ws.append([2957, None, 1, 2, 3, 4, 5, 7])           # sem data: descartada
+    wb.save(tmp_path / "p.xlsx")
+
+    r = importar_planilha(tmp_path / "p.xlsx")
+    assert [(s.concurso, s.data) for s in r.sorteios] == [(2956, "03/01/2026")]
+    assert r.linhas_descartadas == 1
+
+
+def test_le_csv_exportado_do_excel(tmp_path):
+    from megasena.core.importers import importar_planilha
+
+    caminho = tmp_path / "mega 2026.csv"
+    caminho.write_bytes(
+        "Concurso;Data do Sorteio;Bola1;Bola2;Bola3;Bola4;Bola5;Bola6\n"
+        "2956;03/01/2026;01;02;03;04;05;06\n"
+        "2957;2026-01-06;07;08;09;10;11;12\n".encode("cp1252")
+    )
+    r = importar_planilha(caminho)
+    assert [s.concurso for s in r.sorteios] == [2956, 2957]
+    assert r.sorteios[1].data == "06/01/2026"
+
+
+def test_xls_antigo_da_mensagem_clara(tmp_path):
+    from megasena.core.importers import importar_planilha
+
+    (tmp_path / "velha.xls").write_bytes(b"\xd0\xcf\x11\xe0")
+    with pytest.raises(ValueError, match="Salvar como"):
+        importar_planilha(tmp_path / "velha.xls")
+
+
+def test_listar_planilhas_ignora_temporarios(tmp_path):
+    from megasena.core.importers import listar_planilhas
+
+    for nome in ("a.xlsx", "b.csv", "~$a.xlsx", "notas.txt"):
+        (tmp_path / nome).write_text("x")
+    assert [p.name for p in listar_planilhas(tmp_path)] == ["a.xlsx", "b.csv"]
+
+
+def test_cli_db_importa_varias_planilhas(tmp_path, monkeypatch):
+    from megasena import cli, config
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Concurso", "Data do Sorteio", "Bola1", "Bola2", "Bola3", "Bola4", "Bola5",
+               "Bola6"])
+    ws.append([2956, "03/01/2026", 1, 2, 3, 4, 5, 6])
+    wb.save(tmp_path / "2026.xlsx")
+
+    monkeypatch.setattr(config, "ARQUIVO_HISTORICO", tmp_path / "hist.json")
+    banco = tmp_path / "m.db"
+    assert cli.main(["db", "--banco", str(banco), "importar", str(PLANILHA),
+                     str(tmp_path / "2026.xlsx")]) == 0
+    with BancoSorteios(banco) as b:
+        assert b.total() == 514 and b.ultimo_concurso() == 2956
+    assert len(carregar_historico(tmp_path / "hist.json")) == 514

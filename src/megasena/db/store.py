@@ -282,10 +282,15 @@ class BancoSorteios:
 
 
 def registros_da_planilha(caminho: str | Path) -> list[RegistroConcurso]:
-    """Lê a planilha com o importador existente e converte para registros do banco."""
+    """Lê uma planilha (.xlsx, .xlsm ou .csv) e converte para registros do banco."""
     from ..core.importers import importar_planilha
 
     resultado = importar_planilha(caminho)
+    return registros_do_resultado(resultado)
+
+
+def registros_do_resultado(resultado) -> list[RegistroConcurso]:
+    """Converte um `ResultadoImportacao` em registros do banco."""
     return [
         RegistroConcurso(
             numero=s.concurso,

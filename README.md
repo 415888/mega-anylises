@@ -67,12 +67,22 @@ Todos os concursos oficiais ficam num SQLite versionado em `data/megasena.db`
 for SQLite, DBeaver, a extensão SQLite do VSCode ou `sqlite3 data/megasena.db`.
 
 ```bash
-python run.py db importar     # planilhas de data/planilhas/ -> banco
+python run.py db importar     # todas as planilhas de data/planilhas/ -> banco
+python run.py db importar "C:/Downloads/Mega-Sena.xlsx" outra.csv   # arquivos avulsos
 python run.py db atualizar    # baixa da API da Caixa tudo que falta até o último concurso
 python run.py db atualizar --conferir   # também confere os concursos da planilha com a Caixa
 python run.py db status       # contagem por ano, lacunas e divergências
 python run.py db sql "SELECT * FROM v_frequencia ORDER BY vezes DESC LIMIT 10"
 ```
+
+**Planilhas aceitas:** `.xlsx`, `.xlsm` e `.csv` (separador `;` ou `,`). O leitor procura
+a coluna `Concurso` em qualquer aba e acha a data e as seis dezenas pelo cabeçalho,
+então funciona tanto com as planilhas de acompanhamento (`Datas do Sorteio`, `JAN`…)
+quanto com o arquivo oficial baixado do site da Caixa (`Data do Sorteio`, `Bola1`…`Bola6`).
+Datas podem vir como data do Excel, número serial, `DD/MM/AAAA` ou `AAAA-MM-DD`. Linhas
+de análise, totais e quadros de resumo são ignorados. Arquivos `.xls` antigos precisam
+ser salvos de novo como `.xlsx`. O botão **Importar planilha** da aba *Dados & motores*
+faz o mesmo que `db importar`.
 
 | Tabela / visão | Conteúdo |
 |---|---|
