@@ -4,6 +4,7 @@ Organizado pelas etapas do roadmap (docs/ROADMAP-INFERENCIA.md):
 
 1. ``dados``      — carrega os concursos do banco e confere se estão prontos.
    ``hipoteses``  — as hipóteses nulas (H0) de cada teste e o que o acaso prevê.
+2. ``testes``     — bateria de testes de aleatoriedade com correção de Holm.
 
 As etapas seguintes (testes de aleatoriedade, p-valores por Monte Carlo,
 validação de estratégias) entram como módulos novos deste pacote.
@@ -11,6 +12,7 @@ validação de estratégias) entram como módulos novos deste pacote.
 
 from .dados import AmostraSorteios, RelatorioDados, carregar_amostra, checar_dados
 from .hipoteses import HIPOTESES, Hipotese, valores_esperados
+from .testes import TESTES, ResultadoTeste, bateria
 
 __all__ = [
     "AmostraSorteios",
@@ -20,4 +22,7 @@ __all__ = [
     "HIPOTESES",
     "Hipotese",
     "valores_esperados",
+    "TESTES",
+    "ResultadoTeste",
+    "bateria",
 ]

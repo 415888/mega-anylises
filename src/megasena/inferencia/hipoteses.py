@@ -104,6 +104,14 @@ HIPOTESES: tuple[Hipotese, ...] = (
         "exato + monte carlo",
     ),
     Hipotese(
+        "consecutivos", 2, "Concursos com dezenas seguidas",
+        "a proporção de concursos com ao menos um par seguido (ex.: 14-15) é 42,1%",
+        "dezenas seguidas saem mais ou menos que o acaso",
+        "número de concursos com dezenas seguidas",
+        "Binomial(n, 0,421)",
+        "exato",
+    ),
+    Hipotese(
         "estrategia", 4, "Estratégia contra o acaso (backtest)",
         "a estratégia acerta, em média, o mesmo que jogos aleatórios (0,6 por jogo)",
         "a estratégia acerta mais do que o acaso",
