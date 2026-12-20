@@ -199,7 +199,8 @@ function validar(jogo::Vector{Int}, c::Config)
     @inbounds for n in jogo
         reg += c.peso_regiao[n]
     end
-    reg < c.score_regional_minimo && return (SCORE_REGIONAL_BAIXO, reg)
+    # mesma tolerância de core/constants.py::TOLERANCIA_SCORE
+    reg < c.score_regional_minimo - 1e-9 && return (SCORE_REGIONAL_BAIXO, reg)
 
     return (OK, reg)
 end

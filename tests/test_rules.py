@@ -168,3 +168,20 @@ def test_ruleset_serializa_tabelas_completas():
         assert len(d[chave]) == 60, chave
     assert d["linha"] == [LINHA[n] for n in UNIVERSO]
     assert d["coluna"] == [COLUNA[n] for n in UNIVERSO]
+
+
+# ---------------------------------------------------------------------------
+# Mega da Virada 2022–2025 (período coberto pela planilha): todas aceitas
+# ---------------------------------------------------------------------------
+VIRADAS_2022_2025 = {
+    2550: (4, 5, 10, 34, 58, 59),     # 31/12/2022
+    2670: (21, 24, 33, 41, 48, 56),   # 31/12/2023
+    2810: (1, 17, 19, 29, 50, 57),    # 31/12/2024 — score regional exatamente 6,20
+    2955: (9, 13, 21, 32, 33, 59),    # 31/12/2025 (sorteado em 01/01/2026)
+}
+
+
+@pytest.mark.parametrize("concurso", sorted(VIRADAS_2022_2025))
+def test_viradas_2022_2025_sao_aceitas(concurso):
+    v = validar(VIRADAS_2022_2025[concurso])
+    assert v.ok, f"concurso {concurso}: {v.motivo}"

@@ -50,7 +50,11 @@ PESO_REGIAO = {
     "I-E": 0.9, "I-C": 1.0, "I-D": 0.8,
 }
 
-SCORE_REGIONAL_MINIMO = 6.35
+SCORE_REGIONAL_MINIMO = 6.20  # Virada 2024 (01 17 19 29 50 57) soma 6,20
+
+# Folga na comparação do score (igual em Python, C++ e Julia): evita que a
+# ordem da soma em ponto flutuante decida um jogo que cai exatamente no limite.
+TOLERANCIA_SCORE = 1e-9
 
 # ---------------------------------------------------------------------------
 # Probabilidades exatas (C(60,6))
