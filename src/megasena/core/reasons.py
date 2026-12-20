@@ -33,6 +33,7 @@ class Motivo(IntEnum):
     REGIAO_UNICA = 17
     REGIAO_CONCENTRADA = 18
     SCORE_REGIONAL_BAIXO = 19
+    DIAGONAL_EXCEDIDA = 20
 
 
 ROTULO_CURTO: dict[int, str] = {
@@ -56,6 +57,7 @@ ROTULO_CURTO: dict[int, str] = {
     Motivo.REGIAO_UNICA: "região única",
     Motivo.REGIAO_CONCENTRADA: "região concentrada",
     Motivo.SCORE_REGIONAL_BAIXO: "score regional baixo",
+    Motivo.DIAGONAL_EXCEDIDA: "diagonal (5+ na mesma diagonal)",
 }
 
 
