@@ -8,3 +8,6 @@
 *.sh   text eol=lf
 *.jl   text eol=lf
 *.R    text eol=lf
+# Arquivos de fim de linha do Windows
+*.ps1  text eol=crlf
+*.bat  text eol=crlf

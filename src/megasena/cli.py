@@ -17,9 +17,26 @@ from .core.constants import TOTAL_COMBINACOES
 # ---------------------------------------------------------------------------
 # Subcomandos
 # ---------------------------------------------------------------------------
+def _garantir_historico() -> None:
+    """Gera historico_oficial.json a partir do banco SQL num clone novo.
+
+    O JSON não é versionado (é derivado); sem ele a aba Análise começaria vazia.
+    """
+    if config.ARQUIVO_HISTORICO.exists() or not config.ARQUIVO_DB.exists():
+        return
+    from .db import BancoSorteios
+
+    with BancoSorteios(config.ARQUIVO_DB) as banco:
+        if banco.total():
+            banco.exportar_historico_json(config.ARQUIVO_HISTORICO)
+            print(f"[ok] histórico com {banco.total()} sorteios gerado a partir do banco SQL")
+
+
 def cmd_web(args) -> int:
     from .engine import MegaSenaEngine
     from .web import servir
+
+    _garantir_historico()
 
     try:
         servir(
