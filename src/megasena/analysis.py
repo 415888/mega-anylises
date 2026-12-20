@@ -19,7 +19,7 @@ import numpy as np
 from .backends import obter_stats_backend
 from .core.constants import DEZENAS_POR_JOGO, TOTAL_COMBINACOES, UNIVERSO
 from .core.repository import JogoRepository
-from .core.rules import RULESET_PADRAO, RuleSet
+from .core.rules import RULESET_PADRAO, RuleSet, contar_grupos
 
 
 @dataclass
@@ -35,6 +35,7 @@ class ResultadoAnalise:
     top_pares: list[tuple[tuple[int, int], int]]
     top_ternos: list[tuple[tuple[int, int, int], int]]
     padroes: dict[str, int]
+    padroes_grupos: list[dict[str, Any]]
     matriz_pares: np.ndarray  # 60x60 de co-ocorrências
     fonte_testes: str = "scipy"
     limite_quente: float = 0.0
@@ -145,6 +146,7 @@ class MegaSenaAnalyzer:
             top_pares=pares,
             top_ternos=ternos,
             padroes=self._padroes(),
+            padroes_grupos=self._padroes_grupos(),
             matriz_pares=matriz,
             fonte_testes=fonte,
             limite_quente=limite_q,
@@ -271,6 +273,43 @@ class MegaSenaAnalyzer:
             ternos.update(itertools.combinations(s, 3))
 
         return pares.most_common(topo), ternos.most_common(topo), matriz
+
+    def _padroes_grupos(self) -> list[dict[str, Any]]:
+        """Frequência de cada padrão (ímpares sem primo, pares sem primo, primos).
+
+        Lista as 28 combinações que somam 6, da mais à menos frequente, com a
+        probabilidade exata ao acaso (hipergeométrica) e se a regra aceita.
+        """
+        rs = self.ruleset
+        n_imp = sum(1 for n in UNIVERSO if n % 2 == 1 and n not in rs.primos)
+        n_pri = sum(1 for n in UNIVERSO if n in rs.primos)
+        n_par = len(UNIVERSO) - n_imp - n_pri
+        contagem = Counter(contar_grupos(s, rs) for s in self.sorteios)
+        total = len(self.sorteios)
+
+        linhas = []
+        for a in range(DEZENAS_POR_JOGO + 1):
+            for b in range(DEZENAS_POR_JOGO + 1 - a):
+                padrao = (a, b, DEZENAS_POR_JOGO - a - b)
+                p_acaso = (
+                    math.comb(n_imp, padrao[0])
+                    * math.comb(n_par, padrao[1])
+                    * math.comb(n_pri, padrao[2])
+                    / TOTAL_COMBINACOES
+                )
+                qtd = contagem.get(padrao, 0)
+                linhas.append(
+                    {
+                        "padrao": list(padrao),
+                        "qtd": qtd,
+                        "pct": qtd / total if total else 0.0,
+                        "pct_acaso": p_acaso,
+                        "esperado": p_acaso * total,
+                        "aceito": padrao in rs.padroes_validos,
+                    }
+                )
+        linhas.sort(key=lambda l: (-l["qtd"], -l["pct_acaso"]))
+        return linhas
 
     def _padroes(self) -> dict[str, int]:
         p = {

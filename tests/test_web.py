@@ -533,6 +533,17 @@ def test_analyze_filtra_ano_de_janeiro_a_dezembro(cliente, historico_anos):
     assert "2025" in dados["fonte"]
 
 
+def test_analyze_traz_padroes_do_ano(cliente, historico_anos):
+    dados = cliente.get("/api/analyze?fonte=historico&usar_r=false&ano=2025").json()
+    grupos = dados["padroes_grupos"]
+    assert len(grupos) == 28
+    assert sum(g["qtd"] for g in grupos) == 9
+    assert all(sum(g["padrao"]) == 6 for g in grupos)
+    qtds = [g["qtd"] for g in grupos]
+    assert qtds == sorted(qtds, reverse=True)
+    assert abs(sum(g["pct_acaso"] for g in grupos) - 1) < 1e-12
+
+
 def test_analyze_periodo_personalizado(cliente, historico_anos):
     r = cliente.get(
         "/api/analyze?fonte=historico&usar_r=false"
