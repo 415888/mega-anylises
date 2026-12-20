@@ -172,7 +172,7 @@ REGRAS_PETREAS: dict[int, str] = {
 REGRAS_OPCIONAIS: dict[str, str] = {
     "virada": "5 · Virada (até 2 do conjunto 'não caiu')",
     "12m": "6 · 12 meses (1+ de 'Mais 12m' e 1+ de 'Menos 12m')",
-    "freq": "7 · FREQ (1+ das mais/menos frequentes de 2025)",
+    "freq": "7 · FREQ (1+ das mais/menos frequentes do ano corrente)",
     "colunas": "8 · Colunas (até 2 por coluna, 1 ou 2 colunas com par)",
     "impares": "10 · Ímpares puros (exatamente N)",
     "score": "12 · Score regional mínimo",
@@ -286,12 +286,12 @@ def validar(nums: Sequence[int], rs: RuleSet = RULESET_PADRAO) -> Validacao:
             codigo=Motivo.MENOS_12M,
         )
 
-    # --- frequência 2025 (extremos: mais ou menos frequentes)
+    # --- frequência do ano corrente (extremos: mais ou menos frequentes)
     freq_extremos = rs.top10 | rs.bot10
     if freq_extremos and sum(1 for n in nums if n in freq_extremos) < rs.min_top10:
         return Validacao(
             False,
-            "Regra FREQ: precisa ter pelo menos 1 número do TOP10 (mais/menos frequentes 2025).",
+            "Regra FREQ: precisa ter pelo menos 1 número do TOP10 (mais/menos frequentes do ano corrente).",
             codigo=Motivo.TOP10,
         )
 

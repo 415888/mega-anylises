@@ -23,7 +23,8 @@ JOGO_VALIDO = [4, 15, 26, 33, 37, 54]
 @pytest.fixture
 def cliente(tmp_path):
     engine = MegaSenaEngine(caminho_dados=tmp_path / "jogos.json", backend="python")
-    return TestClient(criar_app(engine))
+    # tabela fixa de 2025: os scores esperados abaixo não mudam com o banco
+    return TestClient(criar_app(engine, frequencia_do_banco=False))
 
 
 # ---------------------------------------------------------------------------

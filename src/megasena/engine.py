@@ -7,14 +7,16 @@ interfaces só apresentam o resultado.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import date
+from pathlib import Path
 from typing import Sequence
 
 from . import config
 from .backends import obter_backend
 from .backends.base import Backend
 from .core.constants import UNIVERSO
-from .core.historical import SET_MAIS12, SET_MENOS12
+from .core.historical import SET_MAIS12, SET_MENOS12, build_rank_sets
 from .core.models import Jogo, JogoPontuado, ResultadoBusca, Validacao
 from .core.repository import JogoRepository
 from .core.rules import PADROES_VALIDOS, RULESET_PADRAO, RuleSet, validar
@@ -54,6 +56,10 @@ class MegaSenaEngine:
         self.score_cfg = score_cfg
         self._nome_backend = backend
         self._backend: Backend | None = None
+        # Ano das frequências (top/bottom 10 e 4). Começa na tabela fixa de 2025
+        # e passa a vir do banco quando `sincronizar_frequencia` é chamado.
+        self.frequencia: dict | None = None
+        self._chave_frequencia: tuple | None = None
 
     # -- backend -----------------------------------------------------------
     @property
@@ -66,6 +72,38 @@ class MegaSenaEngine:
         self._nome_backend = nome
         self._backend = None
         return self.backend
+
+    # -- frequências do ano corrente ---------------------------------------
+    def sincronizar_frequencia(self, caminho_db: str | Path | None = None) -> dict | None:
+        """Troca top/bottom 4 e 10 pelas frequências do ano corrente no banco.
+
+        Usa o ano do relógio; se ele ainda não tem sorteio, o ano do último
+        concurso. Só relê o banco quando o arquivo muda ou o ano vira, então
+        pode ser chamado a cada requisição. Sem banco, mantém o que já havia.
+        """
+        from .db import ler_frequencia_ano
+
+        caminho = Path(caminho_db or config.ARQUIVO_DB)
+        try:
+            mtime = caminho.stat().st_mtime_ns
+        except OSError:
+            return self.frequencia
+        chave = (str(caminho), mtime, date.today().year)
+        if chave == self._chave_frequencia:
+            return self.frequencia
+        info = ler_frequencia_ano(caminho)
+        self._chave_frequencia = chave
+        if info is None:
+            return self.frequencia
+        top4, top10, bot4, bot10 = build_rank_sets(info["freq"])
+        self.ruleset = replace(self.ruleset, top4=top4, top10=top10, bot4=bot4, bot10=bot10)
+        self.frequencia = {k: v for k, v in info.items() if k != "freq"}
+        self.frequencia["freq"] = [info["freq"][n] for n in UNIVERSO]
+        return self.frequencia
+
+    @property
+    def ano_frequencia(self) -> int:
+        return self.frequencia["ano"] if self.frequencia else 2025
 
     # -- configuração das regras -------------------------------------------
     def regras(
@@ -201,7 +239,7 @@ class MegaSenaEngine:
             faltando("MAIS12", SET_MAIS12)
             faltando("MENOS12", SET_MENOS12)
         if ativa == "freq":
-            faltando("FREQ 2025 (mais/menos frequentes)", rs.top10 | rs.bot10)
+            faltando(f"FREQ {self.ano_frequencia} (mais/menos frequentes)", rs.top10 | rs.bot10)
 
         n_imp = sum(1 for n in pool if n % 2 == 1 and n not in rs.primos)
         n_par = sum(1 for n in pool if n % 2 == 0 and n not in rs.primos)
