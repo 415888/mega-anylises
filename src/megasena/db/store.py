@@ -187,6 +187,8 @@ def buscar_ja_sorteados(
     vazio: dict[str, Any] = {
         "total_concursos": 0, "completos": [], "parciais": [],
         "contagem": {"sena": 0, "quina": 0, "quadra": 0},
+        "restritas": [], "bloqueadas": [],
+        "frequencia": {"referencia": None, "dezenas": []},
     }
     caminho = Path(caminho)
     if not caminho.exists() or len(selecao) < minimo:
@@ -213,11 +215,53 @@ def buscar_ja_sorteados(
         contagem[_FAIXAS[len(acertos)]] += 1
         (completos if len(acertos) == DEZENAS_POR_JOGO else parciais).append(item)
     parciais.sort(key=lambda c: (-len(c["acertos"]), -c["numero"]))
+
+    # Dezenas que fecham um concurso antigo: numa quadra sobram 2 e só uma
+    # pode entrar; numa quina sobra 1 e ela fica bloqueada (seria a sena).
+    restritas: list[dict[str, Any]] = []
+    bloqueadas: set[int] = set()
+    for c in parciais:
+        faltam = [d for d in c["dezenas"] if d not in selecao]
+        c["faltam"] = faltam
+        if len(c["acertos"]) == DEZENAS_POR_JOGO - 1:
+            bloqueadas.update(faltam)
+        restritas.append({"numero": c["numero"], "ano": c["ano"],
+                          "faltam": faltam, "faixa": _FAIXAS[len(c["acertos"])]})
+    candidatas = sorted({d for r in restritas for d in r["faltam"]})
+
     return {
         "total_concursos": len(linhas),
         "completos": completos,
         "parciais": parciais[:limite],
         "contagem": contagem,
+        "restritas": restritas[:limite],
+        "bloqueadas": sorted(bloqueadas),
+        "frequencia": _frequencia_mes_ano(linhas, candidatas),
+    }
+
+
+def _frequencia_mes_ano(linhas: list[tuple], dezenas: list[int]) -> dict[str, Any]:
+    """Quantas vezes cada dezena saiu no mês e no ano do último concurso do banco."""
+    if not linhas or not dezenas:
+        return {"referencia": None, "dezenas": []}
+    ultima = str(linhas[-1][1])
+    ano, mes = ultima[:4], ultima[:7]
+    alvo = set(dezenas)
+    conta = {d: {"mes": 0, "ano": 0, "total": 0} for d in dezenas}
+    for _numero, data, *bolas in linhas:
+        data = str(data)
+        for d in alvo.intersection(bolas):
+            conta[d]["total"] += 1
+            if data.startswith(ano):
+                conta[d]["ano"] += 1
+                if data.startswith(mes):
+                    conta[d]["mes"] += 1
+    sorteios_mes = sum(1 for _n, data, *_ in linhas if str(data).startswith(mes))
+    sorteios_ano = sum(1 for _n, data, *_ in linhas if str(data).startswith(ano))
+    return {
+        "referencia": {"mes": mes, "ano": int(ano),
+                       "sorteios_mes": sorteios_mes, "sorteios_ano": sorteios_ano},
+        "dezenas": [{"dezena": d, **conta[d]} for d in dezenas],
     }
 
 

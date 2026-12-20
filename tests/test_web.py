@@ -628,3 +628,32 @@ def test_duas_opcionais_ao_mesmo_tempo_da_422(cliente):
         json={"dezenas": JOGO_VALIDO, "regra_opcional": "virada", "impares_puros": 2},
     )
     assert r.status_code == 422
+
+
+def test_quadra_antiga_deixa_no_maximo_uma_das_que_faltam(cliente, tmp_path, monkeypatch):
+    from megasena import config
+
+    monkeypatch.setattr(config, "ARQUIVO_DB", _banco_teste(tmp_path))
+    # 4 dezenas da quadra do 2700 (faltam 20 e 21): nenhuma bloqueada ainda
+    r = cliente.post("/api/ja-sorteado", json={"dezenas": [4, 5, 10, 34]}).json()
+    quadra = next(c for c in r["restritas"] if c["numero"] == 2700)
+    assert quadra == {"numero": 2700, "ano": 2024, "faltam": [20, 21], "faixa": "quadra"}
+    assert 20 not in r["bloqueadas"] and 21 not in r["bloqueadas"]
+
+    # escolheu a 20: agora a 21 fecharia o 2700 inteiro e fica bloqueada
+    r = cliente.post("/api/ja-sorteado", json={"dezenas": [4, 5, 10, 34, 20]}).json()
+    assert 21 in r["bloqueadas"]
+
+
+def test_frequencia_das_que_faltam_no_mes_e_no_ano(cliente, tmp_path, monkeypatch):
+    from megasena import config
+
+    monkeypatch.setattr(config, "ARQUIVO_DB", _banco_teste(tmp_path))
+    r = cliente.post("/api/ja-sorteado", json={"dezenas": [4, 5, 40, 41]}).json()
+    freq = r["frequencia"]
+    # referência = mês e ano do último concurso do banco (2800, 07/09/2024)
+    assert freq["referencia"] == {"mes": "2024-09", "ano": 2024,
+                                  "sorteios_mes": 1, "sorteios_ano": 2}
+    por_dezena = {d["dezena"]: d for d in freq["dezenas"]}
+    assert por_dezena[42] == {"dezena": 42, "mes": 1, "ano": 1, "total": 1}
+    assert por_dezena[43] == {"dezena": 43, "mes": 1, "ano": 1, "total": 1}
