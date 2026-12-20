@@ -727,6 +727,8 @@ function renderAnalise(r) {
       </div>
     </div>
 
+    ${cartaoPadroesGrupos(r)}
+
     <div class="cartao">
       <h2 class="cartao-titulo">Padrões nos sorteios</h2>
       <p class="cartao-sub">Frequência observada de configurações notáveis.</p>
@@ -745,6 +747,51 @@ function renderAnalise(r) {
     </div>`;
 
   pintarMatriz({ quentes, frias });
+}
+
+/* Padrões (ímpares sem primo, pares sem primo, primos) no período analisado:
+   real × acaso, e quais passariam de 1% — base para uma condição de contorno. */
+function cartaoPadroesGrupos(r) {
+  const linhas = r.padroes_grupos || [];
+  if (!linhas.length) return '';
+  const total = Math.max(r.total_sorteios, 1);
+  const acima = linhas.filter(l => l.pct > 0.01);
+  const cobertura = acima.reduce((s, l) => s + l.qtd, 0) / total;
+  const aceitos = linhas.filter(l => l.aceito).reduce((s, l) => s + l.qtd, 0) / total;
+  const maxPct = Math.max(...linhas.map(l => l.pct), 0.0001);
+  const padrao = l => `(${l.padrao.join(', ')})`;
+
+  const corpo = linhas.map((l, i) => {
+    const desvio = l.qtd - l.esperado;
+    const sinal = desvio > 0 ? '+' : desvio < 0 ? '−' : '';
+    return `<tr${l.pct > 0.01 ? '' : ' style="opacity:.6"'}>
+      <td class="num">${i + 1}</td>
+      <td><strong>${padrao(l)}</strong></td>
+      <td class="num">${fmt(l.qtd)}</td>
+      <td class="num">${fmtPct(l.pct, 2)}</td>
+      <td class="num">${fmtPct(l.pct_acaso, 2)}</td>
+      <td class="num">${sinal}${fmtDec(Math.abs(desvio), 1)}</td>
+      <td>${l.aceito ? '<span class="selo ok">aceito</span>' : '<span class="selo erro">fora</span>'}</td>
+      <td><div class="barra" style="width:${(l.pct / maxPct * 100).toFixed(1)}%"></div></td></tr>`;
+  }).join('');
+
+  return `
+    <div class="cartao" style="margin-bottom:22px">
+      <h2 class="cartao-titulo">Padrões (ímpar, par, primo) no período</h2>
+      <p class="cartao-sub">Ímpares sem primo, pares sem primo e primos em cada sorteio de ${escapar(r.fonte)},
+        do mais ao menos frequente. "Acaso" é a probabilidade exata de cada padrão num sorteio honesto.</p>
+      <div class="aviso info" style="margin-bottom:12px">
+        <strong>Condição de contorno sugerida:</strong> ${acima.length} padrões passaram de 1% neste período
+        e cobrem ${fmtPct(cobertura, 1)} dos sorteios: ${acima.map(padrao).join(' ') || '—'}.<br>
+        A regra atual (padrões &gt; 1% no histórico todo) aprovaria ${fmtPct(aceitos, 1)} dos sorteios deste período.
+        <p class="alerta-nota">Com ~100 sorteios por ano, diferenças pequenas entre real e acaso são ruído:
+          um padrão "quente" num ano não fica mais provável no seguinte.</p>
+      </div>
+      <table><thead><tr><th class="num">#</th><th>Padrão</th><th class="num">Sorteios</th>
+        <th class="num">% real</th><th class="num">% acaso</th><th class="num">Real − esperado</th>
+        <th>Regra</th><th style="width:22%"></th></tr></thead>
+      <tbody>${corpo}</tbody></table>
+    </div>`;
 }
 
 /* Gráfico de barras em SVG — sem dependência externa. */

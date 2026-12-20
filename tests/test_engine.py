@@ -148,6 +148,18 @@ def test_analise_de_sorteios_simulados():
     assert 0 <= r.estatisticas["chi2_p"] <= 1
 
 
+def test_padroes_grupos_contam_cada_sorteio():
+    sorteios = [[4, 15, 26, 33, 37, 54], [1, 2, 3, 4, 5, 6], [2, 3, 5, 7, 11, 13]]
+    r = MegaSenaAnalyzer(sorteios, preferir_r=False).executar()
+    por_padrao = {tuple(g["padrao"]): g for g in r.padroes_grupos}
+    assert por_padrao[(2, 3, 1)]["qtd"] == 1       # 15 33 | 4 26 54 | 37
+    assert por_padrao[(0, 0, 6)]["qtd"] == 1
+    assert por_padrao[(1, 2, 3)]["qtd"] == 1       # 1 | 4 6 | 2 3 5
+    assert por_padrao[(1, 2, 3)]["aceito"] is True
+    assert por_padrao[(0, 0, 6)]["aceito"] is False
+    assert sum(g["qtd"] for g in r.padroes_grupos) == 3
+
+
 def test_sorteio_uniforme_nao_e_rejeitado():
     """Dados verdadeiramente uniformes não devem acusar viés a 5%."""
     r = MegaSenaAnalyzer.simulado(3000, seed=2024, preferir_r=False).executar()

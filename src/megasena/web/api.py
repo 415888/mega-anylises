@@ -464,6 +464,7 @@ def criar_app(
             "frios": [{"n": n, "qtd": q} for n, q in r.frios],
             "atrasados": r.atrasados,
             "padroes": r.padroes,
+            "padroes_grupos": r.padroes_grupos,
             "top_pares": [
                 {"a": p[0], "b": p[1], "qtd": q} for p, q in r.top_pares
             ],
