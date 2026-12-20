@@ -151,3 +151,112 @@ LEFT JOIN rateio r ON r.concurso = c.numero AND r.faixa = 1
 LEFT JOIN preco_aposta p ON p.a_partir_de = (
     SELECT MAX(a_partir_de) FROM preco_aposta WHERE a_partir_de <= c.numero)
 WHERE c.valor_arrecadado IS NOT NULL;
+
+-- ---------------------------------------------------------------------
+-- Padrões (ímpares sem primo, pares sem primo, primos) por sorteio
+-- ---------------------------------------------------------------------
+
+-- As 28 combinações que somam 6 e a probabilidade exata de cada uma num
+-- sorteio honesto: C(14,a)·C(29,b)·C(17,c) / C(60,6). Grupos: 14 ímpares
+-- sem primo (inclui o 1), 29 pares sem primo e 17 primos.
+CREATE TABLE IF NOT EXISTS padrao_acaso (
+    impares_sem_primo INTEGER NOT NULL,
+    pares_sem_primo   INTEGER NOT NULL,
+    primos            INTEGER NOT NULL,
+    prob_acaso        REAL    NOT NULL,
+    PRIMARY KEY (impares_sem_primo, pares_sem_primo, primos),
+    CHECK (impares_sem_primo + pares_sem_primo + primos = 6)
+);
+
+INSERT OR IGNORE INTO padrao_acaso
+    (impares_sem_primo, pares_sem_primo, primos, prob_acaso) VALUES
+    (0, 0, 6, 0.000247204271),
+    (0, 1, 5, 0.003584461925),
+    (0, 2, 4, 0.019300948828),
+    (0, 3, 3, 0.049631011272),
+    (0, 4, 2, 0.064520314654),
+    (0, 5, 1, 0.040325196659),
+    (0, 6, 0, 0.009488281567),
+    (1, 0, 5, 0.001730429895),
+    (1, 1, 4, 0.019300948828),
+    (1, 2, 3, 0.077203795313),
+    (1, 3, 2, 0.138966831563),
+    (1, 4, 1, 0.112910550645),
+    (1, 5, 0, 0.033208985484),
+    (2, 0, 4, 0.004326074737),
+    (2, 1, 3, 0.035844619252),
+    (2, 2, 2, 0.100364933906),
+    (2, 3, 1, 0.112910550645),
+    (2, 4, 0, 0.043171681129),
+    (3, 0, 3, 0.004944085414),
+    (3, 1, 2, 0.028675695402),
+    (3, 2, 1, 0.050182466953),
+    (3, 3, 0, 0.026567188387),
+    (4, 0, 2, 0.002719246978),
+    (4, 1, 1, 0.009857270294),
+    (4, 2, 0, 0.008117752007),
+    (5, 0, 1, 0.000679811744),
+    (5, 1, 0, 0.001159678858),
+    (6, 0, 0, 0.000059983389);
+
+-- Padrão de cada concurso.
+CREATE VIEW IF NOT EXISTS v_padrao_concurso AS
+WITH grupos AS (
+    SELECT concurso, data_sorteio,
+           SUM(dezena IN (2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59)) AS primos,
+           SUM(dezena % 2 = 1
+               AND dezena NOT IN (3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59)) AS impares_sem_primo
+    FROM v_dezena
+    GROUP BY concurso, data_sorteio
+)
+SELECT concurso, data_sorteio,
+       substr(data_sorteio, 1, 4)              AS ano,
+       impares_sem_primo,
+       6 - impares_sem_primo - primos          AS pares_sem_primo,
+       primos,
+       '(' || impares_sem_primo || ',' || (6 - impares_sem_primo - primos)
+           || ',' || primos || ')'             AS padrao
+FROM grupos;
+
+-- Histórico inteiro: as 28 combinações (também as que nunca saíram), real
+-- × acaso. `acima_de_1pct` é o critério da regra 9 (padrões aceitos).
+CREATE VIEW IF NOT EXISTS v_padrao_historico AS
+WITH total AS (SELECT COUNT(*) AS n FROM concurso),
+     cont AS (SELECT impares_sem_primo, pares_sem_primo, primos, COUNT(*) AS qtd
+              FROM v_padrao_concurso GROUP BY 1, 2, 3)
+SELECT '(' || a.impares_sem_primo || ',' || a.pares_sem_primo || ',' || a.primos || ')' AS padrao,
+       a.impares_sem_primo, a.pares_sem_primo, a.primos,
+       COALESCE(c.qtd, 0)                                   AS sorteios,
+       ROUND(COALESCE(c.qtd, 0) * 1.0 / t.n, 6)             AS pct,
+       ROUND(a.prob_acaso, 6)                               AS pct_acaso,
+       ROUND(a.prob_acaso * t.n, 1)                         AS esperado,
+       (COALESCE(c.qtd, 0) * 1.0 / t.n > 0.01)              AS acima_de_1pct
+FROM padrao_acaso a
+CROSS JOIN total t
+LEFT JOIN cont c USING (impares_sem_primo, pares_sem_primo, primos);
+
+-- Por ano: as 28 combinações em cada ano, com a posição no ano.
+CREATE VIEW IF NOT EXISTS v_padrao_ano AS
+WITH anos AS (SELECT substr(data_sorteio, 1, 4) AS ano, COUNT(*) AS total
+              FROM concurso GROUP BY 1),
+     cont AS (SELECT ano, impares_sem_primo, pares_sem_primo, primos, COUNT(*) AS qtd
+              FROM v_padrao_concurso GROUP BY 1, 2, 3, 4),
+     base AS (
+        SELECT y.ano, y.total, a.impares_sem_primo, a.pares_sem_primo, a.primos,
+               a.prob_acaso, COALESCE(c.qtd, 0) AS qtd
+        FROM anos y
+        CROSS JOIN padrao_acaso a
+        LEFT JOIN cont c ON c.ano = y.ano
+             AND c.impares_sem_primo = a.impares_sem_primo
+             AND c.pares_sem_primo = a.pares_sem_primo
+             AND c.primos = a.primos)
+SELECT ano,
+       '(' || impares_sem_primo || ',' || pares_sem_primo || ',' || primos || ')' AS padrao,
+       impares_sem_primo, pares_sem_primo, primos,
+       qtd                                  AS sorteios,
+       total                                AS sorteios_no_ano,
+       ROUND(qtd * 1.0 / total, 6)          AS pct,
+       ROUND(prob_acaso, 6)                 AS pct_acaso,
+       ROUND(prob_acaso * total, 2)         AS esperado,
+       RANK() OVER (PARTITION BY ano ORDER BY qtd DESC) AS posicao_no_ano
+FROM base;

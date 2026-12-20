@@ -19,7 +19,7 @@ from typing import Any, Iterable, Iterator
 
 from ..core.constants import DEZENAS_POR_JOGO, N_MAX, N_MIN
 
-SCHEMA_VERSAO = "2"
+SCHEMA_VERSAO = "3"
 FONTE_CAIXA = "caixa-api"
 
 
