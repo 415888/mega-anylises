@@ -19,7 +19,7 @@ from .core.constants import UNIVERSO
 from .core.historical import SET_MAIS12, SET_MENOS12, build_rank_sets
 from .core.models import Jogo, JogoPontuado, ResultadoBusca, Validacao
 from .core.repository import JogoRepository
-from .core.rules import PADROES_VALIDOS, RULESET_PADRAO, RuleSet, validar
+from .core.rules import RULESET_PADRAO, RuleSet, validar
 from .core.scoring import SCORE_PADRAO, ScoreConfig, perfil, score_heuristico
 
 
@@ -246,7 +246,7 @@ class MegaSenaEngine:
         n_pri = sum(1 for n in pool if n in rs.primos)
 
         viavel = any(
-            n_imp >= i and n_par >= p and n_pri >= r for (i, p, r) in PADROES_VALIDOS
+            n_imp >= i and n_par >= p and n_pri >= r for (i, p, r) in rs.padroes_validos
         )
         if not viavel:
             out.append(
