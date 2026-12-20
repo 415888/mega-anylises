@@ -202,8 +202,13 @@ def _serializar_busca(r: ResultadoBusca, engine: MegaSenaEngine) -> dict[str, An
     return dados
 
 
-def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
+def criar_app(
+    engine: MegaSenaEngine | None = None, frequencia_do_banco: bool = True
+) -> FastAPI:
+    """`frequencia_do_banco=False` mantém a tabela fixa de 2025 (testes)."""
     motor = engine or MegaSenaEngine()
+    if frequencia_do_banco:
+        motor.sincronizar_frequencia(config.ARQUIVO_DB)
 
     app = FastAPI(
         title="Mega-Sena",
@@ -212,6 +217,14 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
+
+    @app.middleware("http")
+    async def _frequencia_do_ano(request, call_next):
+        # top/bottom 10 seguem o ano corrente do banco: relê só se o arquivo
+        # mudou (ex.: `db atualizar`) ou o ano virou, sem reiniciar o servidor.
+        if frequencia_do_banco and request.url.path.startswith("/api/"):
+            motor.sincronizar_frequencia(config.ARQUIVO_DB)
+        return await call_next(request)
 
     # -- metadados -------------------------------------------------------
     @app.get("/api/status")
@@ -264,7 +277,12 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
                     "menos12": n in SET_MENOS12,
                 }
                 for n in UNIVERSO
-            ]
+            ],
+            "frequencia": {
+                "ano": motor.ano_frequencia,
+                **({k: v for k, v in motor.frequencia.items() if k != "ano"}
+                   if motor.frequencia else {"sorteios": None}),
+            },
         }
 
     @app.post("/api/backend")
