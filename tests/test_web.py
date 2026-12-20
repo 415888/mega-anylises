@@ -201,7 +201,7 @@ def test_combine_retorna_top_ordenado(cliente):
     ).json()
 
     assert dados["avaliados"] == 5005      # C(15,6)
-    assert dados["aprovados"] == 723       # pétreas + opcional "ímpares puros = 2"
+    assert dados["aprovados"] == 721       # pétreas (com diagonal) + "ímpares puros = 2"
     scores = [j["score_analise"] for j in dados["top"]]
     assert scores == sorted(scores, reverse=True)
     assert all("perfil" in j and "salvo" in j for j in dados["top"])
@@ -616,7 +616,7 @@ def test_ja_sorteado_rejeita_dezena_invalida(cliente):
 
 def test_regras_lista_petreas_e_opcionais(cliente):
     dados = cliente.get("/api/regras").json()
-    assert [r["numero"] for r in dados["petreas"]] == [1, 2, 3, 4, 9, 11]
+    assert [r["numero"] for r in dados["petreas"]] == [1, 2, 3, 4, 9, 11, 13]
     assert {r["id"] for r in dados["opcionais"]} == {
         "virada", "12m", "freq", "colunas", "impares", "score"
     }

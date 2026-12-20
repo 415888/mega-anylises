@@ -34,6 +34,7 @@ const IMPARES_PUROS_EXATO = 16
 const REGIAO_UNICA = 17
 const REGIAO_CONCENTRADA = 18
 const SCORE_REGIONAL_BAIXO = 19
+const DIAGONAL_EXCEDIDA = 20
 
 struct Config
     primo::BitVector
@@ -61,6 +62,7 @@ struct Config
     max_consecutivos::Int
     max_por_regiao::Int
     min_regioes::Int
+    max_por_diagonal::Int
     virada_min::Int
     virada_max::Int
     min_mais12::Int
@@ -123,6 +125,7 @@ function carregar_config(payload::Dict)::Config
         Int(getn(r, "max_consecutivos", 3)),
         Int(getn(r, "max_por_regiao", 4)),
         Int(getn(r, "min_regioes_distintas", 2)),
+        Int(getn(r, "max_por_diagonal", 4)),
         Int(getn(r, "virada_min", 1)), Int(getn(r, "virada_max", 2)),
         Int(getn(r, "min_mais12", 1)), Int(getn(r, "min_menos12", 1)),
         Int(getn(r, "min_top10", 1)),
@@ -201,6 +204,17 @@ function validar(jogo::Vector{Int}, c::Config)
     end
     # mesma tolerância de core/constants.py::TOLERANCIA_SCORE
     reg < c.score_regional_minimo - 1e-9 && return (SCORE_REGIONAL_BAIXO, reg)
+
+    # diagonais: ↘ coluna+linha constante, ↙ coluna-linha constante
+    dd1 = zeros(Int, 20)
+    dd2 = zeros(Int, 20)
+    @inbounds for n in jogo
+        x = c.coluna[n]; y = c.linha[n]
+        dd1[x + y] += 1
+        dd2[x - y + 6] += 1
+    end
+    (maximum(dd1) > c.max_por_diagonal || maximum(dd2) > c.max_por_diagonal) &&
+        return (DIAGONAL_EXCEDIDA, reg)
 
     return (OK, reg)
 end

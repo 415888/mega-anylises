@@ -219,6 +219,7 @@ struct Config {
     int max_consecutivos = 3;
     int max_por_regiao = 4;
     int min_regioes_distintas = 2;
+    int max_por_diagonal = 4;
     int virada_min = 1, virada_max = 2;
     int min_mais12 = 1, min_menos12 = 1, min_top10 = 1;
     double score_regional_minimo = 6.5;
@@ -289,6 +290,7 @@ static Config carregar_config(const mj::Value& root) {
     c.max_consecutivos = geti("max_consecutivos", c.max_consecutivos);
     c.max_por_regiao = geti("max_por_regiao", c.max_por_regiao);
     c.min_regioes_distintas = geti("min_regioes_distintas", c.min_regioes_distintas);
+    c.max_por_diagonal = geti("max_por_diagonal", c.max_por_diagonal);
     c.virada_min = geti("virada_min", c.virada_min);
     c.virada_max = geti("virada_max", c.virada_max);
     c.min_mais12 = geti("min_mais12", c.min_mais12);
@@ -347,7 +349,7 @@ enum Motivo {
     VIRADA = 8, MAIS_12M = 9, MENOS_12M = 10, TOP10 = 11, BOTTOM10 = 12,
     COLUNA_EXCEDIDA = 13, COLUNAS_COM_PAR = 14, PADRAO_INVALIDO = 15,
     IMPARES_PUROS_EXATO = 16, REGIAO_UNICA = 17, REGIAO_CONCENTRADA = 18,
-    SCORE_REGIONAL_BAIXO = 19
+    SCORE_REGIONAL_BAIXO = 19, DIAGONAL_EXCEDIDA = 20
 };
 
 // `jogo` deve estar ordenado crescentemente.
@@ -433,6 +435,14 @@ static int validar(const int* jogo, const Config& c, double& score_reg_out) {
     if (reg < c.score_regional_minimo - 1e-9) { score_reg_out = reg; return SCORE_REGIONAL_BAIXO; }
 
     score_reg_out = reg;
+
+    // diagonais: ↘ coluna+linha constante, ↙ coluna-linha constante
+    int dd1[20] = {0}, dd2[20] = {0};
+    for (int i = 0; i < K; ++i) {
+        int x = c.coluna[jogo[i]], y = c.linha[jogo[i]];
+        if (++dd1[x + y] > c.max_por_diagonal) return DIAGONAL_EXCEDIDA;
+        if (++dd2[x - y + 6] > c.max_por_diagonal) return DIAGONAL_EXCEDIDA;
+    }
     return OK;
 }
 
