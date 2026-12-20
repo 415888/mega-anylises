@@ -307,12 +307,9 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
     @app.get("/api/ultimo-concurso")
     def ultimo_concurso() -> dict[str, Any]:
         """Último concurso gravado no banco SQL — usado pela cartela da aba Jogar."""
-        from ..db import BancoSorteios
+        from ..db import ler_ultimo_sorteio
 
-        if not config.ARQUIVO_DB.exists():
-            return {"concurso": None}
-        with BancoSorteios(config.ARQUIVO_DB) as banco:
-            return {"concurso": banco.ultimo_sorteio()}
+        return {"concurso": ler_ultimo_sorteio(config.ARQUIVO_DB)}
 
     # -- importação ------------------------------------------------------
     @app.post("/api/importar")
