@@ -7,7 +7,7 @@ import itertools
 import pytest
 
 from megasena.core import validar
-from megasena.core.constants import PADROES_VALIDOS, PARES_PUROS, PRIMOS, UNIVERSO
+from megasena.core.constants import PADROES_HISTORICO, PADROES_VALIDOS, PARES_PUROS, PRIMOS, UNIVERSO
 from megasena.core.geometry import COLUNA, LINHA, QUADRANTE, REGIAO, coordenada
 from megasena.core.reasons import Motivo
 from megasena.core.rules import RULESET_PADRAO, contar_grupos, score_regional
@@ -115,6 +115,34 @@ def test_grupos_sao_disjuntos():
 def test_padroes_validos_somam_seis():
     for padrao in PADROES_VALIDOS:
         assert sum(padrao) == 6
+
+
+def test_padroes_validos_cobrem_todas_as_28_combinacoes():
+    todas = {(a, b, 6 - a - b) for a in range(7) for b in range(7 - a)}
+    assert len(todas) == 28
+    assert PADROES_VALIDOS == todas
+
+
+def test_padroes_historico_bate_com_o_banco():
+    """Os números de PADROES_HISTORICO conferem com os sorteios do banco."""
+    import sqlite3
+    from collections import Counter
+    from pathlib import Path
+
+    db = Path(__file__).resolve().parents[1] / "data" / "megasena.db"
+    if not db.exists():
+        pytest.skip("banco data/megasena.db ausente")
+    con = sqlite3.connect(db)
+    try:
+        linhas = con.execute(
+            "SELECT d1, d2, d3, d4, d5, d6 FROM concurso WHERE numero <= 3099"
+        ).fetchall()
+    finally:
+        con.close()
+    if len(linhas) < 3099:
+        pytest.skip("banco sem o histórico completo até o concurso 3099")
+    contagem = Counter(contar_grupos(l) for l in linhas)
+    assert dict(contagem) == PADROES_HISTORICO
 
 
 def test_jogo_aprovado_tem_padrao_permitido():

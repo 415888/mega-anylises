@@ -13,7 +13,7 @@ from megasena.analysis import (
     tabela_probabilidades,
 )
 from megasena.core.constants import TOTAL_COMBINACOES
-from megasena.core.models import Jogo
+from megasena.core.models import CASAS_ORDENACAO, Jogo
 
 
 # ---------------------------------------------------------------------------
@@ -96,13 +96,14 @@ def test_engine_exclui_salvos_da_busca(engine_temporario, pool):
 
 
 def test_diagnostico_explica_pool_travado(engine_temporario):
-    # só ímpares: nenhum padrão (impNP, parNP, primos) é alcançável
-    pool = [1, 3, 5, 11, 17, 21, 25, 31, 35, 41]
+    # 1..10 numa linha só: todo jogo cai em PA (3+ consecutivos) ou linha cheia
+    pool = list(range(1, 11))
     diag = engine_temporario.auxiliar(pool)
 
     assert diag.resultado.avaliados == 210          # C(10,6)
     assert diag.resultado.aprovados == 0
-    assert any("PADRÃO" in s for s in diag.sugestoes)
+    # todo padrão (impNP, parNP, primos) já saiu num sorteio: ele não trava o pool
+    assert not any("PADRÃO" in s for s in diag.sugestoes)
     # sem a regra Virada ligada, o conjunto Virada não é cobrado
     assert not any("VIRADA" in s for s in diag.sugestoes)
 
@@ -127,7 +128,9 @@ def test_todo_top_k_e_valido(engine_temporario, pool):
 
 def test_top_k_ordenado_por_score(engine_temporario, pool):
     top = engine_temporario.combinacoes(pool, top_k=15).top
-    scores = [j.score_analise for j in top]
+    # a ordenação usa o score arredondado (CASAS_ORDENACAO): empates por ruído
+    # de ponto flutuante são resolvidos pelas dezenas
+    scores = [round(j.score_analise, CASAS_ORDENACAO) for j in top]
     assert scores == sorted(scores, reverse=True)
 
 
