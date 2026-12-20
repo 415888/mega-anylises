@@ -656,7 +656,7 @@ async function carregarStatus() {
 
   $('#lista-planilhas').innerHTML = s.planilhas.length
     ? s.planilhas.map(p => `<div style="font-family:var(--mono);font-size:13px;padding:5px 0">${escapar(p)}</div>`).join('')
-    : '<div style="font-size:13px;color:var(--tinta-suave)">Coloque arquivos .xlsx em <code>data/planilhas/</code>.</div>';
+    : '<div style="font-size:13px;color:var(--tinta-suave)">Coloque planilhas .xlsx, .xlsm ou .csv em <code>data/planilhas/</code>.</div>';
 
   // rótulo da fonte na aba de análise
   $('#txt-fonte-analise').textContent = s.historico
@@ -667,7 +667,7 @@ async function carregarStatus() {
 async function importarPlanilha() {
   const r = await comCarregamento($('#b-importar'), () => post('/importar', {}));
   if (!r) return;
-  torrada(`${fmt(r.total)} sorteios importados de ${r.arquivo} (concursos ${r.concurso_inicial}–${r.concurso_final}).`);
+  torrada(`${fmt(r.lidos_das_planilhas)} sorteios lidos de ${r.arquivo}. Banco SQL com ${fmt(r.total)} concursos (${r.concurso_inicial}–${r.concurso_final}).`);
   carregarStatus();
 }
 

@@ -60,6 +60,50 @@ A API fica documentada em `http://127.0.0.1:8000/api/docs`.
 
 ---
 
+## Banco SQL dos sorteios
+
+Todos os concursos oficiais ficam num SQLite versionado em `data/megasena.db`
+(schema em `src/megasena/db/schema.sql`). Abre em qualquer cliente SQL: DB Browser
+for SQLite, DBeaver, a extensão SQLite do VSCode ou `sqlite3 data/megasena.db`.
+
+```bash
+python run.py db importar     # todas as planilhas de data/planilhas/ -> banco
+python run.py db importar "C:/Downloads/Mega-Sena.xlsx" outra.csv   # arquivos avulsos
+python run.py db atualizar    # baixa da API da Caixa tudo que falta até o último concurso
+python run.py db atualizar --conferir   # também confere os concursos da planilha com a Caixa
+python run.py db status       # contagem por ano, lacunas e divergências
+python run.py db sql "SELECT * FROM v_frequencia ORDER BY vezes DESC LIMIT 10"
+```
+
+**Planilhas aceitas:** `.xlsx`, `.xlsm` e `.csv` (separador `;` ou `,`). O leitor procura
+a coluna `Concurso` em qualquer aba e acha a data e as seis dezenas pelo cabeçalho,
+então funciona tanto com as planilhas de acompanhamento (`Datas do Sorteio`, `JAN`…)
+quanto com o arquivo oficial baixado do site da Caixa (`Data do Sorteio`, `Bola1`…`Bola6`).
+Datas podem vir como data do Excel, número serial, `DD/MM/AAAA` ou `AAAA-MM-DD`. Linhas
+de análise, totais e quadros de resumo são ignorados. Arquivos `.xls` antigos precisam
+ser salvos de novo como `.xlsx`. O botão **Importar planilha** da aba *Dados & motores*
+faz o mesmo que `db importar`.
+
+| Tabela / visão | Conteúdo |
+|---|---|
+| `concurso` | um concurso por linha: data, dezenas `d1..d6` em ordem crescente, ordem do sorteio, valores e fonte |
+| `rateio` | ganhadores e prêmio por faixa (sena, quina, quadra), vindos da Caixa |
+| `divergencia` | concursos em que a planilha e a Caixa discordam |
+| `v_dezena` | uma linha por dezena sorteada (formato longo) |
+| `v_frequencia` | frequência, taxa e atraso de cada dezena |
+| `v_ano` | sorteios por ano e quantos já foram conferidos com a Caixa |
+| `v_lacuna` | concursos que faltam na sequência |
+
+A Caixa é a fonte oficial: quando ela e a planilha têm o mesmo concurso, vale a
+Caixa e a diferença fica em `divergencia`. Depois de `importar` ou `atualizar`, o
+`historico_oficial.json` é regerado a partir do banco, então a aba **Análise** e o
+`analyze` passam a usar todos os concursos.
+
+> A API da Caixa costuma recusar acessos de fora do Brasil (servidores em nuvem e CI
+> recebem HTTP 403). Rode `db atualizar` no seu computador.
+
+---
+
 ## Arquitetura
 
 ```

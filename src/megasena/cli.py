@@ -48,7 +48,9 @@ def cmd_importar(args) -> int:
     if args.arquivo:
         caminho = Path(args.arquivo)
     else:
-        planilhas = sorted(config.PLANILHAS_DIR.glob("*.xlsx"))
+        from .core.importers import listar_planilhas
+
+        planilhas = listar_planilhas(config.PLANILHAS_DIR) if config.PLANILHAS_DIR.exists() else []
         if not planilhas:
             print(f"[erro] nenhuma planilha .xlsx em {config.PLANILHAS_DIR}", file=sys.stderr)
             return 1
@@ -77,6 +79,149 @@ def cmd_importar(args) -> int:
     destino = salvar_historico(resultado, args.saida or config.ARQUIVO_HISTORICO)
     print(f"\n[ok] histórico gravado em {destino}")
     print("     use: python run.py analyze --arquivo " + str(destino))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Banco SQL
+# ---------------------------------------------------------------------------
+def _abrir_banco(args):
+    from .db import BancoSorteios
+
+    return BancoSorteios(args.banco or config.ARQUIVO_DB)
+
+
+def _exportar_json(banco, args) -> None:
+    if getattr(args, "sem_json", False):
+        return
+    destino = banco.exportar_historico_json(config.ARQUIVO_HISTORICO)
+    print(f"[ok] {destino.name} regerado a partir do banco ({banco.total()} sorteios)")
+
+
+def _imprimir_gravacao(res) -> None:
+    print(f"  inseridos ....... {len(res.inseridos)}")
+    print(f"  atualizados ..... {len(res.atualizados)}")
+    if res.mantidos:
+        print(f"  mantidos ........ {len(res.mantidos)} (já conferidos com a Caixa)")
+    for concurso, campo, antes, depois in res.divergencias:
+        print(f"  [divergência] concurso {concurso} {campo}: planilha/antes={antes} -> {depois}")
+
+
+def cmd_db_importar(args) -> int:
+    from .core.importers import importar_planilha, listar_planilhas
+    from .db import registros_do_resultado
+
+    planilhas = listar_planilhas(*(args.arquivos or [config.PLANILHAS_DIR]))
+    if not planilhas:
+        print(f"[erro] nenhuma planilha .xlsx/.xlsm/.csv em {config.PLANILHAS_DIR}",
+              file=sys.stderr)
+        return 1
+    falhas = 0
+    with _abrir_banco(args) as banco:
+        for caminho in planilhas:
+            print(f"Lendo {caminho.name}...")
+            try:
+                resultado = importar_planilha(caminho, abas=args.abas)
+            except (OSError, ValueError, ImportError) as exc:
+                print(f"  [erro] {exc}", file=sys.stderr)
+                falhas += 1
+                continue
+            if not resultado.total:
+                print("  [aviso] nenhum sorteio encontrado (falta uma coluna 'Concurso'?)")
+                continue
+            print("  abas ............ " + ", ".join(
+                f"{aba}: {qtd}" for aba, qtd in resultado.por_aba.items()))
+            if resultado.linhas_descartadas:
+                print(f"  linhas inválidas  {resultado.linhas_descartadas} (ignoradas)")
+            _imprimir_gravacao(banco.gravar(registros_do_resultado(resultado)))
+        print(f"[ok] banco {banco.caminho} com {banco.total()} concursos")
+        _exportar_json(banco, args)
+    return 1 if falhas else 0
+
+
+def cmd_db_atualizar(args) -> int:
+    from .db.caixa import ClienteCaixa, ErroCaixa, concursos_a_buscar
+
+    cliente = ClienteCaixa()
+    with _abrir_banco(args) as banco:
+        try:
+            ultimo = cliente.ultimo()
+        except ErroCaixa as exc:
+            print(f"[erro] {exc}", file=sys.stderr)
+            return 1
+        print(f"Último concurso oficial: {ultimo.numero} ({ultimo.data})")
+
+        alvo = min(ultimo.numero, args.ate) if args.ate else ultimo.numero
+        numeros = concursos_a_buscar(
+            banco.numeros(), alvo, desde=args.desde, conferir=args.conferir,
+            sem_conferencia=banco.concursos_sem_conferencia(),
+        )
+        if not numeros:
+            print("[ok] o banco já está em dia.")
+            _exportar_json(banco, args)
+            return 0
+
+        print(f"Baixando {len(numeros)} concurso(s): {numeros[0]} a {numeros[-1]}...")
+        registros = []
+        try:
+            for n in numeros:
+                registros.append(ultimo if n == ultimo.numero else cliente.concurso(n))
+                if len(registros) % 25 == 0:
+                    print(f"  {len(registros)}/{len(numeros)}")
+        except ErroCaixa as exc:
+            print(f"[aviso] parei no concurso {n}: {exc}", file=sys.stderr)
+        if not registros:
+            return 1
+
+        _imprimir_gravacao(banco.gravar(registros))
+        print(f"[ok] banco com {banco.total()} concursos, até o {banco.ultimo_concurso()}")
+        _exportar_json(banco, args)
+    return 0 if len(registros) == len(numeros) else 1
+
+
+def cmd_db_status(args) -> int:
+    with _abrir_banco(args) as banco:
+        r = banco.resumo()
+    print(f"\nBANCO {r['arquivo']}")
+    print("=" * 60)
+    print(f"  concursos ....... {r['total']}  ({r['concurso_inicial']} a {r['concurso_final']})")
+    print(f"  período ......... {r['data_inicial']} a {r['data_final']}")
+    print(f"  divergências .... {r['divergencias']} (planilha x Caixa)")
+    print("\n  ano   sorteios  concursos        conferidos com a Caixa")
+    for a in r["por_ano"]:
+        print(f"  {a['ano']}  {a['sorteios']:8d}  {a['primeiro_concurso']}-{a['ultimo_concurso']}"
+              f"        {a['conferidos_caixa']}")
+    if r["lacunas"]:
+        print("\n  faltando: " + ", ".join(
+            str(l["de"]) if l["de"] == l["ate"] else f"{l['de']}-{l['ate']}" for l in r["lacunas"]))
+    return 0
+
+
+def cmd_db_sql(args) -> int:
+    import sqlite3
+
+    with _abrir_banco(args) as banco:
+        try:
+            colunas, linhas = banco.consultar(args.consulta)
+        except sqlite3.Error as exc:
+            print(f"[erro] {exc}", file=sys.stderr)
+            return 1
+    if not colunas:
+        return 0
+    larguras = [max(len(str(c)), *(len(str(l[i])) for l in linhas)) if linhas else len(c)
+                for i, c in enumerate(colunas)]
+    print("  ".join(str(c).ljust(w) for c, w in zip(colunas, larguras)))
+    print("  ".join("-" * w for w in larguras))
+    for linha in linhas:
+        print("  ".join(str(v).ljust(w) for v, w in zip(linha, larguras)))
+    print(f"({len(linhas)} linha(s))")
+    return 0
+
+
+def cmd_db_exportar(args) -> int:
+    with _abrir_banco(args) as banco:
+        destino = banco.exportar_historico_json(args.saida or config.ARQUIVO_HISTORICO)
+        print(f"[ok] {banco.total()} sorteios em {destino}")
     return 0
 
 
@@ -339,6 +484,35 @@ def construir_parser() -> argparse.ArgumentParser:
     i.add_argument("--abas", nargs="+", help="limita a estas abas")
     i.add_argument("--saida", help=f"destino do histórico (padrão: {config.ARQUIVO_HISTORICO})")
     i.set_defaults(func=cmd_importar)
+
+    dbp = sub.add_parser("db", help="banco SQL (SQLite) dos sorteios oficiais")
+    dbp.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    dbs = dbp.add_subparsers(dest="acao_db", required=True)
+
+    di = dbs.add_parser("importar", help="planilhas .xlsx/.xlsm/.csv -> banco")
+    di.add_argument("arquivos", nargs="*",
+                    help="arquivos ou pastas (padrão: tudo em data/planilhas)")
+    di.add_argument("--abas", nargs="+", help="limita a estas abas")
+    di.add_argument("--sem-json", action="store_true", help="não regera historico_oficial.json")
+    di.set_defaults(func=cmd_db_importar)
+
+    da = dbs.add_parser("atualizar", help="baixa da API da Caixa os concursos que faltam")
+    da.add_argument("--desde", type=int, help="primeiro concurso a considerar")
+    da.add_argument("--ate", type=int, help="último concurso a baixar")
+    da.add_argument("--conferir", action="store_true",
+                    help="também rebaixa os concursos que vieram só da planilha")
+    da.add_argument("--sem-json", action="store_true", help="não regera historico_oficial.json")
+    da.set_defaults(func=cmd_db_atualizar)
+
+    dbs.add_parser("status", help="resumo do banco").set_defaults(func=cmd_db_status)
+
+    dq = dbs.add_parser("sql", help="executa uma consulta SELECT (somente leitura)")
+    dq.add_argument("consulta")
+    dq.set_defaults(func=cmd_db_sql)
+
+    de = dbs.add_parser("exportar", help="banco -> historico_oficial.json")
+    de.add_argument("--saida")
+    de.set_defaults(func=cmd_db_exportar)
 
     b = sub.add_parser("build", help="compila o kernel C++")
     b.add_argument("--force", action="store_true", help="recompila mesmo se atualizado")
