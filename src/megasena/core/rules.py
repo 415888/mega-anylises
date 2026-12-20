@@ -73,6 +73,42 @@ class RuleSet:
 
         return replace(self, impares_puros_exato=valor)
 
+    def com_opcional(
+        self, regra: str | None, impares_puros: int | None = None
+    ) -> "RuleSet":
+        """Regras pétreas + no máximo UMA regra opcional.
+
+        As pétreas (básico, PA, linha, quadrantes, padrão e regiões) ficam como
+        estão. Cada opcional que não for `regra` é neutralizada com valores que
+        nunca reprovam, de modo que C++ e Julia seguem o mesmo algoritmo sem
+        precisar saber quais regras estão ligadas.
+        """
+        from dataclasses import replace
+
+        if regra is not None and regra not in REGRAS_OPCIONAIS:
+            raise ValueError(
+                f"regra opcional desconhecida: {regra!r} "
+                f"(use uma de: {', '.join(REGRAS_OPCIONAIS)})"
+            )
+        if regra == "impares" and impares_puros is None:
+            raise ValueError("a regra 'impares' precisa do número de ímpares puros (0, 1 ou 2)")
+        mudancas: dict[str, Any] = {}
+        if regra != "virada":
+            mudancas.update(virada_min=0, virada_max=DEZENAS_POR_JOGO)
+        if regra != "12m":
+            mudancas.update(min_mais12=0, min_menos12=0)
+        if regra != "freq":
+            mudancas.update(min_top10=0)
+        if regra != "colunas":
+            mudancas.update(
+                max_por_coluna=DEZENAS_POR_JOGO,
+                colunas_com_par_permitidas=tuple(range(DEZENAS_POR_JOGO // 2 + 1)),
+            )
+        if regra != "score":
+            mudancas.update(score_regional_minimo=0.0)
+        mudancas["impares_puros_exato"] = impares_puros if regra == "impares" else None
+        return replace(self, **mudancas)
+
     def to_dict(self) -> dict[str, Any]:
         """Serialização consumida pelos backends nativos (C++, Julia)."""
         return {
@@ -120,6 +156,30 @@ def _regiao_ids() -> list[int]:
 
 
 RULESET_PADRAO = RuleSet()
+"""Todas as regras ligadas (referência histórica e testes de paridade)."""
+
+# Numeração usada na conversa com o usuário (tabela de regras do README).
+REGRAS_PETREAS: dict[int, str] = {
+    1: "Básico (6 dezenas de 1 a 60, sem repetir)",
+    2: "PA (sem 3 ou mais seguidos)",
+    3: "Linha (até 4 na mesma linha)",
+    4: "Quadrantes (até 4 por quadrante, até 2 vazios)",
+    9: "Padrão ímpar/par/primo",
+    11: "Regiões (2+ regiões, menos de 4 na mesma)",
+}
+
+# Regras opcionais: a configuração liga no máximo UMA delas.
+REGRAS_OPCIONAIS: dict[str, str] = {
+    "virada": "5 · Virada (até 2 do conjunto 'não caiu')",
+    "12m": "6 · 12 meses (1+ de 'Mais 12m' e 1+ de 'Menos 12m')",
+    "freq": "7 · FREQ (1+ das mais/menos frequentes de 2025)",
+    "colunas": "8 · Colunas (até 2 por coluna, 1 ou 2 colunas com par)",
+    "impares": "10 · Ímpares puros (exatamente N)",
+    "score": "12 · Score regional mínimo",
+}
+
+RULESET_PETREAS = RULESET_PADRAO.com_opcional(None)
+"""Só as regras pétreas, nenhuma opcional."""
 
 
 # ---------------------------------------------------------------------------

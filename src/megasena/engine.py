@@ -48,6 +48,9 @@ class MegaSenaEngine:
         config.garantir_diretorios()
         self.repo = JogoRepository(caminho_dados or config.ARQUIVO_JOGOS)
         self.ruleset = ruleset
+        # Regra opcional ligada por padrão (None = só as pétreas). Cada chamada
+        # pode trocar via `regra_opcional`; ver core.rules.REGRAS_OPCIONAIS.
+        self.regra_opcional: str | None = None
         self.score_cfg = score_cfg
         self._nome_backend = backend
         self._backend: Backend | None = None
@@ -64,10 +67,34 @@ class MegaSenaEngine:
         self._backend = None
         return self.backend
 
+    # -- configuração das regras -------------------------------------------
+    def regras(
+        self, impares_puros: int | None = None, regra_opcional: str | None = None
+    ) -> RuleSet:
+        """Pétreas + no máximo uma opcional.
+
+        `impares_puros` sozinho equivale a escolher a opcional "impares" (mantém
+        a API antiga). Pedir outra opcional junto com `impares_puros` é erro,
+        porque só uma opcional pode valer por vez.
+        """
+        regra = regra_opcional if regra_opcional is not None else self.regra_opcional
+        if impares_puros is not None:
+            if regra not in (None, "impares"):
+                raise ValueError(
+                    "só uma regra opcional por vez: escolha 'impares' ou "
+                    f"'{regra}', não as duas"
+                )
+            regra = "impares"
+        return self.ruleset.com_opcional(regra, impares_puros)
+
     # -- validação de um jogo isolado --------------------------------------
-    def validar(self, nums: Sequence[int], impares_puros: int | None = None) -> Validacao:
-        rs = self.ruleset.com_impares_puros(impares_puros)
-        return validar(nums, rs)
+    def validar(
+        self,
+        nums: Sequence[int],
+        impares_puros: int | None = None,
+        regra_opcional: str | None = None,
+    ) -> Validacao:
+        return validar(nums, self.regras(impares_puros, regra_opcional))
 
     def pontuar(self, nums: Sequence[int], score_regional: float) -> float:
         return score_heuristico(nums, score_regional, self.ruleset, self.score_cfg)
@@ -94,9 +121,10 @@ class MegaSenaEngine:
         top_k: int = 15,
         impares_puros: int | None = None,
         excluir_salvos: bool = True,
+        regra_opcional: str | None = None,
     ) -> ResultadoBusca:
         """Enumera C(len(pool), 6) e devolve o Top-K aprovado."""
-        rs = self.ruleset.com_impares_puros(impares_puros)
+        rs = self.regras(impares_puros, regra_opcional)
         return self.backend.enumerar(
             pool,
             top_k=top_k,
@@ -105,17 +133,32 @@ class MegaSenaEngine:
             excluir=self.repo.chaves() if excluir_salvos else set(),
         )
 
-    def simular(self, n: int, top_k: int = 10, seed: int | None = None) -> ResultadoBusca:
+    def simular(
+        self,
+        n: int,
+        top_k: int = 10,
+        seed: int | None = None,
+        regra_opcional: str | None = None,
+        impares_puros: int | None = None,
+    ) -> ResultadoBusca:
         return self.backend.simular(
-            n, top_k=top_k, rs=self.ruleset, cfg=self.score_cfg, seed=seed
+            n,
+            top_k=top_k,
+            rs=self.regras(impares_puros, regra_opcional),
+            cfg=self.score_cfg,
+            seed=seed,
         )
 
     def auxiliar(
-        self, pool: Sequence[int], top_k: int = 10, impares_puros: int | None = None
+        self,
+        pool: Sequence[int],
+        top_k: int = 10,
+        impares_puros: int | None = None,
+        regra_opcional: str | None = None,
     ) -> Diagnostico:
         """Enumera coletando motivos e explica por que o pool trava."""
         pool = sorted(set(pool))
-        rs = self.ruleset.com_impares_puros(impares_puros)
+        rs = self.regras(impares_puros, regra_opcional)
         resultado = self.backend.enumerar(
             pool, top_k=top_k, rs=rs, cfg=self.score_cfg, coletar_motivos=True
         )
@@ -124,12 +167,20 @@ class MegaSenaEngine:
             pool=list(pool),
             resultado=resultado,
             numeros_inuteis=inuteis,
-            sugestoes=self.sugestoes(pool, impares_puros),
+            sugestoes=self.sugestoes(pool, impares_puros, regra_opcional),
         )
 
     # -- sugestões ---------------------------------------------------------
-    def sugestoes(self, pool: Sequence[int], impares_puros: int | None = None) -> list[str]:
+    def sugestoes(
+        self,
+        pool: Sequence[int],
+        impares_puros: int | None = None,
+        regra_opcional: str | None = None,
+    ) -> list[str]:
         rs = self.ruleset
+        ativa = "impares" if impares_puros is not None else (
+            regra_opcional if regra_opcional is not None else self.regra_opcional
+        )
         conj = set(pool)
         out: list[str] = []
 
@@ -143,10 +194,14 @@ class MegaSenaEngine:
                     + reticencias
                 )
 
-        faltando("VIRADA", rs.virada)
-        faltando("MAIS12", SET_MAIS12)
-        faltando("MENOS12", SET_MENOS12)
-        faltando("FREQ 2025 (mais/menos frequentes)", rs.top10 | rs.bot10)
+        # só a regra opcional ligada pode travar o pool por falta de conjunto
+        if ativa == "virada":
+            faltando("VIRADA", rs.virada)
+        if ativa == "12m":
+            faltando("MAIS12", SET_MAIS12)
+            faltando("MENOS12", SET_MENOS12)
+        if ativa == "freq":
+            faltando("FREQ 2025 (mais/menos frequentes)", rs.top10 | rs.bot10)
 
         n_imp = sum(1 for n in pool if n % 2 == 1 and n not in rs.primos)
         n_par = sum(1 for n in pool if n % 2 == 0 and n not in rs.primos)

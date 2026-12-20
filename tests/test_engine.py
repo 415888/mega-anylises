@@ -12,7 +12,6 @@ from megasena.analysis import (
     probabilidade_com_jogos,
     tabela_probabilidades,
 )
-from megasena.core import validar
 from megasena.core.constants import TOTAL_COMBINACOES
 from megasena.core.models import Jogo
 
@@ -97,13 +96,21 @@ def test_engine_exclui_salvos_da_busca(engine_temporario, pool):
 
 
 def test_diagnostico_explica_pool_travado(engine_temporario):
-    # pool sem nenhuma dezena do conjunto Virada
+    # só ímpares: nenhum padrão (impNP, parNP, primos) é alcançável
     pool = [1, 3, 5, 11, 17, 21, 25, 31, 35, 41]
     diag = engine_temporario.auxiliar(pool)
 
     assert diag.resultado.avaliados == 210          # C(10,6)
-    assert diag.sugestoes
-    assert any("VIRADA" in s for s in diag.sugestoes)
+    assert diag.resultado.aprovados == 0
+    assert any("PADRÃO" in s for s in diag.sugestoes)
+    # sem a regra Virada ligada, o conjunto Virada não é cobrado
+    assert not any("VIRADA" in s for s in diag.sugestoes)
+
+
+def test_sugestao_de_conjunto_so_para_a_opcional_ligada(engine_temporario):
+    pool = [1, 3, 5, 11, 17, 21, 25, 31, 35, 41]    # nenhuma dezena da Virada
+    com_virada = engine_temporario.sugestoes(pool, regra_opcional="virada")
+    assert any("VIRADA" in s for s in com_virada)
 
 
 def test_sugestao_avisa_impares_inalcancaveis(engine_temporario):
@@ -115,7 +122,7 @@ def test_sugestao_avisa_impares_inalcancaveis(engine_temporario):
 def test_todo_top_k_e_valido(engine_temporario, pool):
     resultado = engine_temporario.combinacoes(pool, top_k=15, impares_puros=2)
     for jogo in resultado.top:
-        assert validar(jogo.numeros).ok
+        assert engine_temporario.validar(jogo.numeros, impares_puros=2).ok
 
 
 def test_top_k_ordenado_por_score(engine_temporario, pool):

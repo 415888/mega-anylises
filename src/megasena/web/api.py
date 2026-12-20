@@ -28,9 +28,13 @@ from ..core.importers import (
     listar_planilhas,
 )
 from ..core.models import ResultadoBusca
+from ..core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
 from ..engine import MegaSenaEngine
 
 ESTATICOS = Path(__file__).resolve().parent / "static"
+
+# Uma única regra opcional por vez; None = só as pétreas.
+RegraOpcional = Literal["virada", "12m", "freq", "colunas", "impares", "score"]
 
 
 # ---------------------------------------------------------------------------
@@ -38,6 +42,8 @@ ESTATICOS = Path(__file__).resolve().parent / "static"
 # ---------------------------------------------------------------------------
 class Dezenas(BaseModel):
     dezenas: list[int] = Field(min_length=6, max_length=6)
+    regra_opcional: RegraOpcional | None = None
+    impares_puros: int | None = Field(default=None, ge=0, le=3)
 
     @field_validator("dezenas")
     @classmethod
@@ -52,8 +58,9 @@ class Dezenas(BaseModel):
 class PedidoPool(BaseModel):
     pool: list[int] = Field(min_length=6, max_length=20)
     top_k: int = Field(default=15, ge=1, le=100)
-    impares_puros: int | None = Field(default=None, ge=0, le=2)
+    impares_puros: int | None = Field(default=None, ge=0, le=3)
     excluir_salvos: bool = True
+    regra_opcional: RegraOpcional | None = None
 
     @field_validator("pool")
     @classmethod
@@ -68,6 +75,8 @@ class PedidoSimulacao(BaseModel):
     n: int = Field(default=100_000, ge=1, le=50_000_000)
     top_k: int = Field(default=10, ge=1, le=100)
     seed: int | None = None
+    regra_opcional: RegraOpcional | None = None
+    impares_puros: int | None = Field(default=None, ge=0, le=3)
 
 
 class PedidoBackend(BaseModel):
@@ -151,6 +160,21 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
             else [],
         }
 
+    @app.get("/api/regras")
+    def regras() -> dict[str, Any]:
+        """Regras pétreas (sempre ativas) e opcionais (no máximo uma)."""
+        return {
+            "petreas": [{"numero": n, "nome": t} for n, t in REGRAS_PETREAS.items()],
+            "opcionais": [{"id": k, "nome": t} for k, t in REGRAS_OPCIONAIS.items()],
+            "padrao": motor.regra_opcional,
+        }
+
+    def _regras_ou_422(funcao, *args, **kwargs):
+        try:
+            return funcao(*args, **kwargs)
+        except ValueError as exc:   # duas opcionais pedidas ao mesmo tempo, etc.
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @app.get("/api/matriz")
     def matriz() -> dict[str, Any]:
         """Geometria da matriz 6x10 — o front desenha a partir daqui."""
@@ -185,7 +209,9 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
     # -- operações -------------------------------------------------------
     @app.post("/api/validate")
     def validar(pedido: Dezenas) -> dict[str, Any]:
-        v = motor.validar(pedido.dezenas)
+        v = _regras_ou_422(
+            motor.validar, pedido.dezenas, pedido.impares_puros, pedido.regra_opcional
+        )
         saida: dict[str, Any] = {
             "ok": v.ok,
             "motivo": v.motivo,
@@ -202,23 +228,36 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
 
     @app.post("/api/combine")
     def combinar(pedido: PedidoPool) -> dict[str, Any]:
-        r = motor.combinacoes(
+        r = _regras_ou_422(
+            motor.combinacoes,
             pedido.pool,
             top_k=pedido.top_k,
             impares_puros=pedido.impares_puros,
             excluir_salvos=pedido.excluir_salvos,
+            regra_opcional=pedido.regra_opcional,
         )
         return _serializar_busca(r, motor)
 
     @app.post("/api/simulate")
     def simular(pedido: PedidoSimulacao) -> dict[str, Any]:
-        r = motor.simular(pedido.n, top_k=pedido.top_k, seed=pedido.seed)
+        r = _regras_ou_422(
+            motor.simular,
+            pedido.n,
+            top_k=pedido.top_k,
+            seed=pedido.seed,
+            regra_opcional=pedido.regra_opcional,
+            impares_puros=pedido.impares_puros,
+        )
         return _serializar_busca(r, motor)
 
     @app.post("/api/diagnose")
     def diagnosticar(pedido: PedidoPool) -> dict[str, Any]:
-        d = motor.auxiliar(
-            pedido.pool, top_k=pedido.top_k, impares_puros=pedido.impares_puros
+        d = _regras_ou_422(
+            motor.auxiliar,
+            pedido.pool,
+            top_k=pedido.top_k,
+            impares_puros=pedido.impares_puros,
+            regra_opcional=pedido.regra_opcional,
         )
         return {
             **_serializar_busca(d.resultado, motor),
