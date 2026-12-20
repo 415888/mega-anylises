@@ -189,14 +189,13 @@ class MegaSenaAnalyzer:
             out["shapiro_normal"] = out["shapiro_p"] > 0.05
 
         if desvio > 0:
-            ks = stats.kstest(arr, "norm", args=(media, desvio))
+            # Passa a CDF já parametrizada: a forma kstest(arr, "norm", args=...)
+            # quebra no SciPy >= 1.15 (ndtr recebe loc/scale como posicionais).
+            ks = stats.kstest(arr, stats.norm(loc=media, scale=desvio).cdf)
             out["ks_stat"], out["ks_p"] = float(ks[0]), float(ks[1])
             out["ks_normal"] = out["ks_p"] > 0.05
 
-        ad = stats.anderson(arr, dist="norm")
-        idx = list(ad.significance_level).index(5.0)
-        out["anderson_stat"] = float(ad.statistic)
-        out["anderson_normal"] = bool(ad.statistic < ad.critical_values[idx])
+        out["anderson_stat"], out["anderson_normal"] = _anderson_normal(stats, arr)
 
         chi2, p = stats.chisquare(arr)
         out["chi2_stat"], out["chi2_p"] = float(chi2), float(p)
@@ -350,3 +349,18 @@ def tabela_probabilidades() -> dict[str, dict[str, float]]:
 def probabilidade_com_jogos(n_jogos: int) -> float:
     """P(pelo menos um acerto de 6) jogando n bilhetes distintos."""
     return 1 - (1 - 1 / TOTAL_COMBINACOES) ** n_jogos
+
+
+def _anderson_normal(stats, arr) -> tuple[float, bool]:
+    """Anderson-Darling a 5%, compatível com SciPy antigo e >= 1.17.
+
+    A partir do 1.17 o SciPy pede `method` e devolve `pvalue`; as tabelas de
+    valores críticos deixam de existir no 1.19.
+    """
+    try:
+        ad = stats.anderson(arr, dist="norm", method="interpolate")
+        return float(ad.statistic), bool(ad.pvalue > 0.05)
+    except TypeError:  # SciPy < 1.17: ainda não aceita `method`
+        ad = stats.anderson(arr, dist="norm")
+        idx = list(ad.significance_level).index(5.0)
+        return float(ad.statistic), bool(ad.statistic < ad.critical_values[idx])
