@@ -359,6 +359,49 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 }
 .dezena.sel.ultimo::after { background: currentColor; }
 
+/* já sorteado: a sequência inteira pisca; quina/quadra pulsa de leve.
+   O anel fica fixo mesmo com movimento reduzido, para o alerta não sumir. */
+.dezena.ja-saiu {
+  outline: 3px solid var(--vermelho);
+  outline-offset: 1px;
+  z-index: 3;
+  animation: piscar-sorteado .7s steps(2, jump-none) infinite;
+}
+.dezena.quase-saiu {
+  outline: 2px dashed var(--acento);
+  outline-offset: 1px;
+  z-index: 3;
+  animation: pulsar-sorteado 1.6s ease-in-out infinite;
+}
+@keyframes piscar-sorteado {
+  0%   { opacity: 1;   box-shadow: 0 0 0 4px rgba(255, 0, 0, .45); }
+  100% { opacity: .25; box-shadow: 0 0 0 0 rgba(255, 0, 0, 0); }
+}
+@keyframes pulsar-sorteado {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .55; }
+}
+
+/* alerta na "Seleção atual" */
+.alerta-sorteado { margin-top: 16px; border-radius: 10px; padding: 12px 14px; font-size: 13px; }
+.alerta-sorteado ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.alerta-sorteado li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.alerta-sena { background: #fdeaea; border-left: 4px solid var(--vermelho); color: #5c0f0f; }
+.alerta-sena .alerta-titulo {
+  margin: 0; font-weight: 700; font-size: 15px;
+  animation: piscar-sorteado 1s steps(2, jump-none) infinite;
+}
+.alerta-parcial { background: var(--papel-fundo); border-left: 4px solid var(--acento); }
+.alerta-parcial summary { cursor: pointer; font-weight: 600; }
+.alerta-total { font-weight: 400; color: var(--tinta-suave); }
+.alerta-nota { margin: 8px 0 0; font-size: 12px; opacity: .85; }
+.ano-sorteio {
+  background: var(--tinta); color: var(--papel);
+  border-radius: 999px; padding: 1px 8px;
+  font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.bola.apagada { background: var(--papel-alto); color: var(--tinta-suave); border: 1px solid var(--borda); }
+
 .cartela-resumo {
   text-align: center;
   font-size: 15px;

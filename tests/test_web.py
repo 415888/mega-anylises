@@ -469,6 +469,66 @@ def test_api_importar_grava_no_banco_sql(tmp_path, monkeypatch, cliente):
     assert (tmp_path / "m.db").exists()
 
 
+# ---------------------------------------------------------------------------
+# Alerta de jogo já sorteado
+# ---------------------------------------------------------------------------
+def _banco_teste(tmp_path):
+    from megasena.db import BancoSorteios, RegistroConcurso
+
+    caminho = tmp_path / "banco.db"
+    with BancoSorteios(caminho) as banco:
+        banco.gravar([
+            RegistroConcurso(numero=2550, data="31/12/2022", dezenas=[4, 5, 10, 34, 58, 59], fonte="teste"),
+            RegistroConcurso(numero=2600, data="10/05/2023", dezenas=[4, 5, 10, 34, 58, 1], fonte="teste"),
+            RegistroConcurso(numero=2700, data="02/03/2024", dezenas=[4, 5, 10, 34, 20, 21], fonte="teste"),
+            RegistroConcurso(numero=2800, data="07/09/2024", dezenas=[4, 5, 40, 41, 42, 43], fonte="teste"),
+        ])
+    return caminho
+
+
+def test_ja_sorteado_sequencia_completa_com_ano(cliente, tmp_path, monkeypatch):
+    from megasena import config
+
+    monkeypatch.setattr(config, "ARQUIVO_DB", _banco_teste(tmp_path))
+    r = cliente.post("/api/ja-sorteado", json={"dezenas": [59, 58, 34, 10, 5, 4]}).json()
+
+    assert r["total_concursos"] == 4
+    assert r["completos"] == [{
+        "numero": 2550, "data": "2022-12-31", "ano": 2022,
+        "dezenas": [4, 5, 10, 34, 58, 59], "acertos": [4, 5, 10, 34, 58, 59],
+    }]
+    assert r["contagem"] == {"sena": 1, "quina": 1, "quadra": 1}
+    assert [c["numero"] for c in r["parciais"]] == [2600, 2700]   # quina antes da quadra
+    assert r["parciais"][0]["ano"] == 2023
+
+
+def test_ja_sorteado_selecao_maior_contem_concurso(cliente, tmp_path, monkeypatch):
+    from megasena import config
+
+    monkeypatch.setattr(config, "ARQUIVO_DB", _banco_teste(tmp_path))
+    r = cliente.post("/api/ja-sorteado",
+                     json={"dezenas": [4, 5, 10, 34, 58, 59, 1, 30]}).json()
+    assert {c["numero"] for c in r["completos"]} == {2550, 2600}
+
+
+def test_ja_sorteado_sem_coincidencia_e_sem_banco(cliente, tmp_path, monkeypatch):
+    from megasena import config
+
+    monkeypatch.setattr(config, "ARQUIVO_DB", _banco_teste(tmp_path))
+    r = cliente.post("/api/ja-sorteado", json={"dezenas": [11, 12, 13, 14, 15, 16]}).json()
+    assert r["completos"] == [] and r["parciais"] == []
+
+    ausente = tmp_path / "nao-existe.db"
+    monkeypatch.setattr(config, "ARQUIVO_DB", ausente)
+    r = cliente.post("/api/ja-sorteado", json={"dezenas": [4, 5, 10, 34, 58, 59]}).json()
+    assert r["total_concursos"] == 0 and r["completos"] == []
+    assert not ausente.exists()
+
+
+def test_ja_sorteado_rejeita_dezena_invalida(cliente):
+    assert cliente.post("/api/ja-sorteado", json={"dezenas": [0, 5, 10, 34, 58, 59]}).status_code == 422
+
+
 def test_regras_lista_petreas_e_opcionais(cliente):
     dados = cliente.get("/api/regras").json()
     assert [r["numero"] for r in dados["petreas"]] == [1, 2, 3, 4, 9, 11]

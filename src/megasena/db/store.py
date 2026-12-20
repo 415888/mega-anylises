@@ -116,6 +116,60 @@ def ler_ultimo_sorteio(caminho: str | Path) -> dict[str, Any] | None:
     return {"numero": row[0], "data": row[1], "dezenas": list(row[2:8])}
 
 
+_SQL_TODOS = "SELECT numero, data_sorteio, d1, d2, d3, d4, d5, d6 FROM concurso ORDER BY numero"
+_FAIXAS = {6: "sena", 5: "quina", 4: "quadra"}
+
+
+def buscar_ja_sorteados(
+    caminho: str | Path, dezenas: Iterable[int], minimo: int = 4, limite: int = 30
+) -> dict[str, Any]:
+    """Concursos do banco que coincidem com a seleção da cartela. Somente leitura.
+
+    - `completos`: concursos cujas 6 dezenas estão todas na seleção — com 6
+      dezenas marcadas, é o jogo inteiro que já saiu.
+    - `parciais`: concursos com `minimo`..5 acertos (quina/quadra), os de mais
+      acertos primeiro, até `limite`; `contagem` traz o total por faixa.
+    Cada concurso vem com número, data ISO, ano, dezenas e `acertos` (as
+    dezenas da seleção que saíram nele). Banco ausente ou vazio: listas vazias.
+    """
+    selecao = {int(d) for d in dezenas}
+    vazio: dict[str, Any] = {
+        "total_concursos": 0, "completos": [], "parciais": [],
+        "contagem": {"sena": 0, "quina": 0, "quadra": 0},
+    }
+    caminho = Path(caminho)
+    if not caminho.exists() or len(selecao) < minimo:
+        return vazio
+    con = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        linhas = con.execute(_SQL_TODOS).fetchall()
+    except sqlite3.OperationalError:
+        return vazio
+    finally:
+        con.close()
+
+    completos: list[dict[str, Any]] = []
+    parciais: list[dict[str, Any]] = []
+    contagem = {"sena": 0, "quina": 0, "quadra": 0}
+    for numero, data, *bolas in linhas:
+        acertos = sorted(selecao.intersection(bolas))
+        if len(acertos) < minimo:
+            continue
+        item = {
+            "numero": numero, "data": data, "ano": int(str(data)[:4]),
+            "dezenas": sorted(bolas), "acertos": acertos,
+        }
+        contagem[_FAIXAS[len(acertos)]] += 1
+        (completos if len(acertos) == DEZENAS_POR_JOGO else parciais).append(item)
+    parciais.sort(key=lambda c: (-len(c["acertos"]), -c["numero"]))
+    return {
+        "total_concursos": len(linhas),
+        "completos": completos,
+        "parciais": parciais[:limite],
+        "contagem": contagem,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Banco
 # ---------------------------------------------------------------------------

@@ -53,7 +53,7 @@ Cinco abas, todas ligadas ao mesmo motor:
 
 | Aba | O que faz |
 |---|---|
-| **Jogar** | matriz 6×10 clicável, validação de um jogo com o motivo exato da reprovação, probabilidades exatas |
+| **Jogar** | matriz 6×10 clicável, validação de um jogo com o motivo exato da reprovação, probabilidades exatas e alerta de jogo já sorteado (a sequência pisca na cartela e mostra concurso, data e ano; quinas e quadras aparecem como informação) |
 | **Buscar** | enumeração de combinações, Monte Carlo e diagnóstico de conjunto travado |
 | **Análise** | testes de hipótese, gráfico de frequências, extremos e padrões |
 | **Salvos** | seus jogos gravados; clique numa linha para recarregá-la na matriz |
