@@ -21,6 +21,7 @@ from .constants import (
     PESO_REGIAO,
     PRIMOS,
     SCORE_REGIONAL_MINIMO,
+    TOLERANCIA_SCORE,
 )
 from .geometry import COLUNA, LINHA, QUADRANTE, REGIAO
 from .models import Validacao
@@ -53,7 +54,7 @@ class RuleSet:
     min_regioes_distintas: int = 2
 
     # --- limiares de conjuntos
-    virada_min: int = 1
+    virada_min: int = 0                # aceita as Viradas 2022–2024 (nenhuma dezena do conjunto)
     virada_max: int = 2
     min_mais12: int = 1
     min_menos12: int = 1
@@ -288,7 +289,8 @@ def validar(nums: Sequence[int], rs: RuleSet = RULESET_PADRAO) -> Validacao:
         )
 
     reg = score_regional(nums, rs)
-    if reg < rs.score_regional_minimo:
+    # tolerância: a soma em ponto flutuante de pesos 0,1 pode dar 6.1999… em vez de 6.2
+    if reg < rs.score_regional_minimo - TOLERANCIA_SCORE:
         return Validacao(
             False,
             f"Score regional baixo: {reg:.2f} < {rs.score_regional_minimo:.2f}.",

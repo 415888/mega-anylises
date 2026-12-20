@@ -429,7 +429,8 @@ static int validar(const int* jogo, const Config& c, double& score_reg_out) {
 
     double reg = 0.0;
     for (int i = 0; i < K; ++i) reg += c.peso_regiao[jogo[i]];
-    if (reg < c.score_regional_minimo) { score_reg_out = reg; return SCORE_REGIONAL_BAIXO; }
+    // mesma tolerância de core/constants.py::TOLERANCIA_SCORE
+    if (reg < c.score_regional_minimo - 1e-9) { score_reg_out = reg; return SCORE_REGIONAL_BAIXO; }
 
     score_reg_out = reg;
     return OK;

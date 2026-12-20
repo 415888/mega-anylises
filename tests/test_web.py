@@ -103,7 +103,7 @@ def test_combine_retorna_top_ordenado(cliente):
     ).json()
 
     assert dados["avaliados"] == 5005      # C(15,6)
-    assert dados["aprovados"] == 111
+    assert dados["aprovados"] == 142       # regras atuais (Virada mín. 0, score 6,20)
     scores = [j["score_analise"] for j in dados["top"]]
     assert scores == sorted(scores, reverse=True)
     assert all("perfil" in j and "salvo" in j for j in dados["top"])
