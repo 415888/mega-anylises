@@ -108,3 +108,46 @@ SELECT numero + 1 AS de,
 FROM concurso c
 WHERE numero + 1 NOT IN (SELECT numero FROM concurso)
   AND numero < (SELECT MAX(numero) FROM concurso);
+
+-- ---------------------------------------------------------------------
+-- Quantas pessoas tentaram: apostas e ganhadores da sena por concurso
+-- ---------------------------------------------------------------------
+
+-- Preço da aposta simples (6 dezenas) a partir de cada concurso. Conferido
+-- com a arrecadação da Caixa: todo valor arrecadado é múltiplo exato do
+-- preço vigente (apostas com mais dezenas e bolões custam múltiplos dele).
+CREATE TABLE IF NOT EXISTS preco_aposta (
+    a_partir_de INTEGER PRIMARY KEY CHECK (a_partir_de > 0),  -- nº do concurso
+    valor       REAL    NOT NULL CHECK (valor > 0),
+    observacao  TEXT
+);
+
+INSERT OR IGNORE INTO preco_aposta (a_partir_de, valor, observacao) VALUES
+    (2209, 4.50, 'reajuste de nov/2019'),
+    (2588, 5.00, 'reajuste de 03/05/2023'),
+    (2887, 6.00, 'reajuste de 09/07/2025');
+
+-- Por concurso: arrecadação, apostas equivalentes (combinações de 6
+-- dezenas cobertas = arrecadação / preço), ganhadores da sena e o que o
+-- acaso prevê. Com N combinações apostadas e p = 1/50.063.860, o número de
+-- ganhadores esperado é N*p e a chance de sair ao menos um é 1 - (1-p)^N.
+-- Comparar `ganhadores_sena` com `ganhadores_esperados` é um teste direto
+-- de que a sena sai como o acaso manda (o excesso de ganhadores em alguns
+-- concursos vem de números populares que muita gente repete, não de viés).
+CREATE VIEW IF NOT EXISTS v_premiacao AS
+SELECT
+    c.numero                                   AS concurso,
+    c.data_sorteio,
+    c.valor_arrecadado,
+    p.valor                                    AS preco_aposta,
+    CAST(ROUND(c.valor_arrecadado / p.valor) AS INTEGER) AS apostas_equivalentes,
+    r.ganhadores                               AS ganhadores_sena,
+    r.valor_premio                             AS premio_sena,
+    ROUND(c.valor_arrecadado / p.valor / 50063860.0, 4) AS ganhadores_esperados,
+    ROUND(1 - exp(c.valor_arrecadado / p.valor * ln(1 - 1 / 50063860.0)), 4)
+                                               AS chance_algum_ganhador
+FROM concurso c
+LEFT JOIN rateio r ON r.concurso = c.numero AND r.faixa = 1
+LEFT JOIN preco_aposta p ON p.a_partir_de = (
+    SELECT MAX(a_partir_de) FROM preco_aposta WHERE a_partir_de <= c.numero)
+WHERE c.valor_arrecadado IS NOT NULL;

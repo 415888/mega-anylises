@@ -237,3 +237,71 @@ def test_cli_db_importa_varias_planilhas(tmp_path, monkeypatch):
     with BancoSorteios(banco) as b:
         assert b.total() == 514 and b.ultimo_concurso() == 2956
     assert len(carregar_historico(tmp_path / "hist.json")) == 514
+
+
+PLANILHA_PRINCIPAL = RAIZ / "data" / "planilhas" / "SQL-MEGASENA.xlsx"
+
+
+def test_le_blocos_por_ano_lado_a_lado(tmp_path):
+    """Layout da SQL-MEGASENA.xlsx: um bloco Concurso|Data|6 dezenas por ano, na mesma linha."""
+    from megasena.core.importers import importar_planilha
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.cell(2, 2, "BANCO DE DADOS MEGASENA")
+    for i, (concurso, data, dezenas) in enumerate([
+        (2441, "05/01/2022", [9, 41, 42, 46, 47, 54]),
+        (2551, "04/01/2023", [6, 9, 19, 35, 49, 56]),
+        (2955, "01/01/2026", [17, 9, 6, 42, 47, 18]),   # fora de ordem, como em 2026
+    ]):
+        col = 2 + 9 * i
+        ws.cell(6, col, "Concurso")
+        ws.cell(6, col + 1, "Datas do Sorteio")
+        for k in range(6):
+            ws.cell(6, col + 2 + k, "JAN")
+            ws.cell(7, col + 2 + k, dezenas[k])
+        ws.cell(7, col, concurso)
+        ws.cell(7, col + 1, data)
+    wb.save(tmp_path / "p.xlsx")
+
+    r = importar_planilha(tmp_path / "p.xlsx")
+    assert [s.concurso for s in r.sorteios] == [2441, 2551, 2955]
+    assert r.sorteios[2].dezenas == [6, 9, 17, 18, 42, 47]
+
+
+@pytest.mark.skipif(not PLANILHA_PRINCIPAL.exists(), reason="planilha principal ausente")
+def test_planilha_principal_completa_e_igual_a_caixa():
+    from megasena.core.importers import importar_planilha
+
+    r = importar_planilha(PLANILHA_PRINCIPAL)
+    numeros = [s.concurso for s in r.sorteios]
+    assert (numeros[0], numeros[-1], len(numeros)) == (2441, 3099, 658)
+    assert set(range(2441, 3100)) - set(numeros) == {2670}   # Virada 2023 não está nela
+
+    with BancoSorteios(RAIZ / "data" / "megasena.db") as b:
+        oficiais = {row["numero"]: row for row in b.sorteios()}
+    for s in r.sorteios:
+        o = oficiais[s.concurso]
+        assert s.dezenas == [o[f"d{i}"] for i in range(1, 7)], s.concurso
+
+
+def test_planilha_principal_e_importada_por_ultimo():
+    from megasena.core.importers import ordenar_planilhas
+
+    ps = [Path("SQL-MEGASENA.xlsx"), Path("MEGA SENA 2022.xlsx"), Path("z.csv")]
+    assert [p.name for p in ordenar_planilhas(ps, "SQL-MEGASENA.xlsx")] == [
+        "MEGA SENA 2022.xlsx", "z.csv", "SQL-MEGASENA.xlsx"]
+
+
+def test_visao_premiacao_estima_apostas_e_ganhadores(banco):
+    r = RegistroConcurso(numero=3099, data="15/12/2026", dezenas=[28, 30, 33, 43, 51, 57],
+                         fonte="caixa-api", valor_arrecadado=35925480.0)
+    banco.gravar([r])
+    banco.con.execute("INSERT INTO rateio VALUES (3099, 1, '6 acertos', 1, 15317036.35)")
+    _, linhas = banco.consultar(
+        "SELECT preco_aposta, apostas_equivalentes, ganhadores_sena, ganhadores_esperados,"
+        " chance_algum_ganhador FROM v_premiacao")
+    preco, apostas, ganhadores, esperado, chance = linhas[0]
+    assert preco == 6.0 and apostas == 5987580 and ganhadores == 1
+    assert esperado == pytest.approx(5987580 / 50063860, abs=1e-4)
+    assert chance == pytest.approx(1 - (1 - 1 / 50063860) ** 5987580, abs=1e-4)

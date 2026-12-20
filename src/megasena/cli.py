@@ -69,7 +69,8 @@ def cmd_importar(args) -> int:
         if not planilhas:
             print(f"[erro] nenhuma planilha .xlsx em {config.PLANILHAS_DIR}", file=sys.stderr)
             return 1
-        caminho = planilhas[0]
+        principais = [p for p in planilhas if p.name.lower() == config.PLANILHA_PRINCIPAL.lower()]
+        caminho = (principais or planilhas)[0]
 
     print(f"Lendo {caminho.name}...")
     resultado = importar_planilha(caminho, abas=args.abas)
@@ -123,10 +124,11 @@ def _imprimir_gravacao(res) -> None:
 
 
 def cmd_db_importar(args) -> int:
-    from .core.importers import importar_planilha, listar_planilhas
+    from .core.importers import importar_planilha, listar_planilhas, ordenar_planilhas
     from .db import registros_do_resultado
 
-    planilhas = listar_planilhas(*(args.arquivos or [config.PLANILHAS_DIR]))
+    planilhas = ordenar_planilhas(
+        listar_planilhas(*(args.arquivos or [config.PLANILHAS_DIR])), config.PLANILHA_PRINCIPAL)
     if not planilhas:
         print(f"[erro] nenhuma planilha .xlsx/.xlsm/.csv em {config.PLANILHAS_DIR}",
               file=sys.stderr)

@@ -23,7 +23,7 @@ from .constants import DEZENAS_POR_JOGO, N_MAX, N_MIN
 
 CABECALHO = "concurso"
 MAX_LINHAS_CABECALHO = 30   # o cabeçalho nunca aparece abaixo disso
-MAX_COLUNAS_CABECALHO = 20
+MAX_COLUNAS_CABECALHO = 80   # planilhas com um bloco por ano lado a lado
 
 # Extensões aceitas. .xls (Excel 97-2003) precisa ser salvo de novo como .xlsx.
 EXTENSOES_PLANILHA = (".xlsx", ".xlsm", ".csv")
@@ -164,25 +164,55 @@ def _achar_cabecalho(matriz: list[tuple]) -> tuple[int, int] | None:
     resumo, por exemplo); por isso cada candidata é testada e fica a que
     produz mais linhas válidas.
     """
-    melhor, melhor_qtd = None, -1
-    for candidato in _candidatos_cabecalho(matriz):
-        qtd = sum(1 for s, _ in _ler_desde(matriz, *candidato) if s is not None)
-        if qtd > melhor_qtd:
-            melhor, melhor_qtd = candidato, qtd
-    return melhor
+    blocos = _achar_blocos(matriz)
+    return blocos[0] if blocos else None
+
+
+def _achar_blocos(matriz: list[tuple]) -> list[tuple[int, int]]:
+    """Cabeçalhos 'Concurso' a ler: o que rende mais sorteios e seus vizinhos de linha.
+
+    Planilhas como a SQL-MEGASENA.xlsx têm um bloco por ano lado a lado
+    (Concurso | Data | 6 dezenas, repetido a cada 9 colunas), todos na
+    mesma linha de cabeçalho. Lê-se o melhor bloco e os demais da mesma
+    linha que tragam sorteios válidos; um 'Concurso' solto em outra linha
+    (quadro de resumo) continua ignorado.
+    """
+    candidatos = _candidatos_cabecalho(matriz)
+    contagem = {}
+    for linha, coluna in candidatos:
+        limite = _limite(candidatos, linha, coluna)
+        contagem[(linha, coluna)] = sum(
+            1 for s, _ in _ler_desde(matriz, linha, coluna, limite=limite) if s is not None)
+    if not contagem:
+        return []
+    melhor = max(contagem, key=lambda c: (contagem[c], -c[0], -c[1]))
+    if contagem[melhor] == 0:
+        return [melhor]
+    outros = [c for c in candidatos
+              if c != melhor and c[0] == melhor[0] and contagem[c] > 0]
+    return [melhor] + sorted(outros, key=lambda c: c[1])
+
+
+def _limite(candidatos: list[tuple[int, int]], linha: int, coluna: int) -> int | None:
+    """Coluna onde começa o próximo bloco da mesma linha (None se for o último)."""
+    seguintes = [c for l, c in candidatos if l == linha and c > coluna]
+    return min(seguintes) if seguintes else None
 
 
 def _rotulo(valor: Any) -> str:
     return re.sub(r"\s+", " ", str(valor or "")).strip().lower()
 
 
-def _colunas(matriz: list[tuple], linha_hdr: int, col_concurso: int) -> tuple[int, int]:
+def _colunas(matriz: list[tuple], linha_hdr: int, col_concurso: int,
+             limite: int | None = None) -> tuple[int, int]:
     """Acha as colunas da data e da primeira dezena pelo rótulo do cabeçalho.
 
     Sem rótulo reconhecível, cai no layout clássico: data logo após o
     concurso e as seis dezenas em seguida.
     """
     cabecalho = matriz[linha_hdr] if linha_hdr < len(matriz) else ()
+    if limite is not None:
+        cabecalho = cabecalho[:limite]
     col_data = col_concurso + 1
     col_dezenas = col_concurso + 2
     for coluna in range(col_concurso + 1, len(cabecalho)):
@@ -200,15 +230,16 @@ def _colunas(matriz: list[tuple], linha_hdr: int, col_concurso: int) -> tuple[in
 
 def _ler_matriz(matriz: list[tuple], fonte: str) -> Iterator[tuple[Sorteio | None, bool]]:
     """Gera (sorteio, descartada) para cada linha após o cabeçalho."""
-    achado = _achar_cabecalho(matriz)
-    if achado is None:
-        return
-    yield from _ler_desde(matriz, *achado, fonte=fonte)
+    blocos = _achar_blocos(matriz)
+    for linha, coluna in blocos:
+        yield from _ler_desde(matriz, linha, coluna, fonte=fonte,
+                              limite=_limite(blocos, linha, coluna))
 
 
 def _ler_desde(matriz: list[tuple], linha_hdr: int, col_concurso: int,
-               fonte: str = "") -> Iterator[tuple[Sorteio | None, bool]]:
-    col_data, col_dezenas = _colunas(matriz, linha_hdr, col_concurso)
+               fonte: str = "", limite: int | None = None
+               ) -> Iterator[tuple[Sorteio | None, bool]]:
+    col_data, col_dezenas = _colunas(matriz, linha_hdr, col_concurso, limite)
 
     for linha in range(linha_hdr + 1, len(matriz)):
         concurso = _para_concurso(_celula(matriz, linha, col_concurso))
@@ -277,6 +308,14 @@ def listar_planilhas(*caminhos: str | Path) -> list[Path]:
             if c.suffix.lower() in EXTENSOES_PLANILHA or (not item.is_dir()):
                 saida.append(c)
     return saida
+
+
+def ordenar_planilhas(planilhas: list[Path], principal: str | None) -> list[Path]:
+    """Mantém a ordem, mas coloca a planilha principal por último (ela prevalece)."""
+    if not principal:
+        return list(planilhas)
+    alvo = principal.lower()
+    return sorted(planilhas, key=lambda p: p.name.lower() == alvo)
 
 
 def importar_planilha(caminho: str | Path, abas: list[str] | None = None) -> ResultadoImportacao:

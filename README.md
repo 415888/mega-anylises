@@ -105,7 +105,8 @@ python run.py db sql "SELECT * FROM v_frequencia ORDER BY vezes DESC LIMIT 10"
 a coluna `Concurso` em qualquer aba e acha a data e as seis dezenas pelo cabeçalho,
 então funciona tanto com as planilhas de acompanhamento (`Datas do Sorteio`, `JAN`…)
 quanto com o arquivo oficial baixado do site da Caixa (`Data do Sorteio`, `Bola1`…`Bola6`).
-Datas podem vir como data do Excel, número serial, `DD/MM/AAAA` ou `AAAA-MM-DD`. Linhas
+Planilhas com um bloco por ano lado a lado na mesma linha (como a `SQL-MEGASENA.xlsx`)
+são lidas bloco a bloco. Datas podem vir como data do Excel, número serial, `DD/MM/AAAA` ou `AAAA-MM-DD`. Linhas
 de análise, totais e quadros de resumo são ignorados. Arquivos `.xls` antigos precisam
 ser salvos de novo como `.xlsx`. O botão **Importar planilha** da aba *Dados & motores*
 faz o mesmo que `db importar`.
@@ -119,6 +120,8 @@ faz o mesmo que `db importar`.
 | `v_frequencia` | frequência, taxa e atraso de cada dezena |
 | `v_ano` | sorteios por ano e quantos já foram conferidos com a Caixa |
 | `v_lacuna` | concursos que faltam na sequência |
+| `preco_aposta` | preço da aposta simples a partir de cada concurso (R$ 4,50 / 5,00 / 6,00) |
+| `v_premiacao` | por concurso: arrecadação, apostas equivalentes (arrecadação ÷ preço), ganhadores da sena, ganhadores esperados pelo acaso e chance de sair ao menos um |
 
 A Caixa é a fonte oficial: quando ela e a planilha têm o mesmo concurso, vale a
 Caixa e a diferença fica em `divergencia`. Depois de `importar` ou `atualizar`, o
@@ -293,7 +296,12 @@ Total: 52 arquivos, cerca de 600 KB.
 
 ## Planilha de acompanhamento
 
-`data/planilhas/MEGA SENA 2022.xlsx` fica intacto no projeto. A importação é
+A base principal é `data/planilhas/SQL-MEGASENA.xlsx` (aba `SQL`, um bloco por ano,
+concursos 2441 a 3099 — só falta o 2670, Virada 2023, que vem da Caixa). Na
+`db importar` ela é lida por último, e `run.py importar` sem argumento usa ela.
+Conferida com a Caixa: os 658 concursos batem em data e dezenas.
+
+`data/planilhas/MEGA SENA 2022.xlsx` também fica intacto no projeto. A importação é
 sempre explícita — pelo botão na aba **Dados & motores** ou por `run.py importar` —
 e grava um arquivo separado (`data/historico_oficial.json`), sem tocar nos seus
 jogos salvos.
