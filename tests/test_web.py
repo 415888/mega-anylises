@@ -85,6 +85,78 @@ def test_index_e_estaticos_servidos(cliente):
     assert "--verde" in css.text
 
 
+def test_index_versiona_estaticos_e_nao_fica_em_cache(cliente):
+    import re
+
+    from megasena.web.api import ESTATICOS, versao_estatico
+
+    r = cliente.get("/")
+    assert r.headers["cache-control"] == "no-cache"
+    for nome in ("app.css", "app.js"):
+        versao = versao_estatico(ESTATICOS / nome)
+        assert re.fullmatch(r"[0-9a-f]{12}", versao)
+        assert f"/static/{nome}?v={versao}" in r.text
+    assert 'href="/static/app.css"' not in r.text
+    assert 'src="/static/app.js"' not in r.text
+
+
+def test_estatico_com_versao_atual_e_imutavel(cliente):
+    from megasena.web.api import ESTATICOS, versao_estatico
+
+    versao = versao_estatico(ESTATICOS / "app.js")
+    r = cliente.get(f"/static/app.js?v={versao}")
+    assert r.status_code == 200
+    assert "immutable" in r.headers["cache-control"]
+    assert "max-age=31536000" in r.headers["cache-control"]
+
+
+@pytest.mark.parametrize("url", ["/static/app.css", "/static/app.css?v=000000000000"])
+def test_estatico_sem_versao_ou_velho_sempre_revalida(cliente, url):
+    r = cliente.get(url)
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "no-cache"
+    assert "etag" in r.headers
+    r2 = cliente.get(url, headers={"If-None-Match": r.headers["etag"]})
+    assert r2.status_code == 304
+
+
+def test_versao_muda_quando_o_arquivo_muda(tmp_path):
+    from megasena.web.api import html_versionado, versao_estatico
+
+    css = tmp_path / "app.css"
+    css.write_text("a{}")
+    v1 = versao_estatico(css)
+    css.write_text("a{color:red}")
+    v2 = versao_estatico(css)
+    assert v1 != v2
+    html = html_versionado('<link href="/static/app.css"><script src="/static/x.js">', tmp_path)
+    assert f'href="/static/app.css?v={v2}"' in html
+    assert 'src="/static/x.js"' in html  # arquivo inexistente fica como está
+
+
+def test_html_versionado_nao_sai_da_pasta_static(tmp_path):
+    from megasena.web.api import html_versionado
+
+    (tmp_path / "static").mkdir()
+    (tmp_path / "segredo.txt").write_text("x")
+    html = '<link href="/static/../segredo.txt">'
+    assert html_versionado(html, tmp_path / "static") == html
+
+
+def test_rede_de_seguranca_da_cartela():
+    """Sem o app.css certo, a cartela continua em 10 colunas e sem traços soltos."""
+    from megasena.web.api import ESTATICOS
+
+    html = (ESTATICOS / "index.html").read_text(encoding="utf-8")
+    css = (ESTATICOS / "app.css").read_text(encoding="utf-8")
+    antes_do_css = html.split('href="/static/app.css"')[0]
+    assert "repeat(10" in antes_do_css
+    assert ":where(.cartela .traco) { display: none; }" in antes_do_css
+    # o app.css precisa reexibir os traços; o app.js usa isso para detectar CSS velho
+    bloco_traco = css.split(".traco {", 1)[1].split("}", 1)[0]
+    assert "display: block" in bloco_traco
+
+
 # ---------------------------------------------------------------------------
 # Validação
 # ---------------------------------------------------------------------------
