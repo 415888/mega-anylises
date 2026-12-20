@@ -23,7 +23,7 @@ impressa por `python run.py inferencia hipoteses`.
 |---|-------|---------|----------|
 | 1 | **Dados e hipóteses** | `inferencia dados` (lacunas, resultados inválidos, datas, tamanho mínimo) e `inferencia hipoteses` (H0 e o que o acaso prevê); `01_dados.R` | **feito** |
 | 2 | **Testes de aleatoriedade** | `inferencia testes`: frequências, pares, primos, soma, intervalos (geométrica), repetição do concurso anterior, sequências (runs), dezenas seguidas, com correção de Holm; `02_testes.R` | **feito** |
-| 3 | Monte Carlo como H0 | p-valores simulados no lugar dos aproximados; IC de Wilson e Clopper-Pearson no lugar do de Wald; bootstrap | a fazer |
+| 3 | **Monte Carlo como H0** | `inferencia montecarlo`: p-valores simulados ao lado dos aproximados; IC de Wilson e Clopper-Pearson por dezena (Bonferroni); bootstrap; `03_montecarlo.R` | **feito** |
 | 4 | Estratégia × acaso | backtest (atrasados, quentes, frios...) contra milhares de carteiras aleatórias; correção de Holm/Benjamini-Hochberg | a fazer |
 | 5 | Qmaternion | distribuição de Q = 32X1 + X2 + 16X3 + 2X4 + 8X5 + 4X6 no histórico contra o acaso | a fazer |
 | 6 | Simulador e interface | melhorias no `simulate` (IC, gráficos, desempenho) e painel na aba Análise | a fazer |
@@ -93,3 +93,54 @@ período de 2018 em diante e não em 1996–2017. Os dados conferem com a planil
 independente nos concursos 2441–2954. Isso é um sinal para investigar, não uma
 previsão: a Etapa 3 confirma o p-valor por Monte Carlo, e a Etapa 4 mede se
 apostar nas dezenas "quentes" rende mais acertos do que jogos aleatórios.
+
+## Etapa 3 — como rodar
+
+```bash
+python run.py inferencia montecarlo                  # 2000 históricos simulados (~20 s)
+python run.py inferencia montecarlo -b 20000 --teste frequencia
+python run.py inferencia montecarlo --json --seed 7
+Rscript native/r/inferencia/03_montecarlo.R data/megasena.db 2000 42
+```
+
+**P-valor por Monte Carlo.** Simula B históricos honestos com o mesmo número de
+concursos e conta em quantos a estatística foi tão extrema quanto a real:
+p_MC = (1 + k) / (B + 1). O "+1" conta o histórico real como uma das amostras e
+impede p = 0. O próprio p_MC tem erro de simulação, então mostramos o IC de
+Clopper-Pearson dele. Quando p aproximado e p_MC concordam, a fórmula clássica
+é confiável para aquele teste.
+
+**Intervalos por dezena.** Sob H0 cada dezena sai em 10% dos concursos. O IC de
+Wald cobre menos do que promete com p pequeno (com n = 30 e p = 0,1, cobre menos
+de 90% quando promete 95%); Wilson e Clopper-Pearson corrigem isso (os testes
+calculam a cobertura exata). Usamos Bonferroni para que os 60 intervalos juntos
+tenham 95%.
+
+**Bootstrap.** Reamostra os concursos com reposição para dar o IC da soma média,
+da média de pares e da taxa de concursos com dezenas seguidas.
+
+O gerador aleatório do R é diferente do Python: os p-valores batem dentro do
+erro de Monte Carlo, não casa por casa.
+
+### Resultado no histórico (3.099 concursos, 2000 simulações, seed 42)
+
+| Teste | p aproximado | p MC | p MC Holm |
+|-------|--------------|------|-----------|
+| Frequência das dezenas | 0,0028 | 0,0050 | 0,040 |
+| Pares | 0,22 | 0,22 | 1 |
+| Primos | 0,73 | 0,72 | 1 |
+| Soma | 0,62 | 0,60 | 1 |
+| Intervalos | 0,27 | 0,24 | 1 |
+| Repetidas do anterior | 0,067 | 0,073 | 0,51 |
+| Sequências | 0,23 | 0,23 | 1 |
+| Dezenas seguidas | 0,94 | 0,92 | 1 |
+
+Com 50.000 simulações só do teste de frequência, p_MC = 0,0026 (IC 0,0021 a
+0,0030), o que confirma o p aproximado (0,0028) e a correção ×59/54. No recorte
+1–2000 o p_MC é 0,22. Por dezena, só a 26 (250 vezes, 8,07%) tem um IC que não
+contém 10%: [6,52%, 9,82%]. O bootstrap da soma, dos pares e das dezenas
+seguidas contém o valor do acaso.
+
+Conclusão da etapa: o desvio de frequência é real no sentido estatístico (não é
+artefato da aproximação), concentrado no período recente e puxado sobretudo pela
+dezena 26 "fria" e pela 10 "quente". Se isso rende acertos é a pergunta da Etapa 4.

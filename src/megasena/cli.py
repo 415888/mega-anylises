@@ -552,6 +552,74 @@ def cmd_inferencia_testes(args) -> int:
     return 0
 
 
+def cmd_inferencia_montecarlo(args) -> int:
+    import json
+
+    from .inferencia import (bootstrap_padrao, carregar_amostra, checar_dados,
+                             intervalos_por_dezena, monte_carlo)
+
+    caminho = args.banco or config.ARQUIVO_DB
+    amostra = carregar_amostra(caminho, de=args.de, ate=args.ate)
+    rel = checar_dados(amostra)
+    if not rel.pronto:
+        print("[erro] a amostra não está pronta; rode `python run.py inferencia dados`.",
+              file=sys.stderr)
+        return 1
+
+    def progresso(i: int, total: int) -> None:
+        if not args.json:
+            print(f"\r  simulando históricos honestos: {i}/{total}", end="", file=sys.stderr,
+                  flush=True)
+
+    resultados = monte_carlo(amostra, args.teste or None, b=args.b, seed=args.seed,
+                             progresso=progresso)
+    if not args.json:
+        print(file=sys.stderr)
+    intervalos = intervalos_por_dezena(amostra)
+    fora = [i for i in intervalos if not i.contem_acaso]
+    boot = [] if args.sem_bootstrap else bootstrap_padrao(amostra, b=args.b, seed=args.seed)
+
+    if args.json:
+        print(json.dumps({
+            "amostra": {"total": rel.total, "de": rel.primeiro_concurso,
+                        "ate": rel.ultimo_concurso},
+            "simulacoes": args.b, "seed": args.seed,
+            "testes": [r.como_dict() | {"rejeita_h0": r.rejeita(args.alfa)} for r in resultados],
+            "intervalos_por_dezena": [i.como_dict() for i in intervalos],
+            "bootstrap": [r.como_dict() for r in boot],
+        }, ensure_ascii=False, indent=2, default=float))
+        return 0
+
+    print(f"\nETAPA 3 — MONTE CARLO  ({rel.total} concursos, {rel.primeiro_concurso} a "
+          f"{rel.ultimo_concurso}; {args.b} históricos simulados, seed {args.seed})")
+    print("=" * 86)
+    print(f"  {'teste':<34}{'p aprox.':>10}{'p MC':>9}{'IC 95% do p MC':>20}{'p MC Holm':>11}  decisão")
+    for r in resultados:
+        ic = f"[{r.ic_p_mc[0]:.4f}, {r.ic_p_mc[1]:.4f}]"
+        decisao = "REJEITA H0" if r.rejeita(args.alfa) else "não rejeita"
+        print(f"  {r.teste.nome:<34}{r.teste.p_valor:>10.4f}{r.p_mc:>9.4f}{ic:>20}"
+              f"{r.p_mc_holm:>11.4f}  {decisao}")
+    print("\n  p MC = fração de históricos honestos tão extremos quanto o real.")
+    print("  Se p aprox. e p MC concordam, a aproximação clássica é confiável.")
+
+    print("\n  INTERVALOS POR DEZENA (Clopper-Pearson, 95% conjunto com Bonferroni)")
+    print(f"  sob H0 cada dezena sai em 10% dos concursos.")
+    if fora:
+        for i in fora:
+            print(f"   dezena {i.dezena:02d}: {i.vezes}x, taxa {100 * i.taxa:.2f}% — IC "
+                  f"[{100 * i.clopper_pearson[0]:.2f}%, {100 * i.clopper_pearson[1]:.2f}%] não contém 10%")
+    else:
+        print("   todas as 60 dezenas têm 10% dentro do intervalo.")
+
+    if boot:
+        print(f"\n  BOOTSTRAP ({args.b} reamostragens, IC 95% percentil)")
+        for r in boot:
+            marca = "contém" if r.contem_h0 else "NÃO contém"
+            print(f"   {r.nome:<34} {r.observado:9.4f}  IC [{r.ic[0]:.4f}, {r.ic[1]:.4f}]"
+                  f"  {marca} o acaso ({r.valor_h0:.4f})")
+    return 0
+
+
 def cmd_inferencia_hipoteses(args) -> int:
     from .inferencia import HIPOTESES, valores_esperados
 
@@ -739,6 +807,23 @@ def construir_parser() -> argparse.ArgumentParser:
     it.add_argument("--alfa", type=float, default=0.05, help="nível de significância")
     it.add_argument("--json", action="store_true", help="saída em JSON")
     it.set_defaults(func=cmd_inferencia_testes)
+
+    imc = infs.add_parser("montecarlo",
+                          help="etapa 3: p-valores por Monte Carlo, IC por dezena e bootstrap")
+    imc.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    imc.add_argument("--de", type=int, help="primeiro concurso da amostra")
+    imc.add_argument("--ate", type=int, help="último concurso da amostra")
+    imc.add_argument("-b", "--simulacoes", dest="b", type=int, default=2000,
+                     help="históricos simulados (padrão: 2000)")
+    imc.add_argument("--seed", type=int, default=42, help="semente (reprodutível)")
+    imc.add_argument("--teste", action="append",
+                     choices=["frequencia", "pares", "primos", "soma", "atrasos",
+                              "repeticao", "sequencias", "consecutivos"],
+                     help="simula só este teste (pode repetir)")
+    imc.add_argument("--alfa", type=float, default=0.05, help="nível de significância")
+    imc.add_argument("--sem-bootstrap", action="store_true", help="pula o bootstrap")
+    imc.add_argument("--json", action="store_true", help="saída em JSON")
+    imc.set_defaults(func=cmd_inferencia_montecarlo)
 
     return p
 
