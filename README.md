@@ -122,6 +122,9 @@ faz o mesmo que `db importar`.
 | `v_lacuna` | concursos que faltam na sequência |
 | `preco_aposta` | preço da aposta simples a partir de cada concurso (R$ 4,50 / 5,00 / 6,00) |
 | `v_premiacao` | por concurso: arrecadação, apostas equivalentes (arrecadação ÷ preço), ganhadores da sena, ganhadores esperados pelo acaso e chance de sair ao menos um |
+| `v_padrao_concurso` | padrão (ímpares sem primo, pares sem primo, primos) de cada concurso |
+| `v_padrao_ano` | as 28 combinações em cada ano: sorteios, % real, % acaso, esperado e posição no ano |
+| `v_padrao_historico` | as 28 combinações no histórico inteiro e se passam de 1% (critério da regra 9) |
 
 A Caixa é a fonte oficial: quando ela e a planilha têm o mesmo concurso, vale a
 Caixa e a diferença fica em `divergencia`. Depois de `importar` ou `atualizar`, o

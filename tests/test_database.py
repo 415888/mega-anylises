@@ -305,3 +305,28 @@ def test_visao_premiacao_estima_apostas_e_ganhadores(banco):
     assert preco == 6.0 and apostas == 5987580 and ganhadores == 1
     assert esperado == pytest.approx(5987580 / 50063860, abs=1e-4)
     assert chance == pytest.approx(1 - (1 - 1 / 50063860) ** 5987580, abs=1e-4)
+
+
+def test_visoes_de_padroes_impar_par_primo(banco):
+    from megasena.core.rules import contar_grupos
+
+    jogos = {
+        3097: ("10/12/2026", [4, 15, 26, 33, 37, 54]),   # (2,3,1)
+        3098: ("13/12/2026", [1, 2, 3, 4, 5, 6]),        # (1,2,3)
+        3099: ("15/12/2026", [28, 30, 33, 43, 51, 57]),
+        2954: ("20/12/2025", [2, 3, 5, 7, 11, 13]),      # (0,0,6)
+    }
+    banco.gravar([RegistroConcurso(numero=n, data=d, dezenas=z, fonte="caixa-api")
+                  for n, (d, z) in jogos.items()])
+
+    _, linhas = banco.consultar(
+        "SELECT concurso, impares_sem_primo, pares_sem_primo, primos FROM v_padrao_concurso")
+    for concurso, i, p, r in linhas:
+        assert (i, p, r) == contar_grupos(jogos[concurso][1])
+
+    _, linhas = banco.consultar("SELECT ano, COUNT(*), SUM(sorteios) FROM v_padrao_ano GROUP BY ano")
+    assert sorted(linhas) == [("2025", 28, 1), ("2026", 28, 3)]
+
+    _, linhas = banco.consultar(
+        "SELECT COUNT(*), SUM(sorteios), ROUND(SUM(pct_acaso), 4) FROM v_padrao_historico")
+    assert linhas[0] == (28, 4, 1.0)
