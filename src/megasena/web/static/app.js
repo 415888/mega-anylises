@@ -802,11 +802,30 @@ function ligarEventos() {
   });
 }
 
+/* Confere se o app.css carregado combina com este app.js. O index.html
+   esconde os traços da grade por padrão e só o app.css atual os mostra; se
+   continuarem ocultos, o navegador usou uma folha de estilo velha (cache) ou
+   ela não carregou. Recarrega a página uma vez; se não resolver, avisa. */
+function conferirEstilos() {
+  const traco = $('#matriz .traco');
+  if (!traco || getComputedStyle(traco).display !== 'none') {
+    sessionStorage.removeItem('megasena-recarregou-css');
+    return;
+  }
+  if (!sessionStorage.getItem('megasena-recarregou-css')) {
+    sessionStorage.setItem('megasena-recarregou-css', '1');
+    location.reload();
+    return;
+  }
+  torrada('A folha de estilo parece desatualizada. Recarregue com Ctrl+F5.', 'erro');
+}
+
 /* =================================================================== INÍCIO */
 (async function iniciar() {
   ligarEventos();
   try {
     await montarMatriz();
+    conferirEstilos();
     renderSelecao();
     carregarUltimoConcurso();
   } catch (erro) {
