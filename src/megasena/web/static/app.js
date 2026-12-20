@@ -14,6 +14,7 @@ const estado = {
   ultimaAnalise: null,
   ultimaBusca: null,
   status: null,
+  ultimoConcurso: null,  // { numero, data, dezenas: Set } do banco SQL
   ocupado: false,
 };
 
@@ -83,66 +84,76 @@ async function comCarregamento(botao, acao) {
   }
 }
 
-/* ================================================================= MATRIZ */
+/* ================================================================ CARTELA */
 function classeDezena(n) {
   const info = estado.matriz[n - 1];
   if (!info) return 'impar';
   return info.primo ? 'primo' : info.par ? 'par' : 'impar';
 }
 
-/* Traços grossos que reproduzem o desenho da planilha.
-   Coordenadas em índices de grade: linha 0 no topo (dezenas 1..10),
-   coluna 0 à esquerda.
-
-     - eixo vertical   entre as colunas 4 e 5  (dezenas 5 | 6)
-     - eixo horizontal entre as linhas  2 e 3  (dezenas 30 | 31)
-     - retângulo em volta da submatriz 4x8: linhas 1..4, colunas 1..8
-
-   Usa box-shadow inset porque `border` mudaria o tamanho da célula e
-   somaria espessura com a borda da vizinha. */
-const SUB = { i0: 1, i1: 4, j0: 1, j1: 8 };
-const TRACO = '3px';
-
-function bordasDaCelula(i, j) {
-  const cor = 'var(--grade-forte)';
-  const s = [];
-
-  if (j === 4) s.push(`inset -${TRACO} 0 0 ${cor}`);
-  if (j === 5) s.push(`inset ${TRACO} 0 0 ${cor}`);
-  if (i === 2) s.push(`inset 0 -${TRACO} 0 ${cor}`);
-  if (i === 3) s.push(`inset 0 ${TRACO} 0 ${cor}`);
-
-  const dentroLinhas = i >= SUB.i0 && i <= SUB.i1;
-  const dentroColunas = j >= SUB.j0 && j <= SUB.j1;
-
-  if (dentroColunas && i === SUB.i0) s.push(`inset 0 ${TRACO} 0 ${cor}`);
-  if (dentroColunas && i === SUB.i1) s.push(`inset 0 -${TRACO} 0 ${cor}`);
-  if (dentroLinhas && j === SUB.j0) s.push(`inset ${TRACO} 0 0 ${cor}`);
-  if (dentroLinhas && j === SUB.j1) s.push(`inset -${TRACO} 0 0 ${cor}`);
-
-  return [...new Set(s)].join(', ');
-}
+/* Moldura = borda da cartela 10x6 (primeira e última linha, primeira e
+   última coluna): 28 dezenas. Centro = as 32 restantes. */
+const naMoldura = n => n <= 10 || n >= 51 || n % 10 === 0 || n % 10 === 1;
 
 async function montarMatriz() {
   const dados = await api('/matriz');
   estado.matriz = dados.dezenas;
 
   $('#matriz').innerHTML = estado.matriz.map(d => {
-    const i = 6 - d.y;      // linha da grade, 0 no topo
-    const j = d.x - 1;      // coluna da grade, 0 à esquerda
-    const sombra = bordasDaCelula(i, j);
-    const marcas = [d.virada ? '★' : '', d.top10 ? '▲' : '', d.bot10 ? '▼' : ''].join('');
-
+    const extras = [d.primo ? 'primo' : d.par ? 'par' : 'ímpar',
+      naMoldura(d.n) ? 'moldura' : 'centro',
+      d.virada ? 'conjunto Virada' : ''].filter(Boolean).join(', ');
     return `<button class="dezena" data-n="${d.n}" type="button"
-      ${sombra ? `style="box-shadow:${sombra}"` : ''}
-      title="Dezena ${dd(d.n)} — região ${d.regiao}, quadrante ${d.quadrante}${d.primo ? ', primo' : ''}${d.virada ? ', conjunto Virada' : ''}"
-      aria-pressed="false">${dd(d.n)}${marcas ? `<span class="marcador">${marcas}</span>` : ''}</button>`;
+      title="Dezena ${dd(d.n)} — ${extras}"
+      aria-pressed="false">${dd(d.n)}</button>`;
   }).join('');
 
   $('#matriz').addEventListener('click', evento => {
     const botao = evento.target.closest('.dezena');
     if (botao) alternarDezena(Number(botao.dataset.n));
   });
+}
+
+async function carregarUltimoConcurso() {
+  const r = await api('/ultimo-concurso').catch(() => null);
+  const c = r?.concurso;
+  estado.ultimoConcurso = c ? { ...c, dezenas: new Set(c.dezenas) } : null;
+
+  $('#legenda-ultimo').textContent = c
+    ? `saiu no concurso ${c.numero} (${c.data.split('-').reverse().join('/')})`
+    : 'saiu no último concurso (banco vazio)';
+  $('[data-est="rotulo-ultimo"]').textContent = c
+    ? `saiu no último concurso (${c.numero})` : 'saiu no último concurso';
+
+  $$('#matriz .dezena').forEach(botao => {
+    botao.classList.toggle('ultimo', !!c && c.dezenas.includes(Number(botao.dataset.n)));
+  });
+  renderEstatisticasCartela();
+}
+
+function estatisticasCartela(nums) {
+  const ultimo = estado.ultimoConcurso?.dezenas ?? new Set();
+  const conta = f => nums.filter(f).length;
+  return {
+    total: nums.length,
+    pares: conta(n => n % 2 === 0),
+    impares: conta(n => n % 2 === 1),
+    primos: conta(n => estado.matriz[n - 1]?.primo),
+    moldura: conta(naMoldura),
+    centro: conta(n => !naMoldura(n)),
+    ultimo: conta(n => ultimo.has(n)),
+    soma: nums.reduce((s, n) => s + n, 0),
+  };
+}
+
+function renderEstatisticasCartela() {
+  const e = estatisticasCartela([...estado.selecionadas]);
+  for (const [chave, valor] of Object.entries(e)) {
+    const alvo = $(`[data-est="${chave}"]`);
+    if (alvo) alvo.textContent = fmt(valor);
+  }
+  $('[data-est="rotulo"]').textContent =
+    e.total <= 1 ? 'número selecionado' : 'números selecionados';
 }
 
 function alternarDezena(n) {
@@ -154,13 +165,11 @@ function renderSelecao() {
   const nums = [...estado.selecionadas].sort((a, b) => a - b);
 
   $$('#matriz .dezena').forEach(botao => {
-    const n = Number(botao.dataset.n);
-    const sel = estado.selecionadas.has(n);
+    const sel = estado.selecionadas.has(Number(botao.dataset.n));
     botao.classList.toggle('sel', sel);
-    botao.classList.toggle(classeDezena(n), sel);
     botao.setAttribute('aria-pressed', String(sel));
-    if (!sel) botao.classList.remove('primo', 'par', 'impar');
   });
+  renderEstatisticasCartela();
 
   $('#jogo-selecionado').innerHTML = nums
     .map(n => `<span class="bola ${classeDezena(n)}">${dd(n)}</span>`).join('');
@@ -559,7 +568,7 @@ async function carregarSalvos() {
   if (!r) return;
 
   $('#txt-salvos').textContent = r.total
-    ? `${r.total} jogo(s) no arquivo. Clique numa linha para carregar na matriz.`
+    ? `${r.total} jogo(s) no arquivo. Clique numa linha para carregar na cartela.`
     : 'Nenhum jogo salvo ainda.';
 
   $('#res-salvos').innerHTML = r.total
@@ -584,7 +593,7 @@ async function carregarSalvos() {
       estado.selecionadas = new Set(linha.dataset.carregar.split(',').map(Number));
       renderSelecao();
       trocarAba('p-jogar');
-      torrada('Jogo carregado na matriz.');
+      torrada('Jogo carregado na cartela.');
     });
   });
 
@@ -770,6 +779,7 @@ function ligarEventos() {
   try {
     await montarMatriz();
     renderSelecao();
+    carregarUltimoConcurso();
   } catch (erro) {
     torrada(`Falha ao carregar a matriz: ${erro.message}`, 'erro');
   }

@@ -53,6 +53,31 @@ def test_matriz_tem_60_dezenas_coerentes(cliente):
         assert d["quadrante"] in (1, 2, 3, 4)
 
 
+def test_ultimo_concurso_vem_do_banco(cliente, tmp_path, monkeypatch):
+    from megasena import config
+    from megasena.db import BancoSorteios, RegistroConcurso
+
+    caminho = tmp_path / "banco.db"
+    with BancoSorteios(caminho) as banco:
+        banco.gravar([
+            RegistroConcurso(numero=10, data="01/02/2020", dezenas=[1, 2, 3, 4, 5, 6], fonte="teste"),
+            RegistroConcurso(numero=11, data="05/02/2020", dezenas=[44, 9, 37, 1, 42, 39], fonte="teste"),
+        ])
+    monkeypatch.setattr(config, "ARQUIVO_DB", caminho)
+
+    concurso = cliente.get("/api/ultimo-concurso").json()["concurso"]
+    assert concurso == {"numero": 11, "data": "2020-02-05", "dezenas": [1, 9, 37, 39, 42, 44]}
+
+
+def test_ultimo_concurso_sem_banco(cliente, tmp_path, monkeypatch):
+    from megasena import config
+
+    ausente = tmp_path / "nao-existe.db"
+    monkeypatch.setattr(config, "ARQUIVO_DB", ausente)
+    assert cliente.get("/api/ultimo-concurso").json() == {"concurso": None}
+    assert not ausente.exists()
+
+
 def test_index_e_estaticos_servidos(cliente):
     assert cliente.get("/").status_code == 200
     css = cliente.get("/static/app.css")

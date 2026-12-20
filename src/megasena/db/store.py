@@ -206,6 +206,16 @@ class BancoSorteios:
     def ultimo_concurso(self) -> int | None:
         return self.con.execute("SELECT MAX(numero) FROM concurso").fetchone()[0]
 
+    def ultimo_sorteio(self) -> dict[str, Any] | None:
+        """Concurso mais recente do banco: número, data ISO e dezenas."""
+        row = self.con.execute(
+            "SELECT numero, data_sorteio, d1, d2, d3, d4, d5, d6"
+            " FROM concurso ORDER BY numero DESC LIMIT 1"
+        ).fetchone()
+        if row is None:
+            return None
+        return {"numero": row[0], "data": row[1], "dezenas": list(row[2:8])}
+
     def numeros(self) -> set[int]:
         return {row[0] for row in self.con.execute("SELECT numero FROM concurso")}
 
