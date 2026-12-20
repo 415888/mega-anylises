@@ -99,14 +99,27 @@ async function montarMatriz() {
   const dados = await api('/matriz');
   estado.matriz = dados.dezenas;
 
-  $('#matriz').innerHTML = estado.matriz.map(d => {
+  const fichas = estado.matriz.map(d => {
+    const linha = 7 - d.y;   // 1 no topo (dezenas 1..10)
+    const coluna = d.x;      // 1 à esquerda
     const extras = [d.primo ? 'primo' : d.par ? 'par' : 'ímpar',
       naMoldura(d.n) ? 'moldura' : 'centro',
-      d.virada ? 'conjunto Virada' : ''].filter(Boolean).join(', ');
+      `região ${d.regiao}`, `quadrante ${d.quadrante}`,
+      d.virada ? 'conjunto Virada' : '', d.top10 ? 'top 10' : '',
+      d.bot10 ? 'bottom 10' : ''].filter(Boolean).join(', ');
+    const marcas = [d.virada ? '★' : '', d.top10 ? '▲' : '', d.bot10 ? '▼' : ''].join('');
     return `<button class="dezena" data-n="${d.n}" type="button"
+      style="grid-row:${linha};grid-column:${coluna}"
       title="Dezena ${dd(d.n)} — ${extras}"
-      aria-pressed="false">${dd(d.n)}</button>`;
+      aria-pressed="false">${dd(d.n)}${marcas
+        ? `<span class="marcador" aria-hidden="true">${marcas}</span>` : ''}</button>`;
   }).join('');
+
+  // traços da grade: eixos entre 5|6 e 30|31, retângulo da submatriz 4x8
+  const tracos = ['vertical', 'horizontal', 'sub']
+    .map(t => `<i class="traco traco-${t}" aria-hidden="true"></i>`).join('');
+
+  $('#matriz').innerHTML = fichas + tracos;
 
   $('#matriz').addEventListener('click', evento => {
     const botao = evento.target.closest('.dezena');
@@ -165,8 +178,11 @@ function renderSelecao() {
   const nums = [...estado.selecionadas].sort((a, b) => a - b);
 
   $$('#matriz .dezena').forEach(botao => {
-    const sel = estado.selecionadas.has(Number(botao.dataset.n));
+    const n = Number(botao.dataset.n);
+    const sel = estado.selecionadas.has(n);
+    botao.classList.remove('primo', 'par', 'impar');
     botao.classList.toggle('sel', sel);
+    if (sel) botao.classList.add(classeDezena(n));
     botao.setAttribute('aria-pressed', String(sel));
   });
   renderEstatisticasCartela();
