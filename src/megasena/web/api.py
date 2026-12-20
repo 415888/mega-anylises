@@ -79,6 +79,17 @@ class PedidoSalvar(BaseModel):
     origem: str = "web"
 
 
+class PedidoJaSorteado(BaseModel):
+    dezenas: list[int] = Field(max_length=60)
+
+    @field_validator("dezenas")
+    @classmethod
+    def _validar(cls, v: list[int]) -> list[int]:
+        if any(n < N_MIN or n > N_MAX for n in v):
+            raise ValueError(f"dezenas fora de {N_MIN}..{N_MAX}")
+        return sorted(set(v))
+
+
 class PedidoImportacao(BaseModel):
     arquivo: str | None = None
 
@@ -310,6 +321,13 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
         from ..db import ler_ultimo_sorteio
 
         return {"concurso": ler_ultimo_sorteio(config.ARQUIVO_DB)}
+
+    @app.post("/api/ja-sorteado")
+    def ja_sorteado(pedido: PedidoJaSorteado) -> dict[str, Any]:
+        """Concursos do banco que repetem a seleção (sena) ou parte dela (quina/quadra)."""
+        from ..db import buscar_ja_sorteados
+
+        return buscar_ja_sorteados(config.ARQUIVO_DB, pedido.dezenas)
 
     # -- importação ------------------------------------------------------
     @app.post("/api/importar")
