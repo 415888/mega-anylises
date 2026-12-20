@@ -117,10 +117,15 @@ def test_padroes_validos_somam_seis():
         assert sum(padrao) == 6
 
 
-def test_padroes_validos_cobrem_todas_as_28_combinacoes():
+def test_padroes_validos_sao_os_acima_de_1_por_cento():
     todas = {(a, b, 6 - a - b) for a in range(7) for b in range(7 - a)}
-    assert len(todas) == 28
-    assert PADROES_VALIDOS == todas
+    assert set(PADROES_HISTORICO) == todas          # as 28 já saíram
+    total = sum(PADROES_HISTORICO.values())
+    acima = {p for p, v in PADROES_HISTORICO.items() if v / total > 0.01}
+    assert PADROES_VALIDOS == acima
+    assert len(PADROES_VALIDOS) == 16
+    assert (1, 4, 1) in PADROES_VALIDOS and (2, 2, 2) in PADROES_VALIDOS
+    assert (0, 6, 0) not in PADROES_VALIDOS          # 0,97%: fica de fora
 
 
 def test_padroes_historico_bate_com_o_banco():

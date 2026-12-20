@@ -42,9 +42,16 @@ PADROES_HISTORICO = {
     (5, 1, 0): 5, (5, 0, 1): 1, (0, 0, 6): 1, (6, 0, 0): 1,
 }
 
-# Padrões aceitos: todos os que já saíram em algum concurso real.
-# (Antes eram 7 padrões fixos, que reprovavam metade dos sorteios reais.)
-PADROES_VALIDOS = frozenset(p for p, vezes in PADROES_HISTORICO.items() if vezes > 0)
+TOTAL_SORTEIOS_HISTORICO = sum(PADROES_HISTORICO.values())  # 3099
+
+# Padrões aceitos: os que saíram em mais de 1% dos sorteios reais.
+# São 16 padrões, que cobrem 95,3% dos concursos (2.952 de 3.099).
+PERCENTUAL_MINIMO_PADRAO = 1.0
+PADROES_VALIDOS = frozenset(
+    p
+    for p, vezes in PADROES_HISTORICO.items()
+    if 100 * vezes / TOTAL_SORTEIOS_HISTORICO > PERCENTUAL_MINIMO_PADRAO
+)
 
 # ---------------------------------------------------------------------------
 # Pesos regionais (linha S/M/I x coluna E/C/D)
