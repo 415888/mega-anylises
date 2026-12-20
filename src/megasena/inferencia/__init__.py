@@ -1,0 +1,23 @@
+"""Inferência estatística com Monte Carlo — testar o sorteio contra o acaso.
+
+Organizado pelas etapas do roadmap (docs/ROADMAP-INFERENCIA.md):
+
+1. ``dados``      — carrega os concursos do banco e confere se estão prontos.
+   ``hipoteses``  — as hipóteses nulas (H0) de cada teste e o que o acaso prevê.
+
+As etapas seguintes (testes de aleatoriedade, p-valores por Monte Carlo,
+validação de estratégias) entram como módulos novos deste pacote.
+"""
+
+from .dados import AmostraSorteios, RelatorioDados, carregar_amostra, checar_dados
+from .hipoteses import HIPOTESES, Hipotese, valores_esperados
+
+__all__ = [
+    "AmostraSorteios",
+    "RelatorioDados",
+    "carregar_amostra",
+    "checar_dados",
+    "HIPOTESES",
+    "Hipotese",
+    "valores_esperados",
+]

@@ -478,6 +478,74 @@ def cmd_probs(_args) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Inferência estatística (roadmap: docs/ROADMAP-INFERENCIA.md)
+# ---------------------------------------------------------------------------
+def cmd_inferencia_dados(args) -> int:
+    import json
+
+    from .inferencia import carregar_amostra, checar_dados
+
+    caminho = args.banco or config.ARQUIVO_DB
+    rel = checar_dados(carregar_amostra(caminho, de=args.de, ate=args.ate))
+    if args.json:
+        print(json.dumps(rel.como_dict(), ensure_ascii=False, indent=2))
+        return 0 if rel.pronto else 1
+
+    print(f"\nETAPA 1 — DADOS  ({caminho})")
+    print("=" * 60)
+    if not rel.total:
+        print("  nenhum concurso na amostra.")
+        return 1
+    print(f"  concursos ........ {rel.total}  ({rel.primeiro_concurso} a {rel.ultimo_concurso})")
+    print(f"  período .......... {rel.primeira_data} a {rel.ultima_data}")
+    print(f"  faltando ......... {rel.concursos_faltando}"
+          + (" (" + ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in rel.lacunas[:10])
+             + (" ..." if len(rel.lacunas) > 10 else "") + ")" if rel.lacunas else ""))
+    print(f"  inválidos ........ {len(rel.invalidos)}")
+    print(f"  datas fora de ordem {len(rel.datas_fora_de_ordem)}")
+    print(f"  resultados iguais  {len(rel.resultados_repetidos)}")
+    print(f"  mínimo p/ testes . {rel.minimo_necessario} concursos")
+    for aviso in rel.avisos:
+        print(f"  [aviso] {aviso}")
+    print(f"\n  {'PRONTO' if rel.pronto else 'NÃO PRONTO'} para a Etapa 2 (testes de aleatoriedade).")
+    return 0 if rel.pronto else 1
+
+
+def cmd_inferencia_hipoteses(args) -> int:
+    from .inferencia import HIPOTESES, valores_esperados
+
+    if args.n is None:
+        from .inferencia import carregar_amostra
+
+        try:
+            n = len(carregar_amostra(args.banco or config.ARQUIVO_DB))
+        except FileNotFoundError:
+            n = 1000
+    else:
+        n = args.n
+    esp = valores_esperados(n)
+
+    print("\nHIPÓTESE NULA GERAL (H0): cada concurso sorteia 6 dezenas distintas de 1..60,")
+    print("todas as combinações com a mesma chance e sem depender dos concursos anteriores.\n")
+    for h in HIPOTESES:
+        print(f"[etapa {h.etapa}] {h.nome}  ({h.codigo})")
+        print(f"   H0: {h.h0}")
+        print(f"   H1: {h.h1}")
+        print(f"   estatística: {h.estatistica}")
+        print(f"   sob H0: {h.distribuicao_nula}  — método: {h.metodo}\n")
+
+    print(f"O QUE O ACASO PREVÊ PARA {n} CONCURSOS")
+    print(f"  frequência por dezena .. {esp['frequencia_por_dezena']:.1f} ± {esp['desvio_frequencia']:.1f}")
+    print(f"  soma das dezenas ....... {esp['soma_media']:.0f} ± {esp['soma_desvio']:.2f}")
+    print(f"  intervalo médio ........ {esp['intervalo_medio']:.0f} concursos")
+    print(f"  repetidas do anterior .. {esp['repeticao_media']:.2f} por concurso")
+    print(f"  com dezenas seguidas ... {esp['prob_consecutivos']*100:.1f}% dos concursos")
+    print("  pares   0..6: " + " ".join(f"{p*100:5.1f}%" for p in esp["pares"]))
+    print("  primos  0..6: " + " ".join(f"{p*100:5.1f}%" for p in esp["primos"]))
+    return 0
+
+
+# ---------------------------------------------------------------------------
 def _imprimir_top(jogos, engine) -> None:
     if not jogos:
         print("  (nenhum jogo aprovado)")
@@ -603,6 +671,21 @@ def construir_parser() -> argparse.ArgumentParser:
     bm.add_argument("pool", nargs="*", type=int)
     bm.add_argument("--impares", type=int, choices=[0, 1, 2, 3], default=2)
     bm.set_defaults(func=cmd_benchmark)
+
+    inf = sub.add_parser("inferencia", help="inferência estatística contra o acaso (roadmap)")
+    infs = inf.add_subparsers(dest="etapa", required=True)
+
+    idd = infs.add_parser("dados", help="etapa 1: confere se os concursos estão prontos")
+    idd.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    idd.add_argument("--de", type=int, help="primeiro concurso da amostra")
+    idd.add_argument("--ate", type=int, help="último concurso da amostra")
+    idd.add_argument("--json", action="store_true", help="saída em JSON")
+    idd.set_defaults(func=cmd_inferencia_dados)
+
+    ih = infs.add_parser("hipoteses", help="etapa 1: hipóteses e o que o acaso prevê")
+    ih.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    ih.add_argument("-n", type=int, help="tamanho da amostra (padrão: concursos no banco)")
+    ih.set_defaults(func=cmd_inferencia_hipoteses)
 
     return p
 
