@@ -60,6 +60,40 @@ A API fica documentada em `http://127.0.0.1:8000/api/docs`.
 
 ---
 
+## Banco SQL dos sorteios
+
+Todos os concursos oficiais ficam num SQLite versionado em `data/megasena.db`
+(schema em `src/megasena/db/schema.sql`). Abre em qualquer cliente SQL: DB Browser
+for SQLite, DBeaver, a extensão SQLite do VSCode ou `sqlite3 data/megasena.db`.
+
+```bash
+python run.py db importar     # planilhas de data/planilhas/ -> banco
+python run.py db atualizar    # baixa da API da Caixa tudo que falta até o último concurso
+python run.py db atualizar --conferir   # também confere os concursos da planilha com a Caixa
+python run.py db status       # contagem por ano, lacunas e divergências
+python run.py db sql "SELECT * FROM v_frequencia ORDER BY vezes DESC LIMIT 10"
+```
+
+| Tabela / visão | Conteúdo |
+|---|---|
+| `concurso` | um concurso por linha: data, dezenas `d1..d6` em ordem crescente, ordem do sorteio, valores e fonte |
+| `rateio` | ganhadores e prêmio por faixa (sena, quina, quadra), vindos da Caixa |
+| `divergencia` | concursos em que a planilha e a Caixa discordam |
+| `v_dezena` | uma linha por dezena sorteada (formato longo) |
+| `v_frequencia` | frequência, taxa e atraso de cada dezena |
+| `v_ano` | sorteios por ano e quantos já foram conferidos com a Caixa |
+| `v_lacuna` | concursos que faltam na sequência |
+
+A Caixa é a fonte oficial: quando ela e a planilha têm o mesmo concurso, vale a
+Caixa e a diferença fica em `divergencia`. Depois de `importar` ou `atualizar`, o
+`historico_oficial.json` é regerado a partir do banco, então a aba **Análise** e o
+`analyze` passam a usar todos os concursos.
+
+> A API da Caixa costuma recusar acessos de fora do Brasil (servidores em nuvem e CI
+> recebem HTTP 403). Rode `db atualizar` no seu computador.
+
+---
+
 ## Arquitetura
 
 ```

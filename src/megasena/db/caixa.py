@@ -96,11 +96,24 @@ class ClienteCaixa:
             try:
                 req = urllib.request.Request(url, headers=CABECALHOS)
                 with urllib.request.urlopen(req, timeout=self.timeout, context=self._ssl) as resp:
-                    return json.loads(resp.read().decode("utf-8"))
+                    corpo = resp.read().decode("utf-8", errors="replace")
+                if corpo.lstrip().startswith("<"):
+                    # O CDN da Caixa devolve uma página HTML quando recusa a origem
+                    # (comum em servidores fora do Brasil e em nuvens/CI).
+                    raise ErroCaixa(
+                        "a Caixa respondeu com uma página HTML em vez de JSON: o acesso foi "
+                        "recusado pelo CDN. Rode de uma conexão no Brasil (ex.: seu computador)."
+                    )
+                return json.loads(corpo)
             except urllib.error.HTTPError as exc:
                 ultimo_erro = exc
                 if exc.code == 404:
                     raise ErroCaixa(f"concurso não encontrado: {url}") from exc
+                if exc.code in (401, 403):
+                    raise ErroCaixa(
+                        f"a Caixa recusou o acesso (HTTP {exc.code}). O CDN deles costuma "
+                        "bloquear servidores fora do Brasil; rode de uma conexão no Brasil."
+                    ) from exc
             except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                 ultimo_erro = exc
             time.sleep(1.5 * (2 ** tentativa))
