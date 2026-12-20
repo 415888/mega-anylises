@@ -4,6 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mega-Sena — análise combinatória e estatística</title>
+<style>
+  /* Rede de segurança da cartela. Vem antes do app.css e usa :where()
+     (especificidade zero), então qualquer regra do app.css prevalece. Se o
+     app.css não carregar ou for uma versão velha em cache, a cartela ainda
+     sai como grade 10x6 legível e os traços da grade antiga ficam ocultos. */
+  :where(.cartela) { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr));
+                     gap: 6px; max-width: 560px; }
+  :where(.cartela .traco) { display: none; }
+  :where(.cartela .dezena) { position: relative; padding: 6px 0; }
+  :where(.cartela .dezena .marcador) { position: absolute; top: 1px; right: 2px; font-size: 9px; }
+</style>
 <link rel="stylesheet" href="/static/app.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%2392D050'/></svg>">
 </head>
@@ -80,6 +91,7 @@
         <h2 class="cartao-titulo">Seleção atual</h2>
         <p class="cartao-sub" id="txt-selecao">Nenhuma dezena selecionada.</p>
         <div class="jogo" id="jogo-selecionado"></div>
+        <div id="alerta-sorteado" aria-live="polite"></div>
 
         <div class="linha-botoes" style="margin-top:18px">
           <button class="botao botao-primario" id="b-validar" disabled>Validar jogo</button>

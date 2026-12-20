@@ -85,6 +85,78 @@ def test_index_e_estaticos_servidos(cliente):
     assert "--verde" in css.text
 
 
+def test_index_versiona_estaticos_e_nao_fica_em_cache(cliente):
+    import re
+
+    from megasena.web.api import ESTATICOS, versao_estatico
+
+    r = cliente.get("/")
+    assert r.headers["cache-control"] == "no-cache"
+    for nome in ("app.css", "app.js"):
+        versao = versao_estatico(ESTATICOS / nome)
+        assert re.fullmatch(r"[0-9a-f]{12}", versao)
+        assert f"/static/{nome}?v={versao}" in r.text
+    assert 'href="/static/app.css"' not in r.text
+    assert 'src="/static/app.js"' not in r.text
+
+
+def test_estatico_com_versao_atual_e_imutavel(cliente):
+    from megasena.web.api import ESTATICOS, versao_estatico
+
+    versao = versao_estatico(ESTATICOS / "app.js")
+    r = cliente.get(f"/static/app.js?v={versao}")
+    assert r.status_code == 200
+    assert "immutable" in r.headers["cache-control"]
+    assert "max-age=31536000" in r.headers["cache-control"]
+
+
+@pytest.mark.parametrize("url", ["/static/app.css", "/static/app.css?v=000000000000"])
+def test_estatico_sem_versao_ou_velho_sempre_revalida(cliente, url):
+    r = cliente.get(url)
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "no-cache"
+    assert "etag" in r.headers
+    r2 = cliente.get(url, headers={"If-None-Match": r.headers["etag"]})
+    assert r2.status_code == 304
+
+
+def test_versao_muda_quando_o_arquivo_muda(tmp_path):
+    from megasena.web.api import html_versionado, versao_estatico
+
+    css = tmp_path / "app.css"
+    css.write_text("a{}")
+    v1 = versao_estatico(css)
+    css.write_text("a{color:red}")
+    v2 = versao_estatico(css)
+    assert v1 != v2
+    html = html_versionado('<link href="/static/app.css"><script src="/static/x.js">', tmp_path)
+    assert f'href="/static/app.css?v={v2}"' in html
+    assert 'src="/static/x.js"' in html  # arquivo inexistente fica como está
+
+
+def test_html_versionado_nao_sai_da_pasta_static(tmp_path):
+    from megasena.web.api import html_versionado
+
+    (tmp_path / "static").mkdir()
+    (tmp_path / "segredo.txt").write_text("x")
+    html = '<link href="/static/../segredo.txt">'
+    assert html_versionado(html, tmp_path / "static") == html
+
+
+def test_rede_de_seguranca_da_cartela():
+    """Sem o app.css certo, a cartela continua em 10 colunas e sem traços soltos."""
+    from megasena.web.api import ESTATICOS
+
+    html = (ESTATICOS / "index.html").read_text(encoding="utf-8")
+    css = (ESTATICOS / "app.css").read_text(encoding="utf-8")
+    antes_do_css = html.split('href="/static/app.css"')[0]
+    assert "repeat(10" in antes_do_css
+    assert ":where(.cartela .traco) { display: none; }" in antes_do_css
+    # o app.css precisa reexibir os traços; o app.js usa isso para detectar CSS velho
+    bloco_traco = css.split(".traco {", 1)[1].split("}", 1)[0]
+    assert "display: block" in bloco_traco
+
+
 # ---------------------------------------------------------------------------
 # Validação
 # ---------------------------------------------------------------------------
@@ -479,6 +551,66 @@ def test_analyze_periodo_invertido(cliente, historico_anos):
         "/api/analyze?fonte=historico&data_inicial=2025-05-01&data_final=2025-01-01"
     )
     assert r.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Alerta de jogo já sorteado
+# ---------------------------------------------------------------------------
+def _banco_teste(tmp_path):
+    from megasena.db import BancoSorteios, RegistroConcurso
+
+    caminho = tmp_path / "banco.db"
+    with BancoSorteios(caminho) as banco:
+        banco.gravar([
+            RegistroConcurso(numero=2550, data="31/12/2022", dezenas=[4, 5, 10, 34, 58, 59], fonte="teste"),
+            RegistroConcurso(numero=2600, data="10/05/2023", dezenas=[4, 5, 10, 34, 58, 1], fonte="teste"),
+            RegistroConcurso(numero=2700, data="02/03/2024", dezenas=[4, 5, 10, 34, 20, 21], fonte="teste"),
+            RegistroConcurso(numero=2800, data="07/09/2024", dezenas=[4, 5, 40, 41, 42, 43], fonte="teste"),
+        ])
+    return caminho
+
+
+def test_ja_sorteado_sequencia_completa_com_ano(cliente, tmp_path, monkeypatch):
+    from megasena import config
+
+    monkeypatch.setattr(config, "ARQUIVO_DB", _banco_teste(tmp_path))
+    r = cliente.post("/api/ja-sorteado", json={"dezenas": [59, 58, 34, 10, 5, 4]}).json()
+
+    assert r["total_concursos"] == 4
+    assert r["completos"] == [{
+        "numero": 2550, "data": "2022-12-31", "ano": 2022,
+        "dezenas": [4, 5, 10, 34, 58, 59], "acertos": [4, 5, 10, 34, 58, 59],
+    }]
+    assert r["contagem"] == {"sena": 1, "quina": 1, "quadra": 1}
+    assert [c["numero"] for c in r["parciais"]] == [2600, 2700]   # quina antes da quadra
+    assert r["parciais"][0]["ano"] == 2023
+
+
+def test_ja_sorteado_selecao_maior_contem_concurso(cliente, tmp_path, monkeypatch):
+    from megasena import config
+
+    monkeypatch.setattr(config, "ARQUIVO_DB", _banco_teste(tmp_path))
+    r = cliente.post("/api/ja-sorteado",
+                     json={"dezenas": [4, 5, 10, 34, 58, 59, 1, 30]}).json()
+    assert {c["numero"] for c in r["completos"]} == {2550, 2600}
+
+
+def test_ja_sorteado_sem_coincidencia_e_sem_banco(cliente, tmp_path, monkeypatch):
+    from megasena import config
+
+    monkeypatch.setattr(config, "ARQUIVO_DB", _banco_teste(tmp_path))
+    r = cliente.post("/api/ja-sorteado", json={"dezenas": [11, 12, 13, 14, 15, 16]}).json()
+    assert r["completos"] == [] and r["parciais"] == []
+
+    ausente = tmp_path / "nao-existe.db"
+    monkeypatch.setattr(config, "ARQUIVO_DB", ausente)
+    r = cliente.post("/api/ja-sorteado", json={"dezenas": [4, 5, 10, 34, 58, 59]}).json()
+    assert r["total_concursos"] == 0 and r["completos"] == []
+    assert not ausente.exists()
+
+
+def test_ja_sorteado_rejeita_dezena_invalida(cliente):
+    assert cliente.post("/api/ja-sorteado", json={"dezenas": [0, 5, 10, 34, 58, 59]}).status_code == 422
 
 
 def test_regras_lista_petreas_e_opcionais(cliente):

@@ -20,6 +20,10 @@ ARQUIVO_JOGOS = DATA_DIR / "jogos_megasena.json"
 # A importação é sempre explícita — nada aqui muda o comportamento padrão.
 PLANILHAS_DIR = DATA_DIR / "planilhas"
 ARQUIVO_HISTORICO = DATA_DIR / "historico_oficial.json"
+# Planilha principal de acompanhamento (um bloco por ano, 2022 em diante).
+# Na importação ela é lida por último, para ser a fonte registrada dos
+# concursos que ainda não foram conferidos com a Caixa.
+PLANILHA_PRINCIPAL = "SQL-MEGASENA.xlsx"
 
 # Banco SQL (SQLite) com todos os concursos oficiais — planilha + API da Caixa.
 ARQUIVO_DB = Path(os.environ.get("MEGASENA_DB", DATA_DIR / "megasena.db"))

@@ -16,6 +16,7 @@ const estado = {
   ultimaBusca: null,
   status: null,
   ultimoConcurso: null,  // { numero, data, dezenas: Set } do banco SQL
+  pedidoJaSorteado: 0,   // descarta respostas de seleções antigas
   ocupado: false,
 };
 
@@ -204,6 +205,74 @@ function renderSelecao() {
   atualizarDicaPool();
 
   if (nums.length !== 6) $('#res-validacao').innerHTML = '';
+  verificarJaSorteado(nums);
+}
+
+/* ======================================================= JÁ SORTEADO? */
+const dataBR = iso => String(iso).split('-').reverse().join('/');
+
+function marcarPiscando(completas, parciais) {
+  $$('#matriz .dezena').forEach(botao => {
+    const n = Number(botao.dataset.n);
+    botao.classList.toggle('ja-saiu', completas.has(n));
+    botao.classList.toggle('quase-saiu', !completas.has(n) && parciais.has(n));
+  });
+}
+
+function limparJaSorteado() {
+  marcarPiscando(new Set(), new Set());
+  $('#alerta-sorteado').innerHTML = '';
+}
+
+async function verificarJaSorteado(nums) {
+  const pedido = ++estado.pedidoJaSorteado;
+  if (nums.length < 4) { limparJaSorteado(); return; }
+  const r = await api('/ja-sorteado', {
+    method: 'POST', body: JSON.stringify({ dezenas: nums }),
+  }).catch(() => null);
+  if (pedido !== estado.pedidoJaSorteado) return;   // a seleção mudou no meio
+  if (!r || !r.total_concursos) { limparJaSorteado(); return; }
+  renderJaSorteado(r);
+}
+
+function renderJaSorteado(r) {
+  // a sequência inteira pisca; sem sena, pulsa a melhor faixa (quina, senão quadra)
+  const completas = new Set(r.completos.flatMap(c => c.acertos));
+  const melhor = r.parciais.length ? r.parciais[0].acertos.length : 0;
+  const parciais = new Set(r.parciais
+    .filter(c => c.acertos.length === melhor).flatMap(c => c.acertos));
+  marcarPiscando(completas, parciais);
+
+  const bolas = c => c.dezenas.map(n =>
+    `<span class="bola sm ${c.acertos.includes(n) ? classeDezena(n) : 'apagada'}">${dd(n)}</span>`).join('');
+  const linha = c => `<li><b>Concurso ${fmt(c.numero)}</b> · ${dataBR(c.data)}
+    <span class="ano-sorteio">${c.ano}</span> <span class="jogo">${bolas(c)}</span></li>`;
+
+  let html = '';
+  if (r.completos.length) {
+    const unico = r.completos.length === 1;
+    html += `<div class="alerta-sorteado alerta-sena" role="alert">
+      <p class="alerta-titulo">⚠ ${unico ? 'Esta sequência inteira já foi sorteada!'
+        : `${r.completos.length} sequências da seleção já foram sorteadas!`}</p>
+      <ul>${r.completos.map(linha).join('')}</ul>
+      <p class="alerta-nota">A chance no próximo sorteio continua 1 em 50.063.860, igual à de
+        qualquer jogo. Mas muita gente joga resultados antigos: se ganhar, a tendência é dividir o prêmio.</p>
+    </div>`;
+  }
+  const { quina, quadra } = r.contagem;
+  if (quina || quadra) {
+    const faixas = [quina ? `${fmt(quina)} quina${quina > 1 ? 's' : ''}` : '',
+      quadra ? `${fmt(quadra)} quadra${quadra > 1 ? 's' : ''}` : ''].filter(Boolean).join(' e ');
+    const lista = r.parciais.slice(0, 5);
+    html += `<details class="alerta-sorteado alerta-parcial"${r.completos.length ? '' : ' open'}>
+      <summary>${quina + quadra === 1 ? 'Já saiu' : 'Já saíram'} ${faixas} com estas dezenas
+        <span class="alerta-total">(em ${fmt(r.total_concursos)} concursos no banco)</span></summary>
+      <ul>${lista.map(linha).join('')}</ul>
+      ${quina + quadra > lista.length
+        ? `<p class="alerta-nota">Mostrando ${lista.length} de ${fmt(quina + quadra)}, os de mais acertos primeiro.</p>` : ''}
+    </details>`;
+  }
+  $('#alerta-sorteado').innerHTML = html;
 }
 
 function lerPool() {
@@ -838,11 +907,30 @@ function ligarEventos() {
   });
 }
 
+/* Confere se o app.css carregado combina com este app.js. O index.html
+   esconde os traços da grade por padrão e só o app.css atual os mostra; se
+   continuarem ocultos, o navegador usou uma folha de estilo velha (cache) ou
+   ela não carregou. Recarrega a página uma vez; se não resolver, avisa. */
+function conferirEstilos() {
+  const traco = $('#matriz .traco');
+  if (!traco || getComputedStyle(traco).display !== 'none') {
+    sessionStorage.removeItem('megasena-recarregou-css');
+    return;
+  }
+  if (!sessionStorage.getItem('megasena-recarregou-css')) {
+    sessionStorage.setItem('megasena-recarregou-css', '1');
+    location.reload();
+    return;
+  }
+  torrada('A folha de estilo parece desatualizada. Recarregue com Ctrl+F5.', 'erro');
+}
+
 /* =================================================================== INÍCIO */
 (async function iniciar() {
   ligarEventos();
   try {
     await montarMatriz();
+    conferirEstilos();
     renderSelecao();
     carregarUltimoConcurso();
   } catch (erro) {

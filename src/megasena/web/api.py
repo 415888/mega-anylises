@@ -7,13 +7,17 @@ threads — as buscas longas não bloqueiam o event loop.
 
 from __future__ import annotations
 
+import hashlib
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import parse_qs
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
 from pydantic import BaseModel, Field, field_validator
 
 from .. import config
@@ -34,6 +38,69 @@ from ..core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
 from ..engine import MegaSenaEngine
 
 ESTATICOS = Path(__file__).resolve().parent / "static"
+
+# ---------------------------------------------------------------------------
+# Cache do front-end
+#
+# O index.html aponta para /static/app.css?v=<hash> e /static/app.js?v=<hash>,
+# onde o hash vem do conteúdo de cada arquivo. Quando o código muda, a URL
+# muda junto e o navegador baixa a versão nova sem precisar de Ctrl+F5.
+#   - index.html: "no-cache" (sempre revalida; é ele que carrega os hashes);
+#   - asset com ?v= igual ao hash atual: guardado por 1 ano, "immutable";
+#   - asset sem ?v= (ou com hash velho): "no-cache", revalida por ETag.
+# ---------------------------------------------------------------------------
+CACHE_SEMPRE_REVALIDAR = "no-cache"
+CACHE_IMUTAVEL = "public, max-age=31536000, immutable"
+
+_REF_ESTATICO = re.compile(r'(?P<attr>href|src)="/static/(?P<nome>[\w./-]+?)"')
+_versoes: dict[Path, tuple[tuple[int, int], str]] = {}
+
+
+def versao_estatico(arquivo: Path) -> str | None:
+    """Hash curto do conteúdo de `arquivo` (recalculado só se ele mudar)."""
+    try:
+        st = arquivo.stat()
+    except OSError:
+        return None
+    chave = (st.st_mtime_ns, st.st_size)
+    guardado = _versoes.get(arquivo)
+    if guardado is None or guardado[0] != chave:
+        digest = hashlib.sha256(arquivo.read_bytes()).hexdigest()[:12]
+        guardado = (chave, digest)
+        _versoes[arquivo] = guardado
+    return guardado[1]
+
+
+def html_versionado(html: str, raiz: Path = ESTATICOS) -> str:
+    """Acrescenta ?v=<hash> a cada href/src que aponta para /static/."""
+
+    def trocar(m: re.Match[str]) -> str:
+        nome = m.group("nome")
+        alvo = (raiz / nome).resolve()
+        if raiz.resolve() not in alvo.parents:
+            return m.group(0)
+        versao = versao_estatico(alvo)
+        if versao is None:
+            return m.group(0)
+        return f'{m.group("attr")}="/static/{nome}?v={versao}"'
+
+    return _REF_ESTATICO.sub(trocar, html)
+
+
+class EstaticosVersionados(StaticFiles):
+    """`StaticFiles` com Cache-Control conforme a versão pedida na URL."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200) -> Response:
+        resposta = super().file_response(full_path, stat_result, scope, status_code)
+        consulta = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+        pedida = consulta.get("v", [None])[-1]
+        atual = versao_estatico(Path(full_path))
+        if pedida and pedida == atual:
+            resposta.headers["Cache-Control"] = CACHE_IMUTAVEL
+        else:
+            resposta.headers["Cache-Control"] = CACHE_SEMPRE_REVALIDAR
+        return resposta
+
 
 # Uma única regra opcional por vez; None = só as pétreas.
 RegraOpcional = Literal["virada", "12m", "freq", "colunas", "impares", "score"]
@@ -88,6 +155,17 @@ class PedidoBackend(BaseModel):
 class PedidoSalvar(BaseModel):
     jogos: list[list[int]]
     origem: str = "web"
+
+
+class PedidoJaSorteado(BaseModel):
+    dezenas: list[int] = Field(max_length=60)
+
+    @field_validator("dezenas")
+    @classmethod
+    def _validar(cls, v: list[int]) -> list[int]:
+        if any(n < N_MIN or n > N_MAX for n in v):
+            raise ValueError(f"dezenas fora de {N_MIN}..{N_MAX}")
+        return sorted(set(v))
 
 
 class PedidoImportacao(BaseModel):
@@ -394,6 +472,13 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
 
         return {"concurso": ler_ultimo_sorteio(config.ARQUIVO_DB)}
 
+    @app.post("/api/ja-sorteado")
+    def ja_sorteado(pedido: PedidoJaSorteado) -> dict[str, Any]:
+        """Concursos do banco que repetem a seleção (sena) ou parte dela (quina/quadra)."""
+        from ..db import buscar_ja_sorteados
+
+        return buscar_ja_sorteados(config.ARQUIVO_DB, pedido.dezenas)
+
     # -- importação ------------------------------------------------------
     @app.post("/api/importar")
     def importar(pedido: PedidoImportacao) -> dict[str, Any]:
@@ -455,15 +540,16 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
 
     # -- front-end -------------------------------------------------------
     @app.get("/")
-    def raiz() -> FileResponse:
+    def raiz() -> Response:
         indice = ESTATICOS / "index.html"
         if not indice.exists():  # pragma: no cover
             return JSONResponse(
                 {"erro": "front-end não encontrado", "api": "/api/docs"}, status_code=500
             )
-        return FileResponse(indice)
+        html = html_versionado(indice.read_text(encoding="utf-8"))
+        return HTMLResponse(html, headers={"Cache-Control": CACHE_SEMPRE_REVALIDAR})
 
     if ESTATICOS.exists():
-        app.mount("/static", StaticFiles(directory=ESTATICOS), name="static")
+        app.mount("/static", EstaticosVersionados(directory=ESTATICOS), name="static")
 
     return app
