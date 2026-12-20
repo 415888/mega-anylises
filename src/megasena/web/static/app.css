@@ -317,8 +317,11 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 /* em cartelas estreitas (celular) os símbolos ficam só na dica do botão */
 @container (max-width: 420px) { .dezena .marcador { display: none; } }
 
-/* traços grossos da grade */
+/* traços grossos da grade. O display explícito é obrigatório: a rede de
+   segurança do index.html esconde .traco, e esta regra é o que os mostra
+   (o app.js usa isso para saber se o app.css carregado é o atual). */
 .traco {
+  display: block;
   pointer-events: none;
   z-index: 2;
   background: var(--grade-cor);
