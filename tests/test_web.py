@@ -200,7 +200,7 @@ def test_combine_retorna_top_ordenado(cliente):
     ).json()
 
     assert dados["avaliados"] == 5005      # C(15,6)
-    assert dados["aprovados"] == 142       # regras atuais (Virada mín. 0, score 6,20)
+    assert dados["aprovados"] == 723       # pétreas + opcional "ímpares puros = 2"
     scores = [j["score_analise"] for j in dados["top"]]
     assert scores == sorted(scores, reverse=True)
     assert all("perfil" in j and "salvo" in j for j in dados["top"])
@@ -218,7 +218,7 @@ def test_diagnose_explica_pool_travado(cliente):
     assert dados["aprovados"] == 0
     assert len(dados["numeros_inuteis"]) == 10
     assert dados["motivos"], "deveria listar os motivos de reprovação"
-    assert any("VIRADA" in s for s in dados["sugestoes"])
+    assert any("PADRÃO" in s for s in dados["sugestoes"])
 
 
 def test_simulate(cliente):
@@ -467,3 +467,19 @@ def test_api_importar_grava_no_banco_sql(tmp_path, monkeypatch, cliente):
     dados = r.json()
     assert dados["total"] == 2 and dados["concurso_final"] == 2956
     assert (tmp_path / "m.db").exists()
+
+
+def test_regras_lista_petreas_e_opcionais(cliente):
+    dados = cliente.get("/api/regras").json()
+    assert [r["numero"] for r in dados["petreas"]] == [1, 2, 3, 4, 9, 11]
+    assert {r["id"] for r in dados["opcionais"]} == {
+        "virada", "12m", "freq", "colunas", "impares", "score"
+    }
+
+
+def test_duas_opcionais_ao_mesmo_tempo_da_422(cliente):
+    r = cliente.post(
+        "/api/validate",
+        json={"dezenas": JOGO_VALIDO, "regra_opcional": "virada", "impares_puros": 2},
+    )
+    assert r.status_code == 422

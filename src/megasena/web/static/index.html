@@ -125,12 +125,27 @@
       </div>
 
       <div class="campo">
+        <label for="s-regra">Regra opcional (só uma por vez)</label>
+        <select id="s-regra">
+          <option value="">Nenhuma — só as pétreas</option>
+          <option value="virada">5 · Virada</option>
+          <option value="12m">6 · 12 meses</option>
+          <option value="freq">7 · FREQ (mais/menos frequentes)</option>
+          <option value="colunas">8 · Colunas</option>
+          <option value="impares" selected>10 · Ímpares puros</option>
+          <option value="score">12 · Score regional</option>
+        </select>
+        <p class="dica">Sempre ativas: 1 básico, 2 PA, 3 linha, 4 quadrantes, 9 padrão, 11 regiões.
+          Vale também para a validação na aba <em>Jogar</em>.</p>
+      </div>
+
+      <div class="campo" id="campo-impares">
         <label>Ímpares puros (sem primos), quantidade exata</label>
         <div class="segmentado" id="seg-impares" role="group">
-          <button data-valor="" aria-pressed="false">Livre</button>
           <button data-valor="0" aria-pressed="false">0</button>
           <button data-valor="1" aria-pressed="false">1</button>
           <button data-valor="2" aria-pressed="true">2</button>
+          <button data-valor="3" aria-pressed="false">3</button>
         </div>
       </div>
 
