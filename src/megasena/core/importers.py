@@ -419,6 +419,69 @@ def carregar_historico(caminho: str | Path) -> list[list[int]]:
     return []
 
 
+def carregar_historico_datado(caminho: str | Path) -> list[dict[str, Any]]:
+    """Como `carregar_historico`, mas mantém concurso e data de cada sorteio."""
+    caminho = Path(caminho)
+    if not caminho.exists():
+        return []
+    dados = json.loads(caminho.read_text(encoding="utf-8"))
+    if not (isinstance(dados, dict) and dados.get("tipo") == "historico_oficial"):
+        return []
+    return [
+        {
+            "concurso": s.get("concurso"),
+            "data": s.get("data", ""),
+            "dezenas": list(s["dezenas"]),
+        }
+        for s in dados.get("sorteios", [])
+    ]
+
+
+def data_do_sorteio(texto: str) -> date | None:
+    """Converte a data do histórico (DD/MM/AAAA ou AAAA-MM-DD) em `date`."""
+    for formato in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(str(texto).strip(), formato).date()
+        except ValueError:
+            continue
+    return None
+
+
+def filtrar_por_periodo(
+    sorteios: list[dict[str, Any]],
+    inicio: date | None = None,
+    fim: date | None = None,
+) -> list[dict[str, Any]]:
+    """Mantém os sorteios com data em [inicio, fim], os dois extremos inclusos.
+
+    Sem limites, devolve tudo. Com algum limite, um sorteio sem data legível
+    fica de fora, já que não dá para saber se pertence ao período.
+    """
+    if inicio is None and fim is None:
+        return list(sorteios)
+    saida = []
+    for s in sorteios:
+        d = data_do_sorteio(s.get("data", ""))
+        if d is None:
+            continue
+        if inicio is not None and d < inicio:
+            continue
+        if fim is not None and d > fim:
+            continue
+        saida.append(s)
+    return saida
+
+
+def anos_do_historico(sorteios: list[dict[str, Any]]) -> dict[int, int]:
+    """Quantidade de sorteios por ano civil, em ordem crescente de ano."""
+    contagem: dict[int, int] = {}
+    for s in sorteios:
+        d = data_do_sorteio(s.get("data", ""))
+        if d is not None:
+            contagem[d.year] = contagem.get(d.year, 0) + 1
+    return dict(sorted(contagem.items()))
+
+
 def historico_disponivel(caminho: str | Path) -> dict[str, Any] | None:
     """Metadados do histórico importado, sem carregar todos os sorteios."""
     caminho = Path(caminho)
@@ -436,4 +499,8 @@ def historico_disponivel(caminho: str | Path) -> dict[str, Any] | None:
         "concurso_final": dados.get("concurso_final"),
         "importado_em": dados.get("importado_em"),
         "por_aba": dados.get("por_aba", {}),
+        "anos": [
+            {"ano": ano, "sorteios": qtd}
+            for ano, qtd in anos_do_historico(dados.get("sorteios", [])).items()
+        ],
     }

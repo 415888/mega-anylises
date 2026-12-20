@@ -509,8 +509,38 @@ function ligarBotoesSalvar(jogos) {
 }
 
 /* ================================================================ ANÁLISE */
+/* Condição de contorno da análise: ano civil ou intervalo de datas. */
+function parametrosPeriodo() {
+  const escolha = $('#sel-ano-analise').value;
+  if (!escolha) return '';
+  if (escolha === 'personalizado') {
+    const de = $('#data-inicial-analise').value;
+    const ate = $('#data-final-analise').value;
+    return (de ? `&data_inicial=${de}` : '') + (ate ? `&data_final=${ate}` : '');
+  }
+  return `&ano=${encodeURIComponent(escolha)}`;
+}
+
+function preencherAnos(historico) {
+  const sel = $('#sel-ano-analise');
+  const atual = sel.value;
+  const anos = (historico?.anos || []).slice().reverse();
+  sel.innerHTML = '<option value="">Todos os anos</option>'
+    + anos.map(a => `<option value="${a.ano}">${a.ano} (${fmt(a.sorteios)} sorteios)</option>`).join('')
+    + '<option value="personalizado">Período personalizado…</option>';
+  if ([...sel.options].some(o => o.value === atual)) sel.value = atual;
+  mostrarDatas();
+}
+
+function mostrarDatas() {
+  const personalizado = $('#sel-ano-analise').value === 'personalizado';
+  $('#campo-datas').hidden = !personalizado;
+  $('#campo-datas-fim').hidden = !personalizado;
+}
+
 async function analisar(fonte, botao) {
-  const r = await comCarregamento(botao, () => api(`/analyze?fonte=${fonte}&usar_r=true`));
+  const periodo = fonte === 'historico' ? parametrosPeriodo() : '';
+  const r = await comCarregamento(botao, () => api(`/analyze?fonte=${fonte}&usar_r=true${periodo}`));
   if (!r) return;
   estado.ultimaAnalise = r;
   renderAnalise(r);
@@ -552,7 +582,10 @@ function renderAnalise(r) {
   $('#res-analise').innerHTML = `
     <div class="cartao" style="margin-bottom:22px">
       <h2 class="cartao-titulo">${escapar(r.fonte)}</h2>
-      <p class="cartao-sub">${fmt(r.total_sorteios)} sorteios · testes calculados via ${escapar(r.fonte_testes)}</p>
+      <p class="cartao-sub">${fmt(r.total_sorteios)} sorteios${r.periodo
+        ? ` · concursos ${escapar(r.periodo.concurso_inicial)}–${escapar(r.periodo.concurso_final)}
+            (${escapar(r.periodo.primeiro_sorteio)} a ${escapar(r.periodo.ultimo_sorteio)})`
+        : ''} · testes calculados via ${escapar(r.fonte_testes)}</p>
 
       <div class="metricas">
         <div class="metrica"><div class="rotulo">Frequência média</div><div class="valor">${fmtDec(e.freq_media, 1)}</div>
@@ -760,6 +793,8 @@ async function carregarStatus() {
     ? s.planilhas.map(p => `<div style="font-family:var(--mono);font-size:13px;padding:5px 0">${escapar(p)}</div>`).join('')
     : '<div style="font-size:13px;color:var(--tinta-suave)">Coloque planilhas .xlsx, .xlsm ou .csv em <code>data/planilhas/</code>.</div>';
 
+  preencherAnos(s.historico);
+
   // rótulo da fonte na aba de análise
   $('#txt-fonte-analise').textContent = s.historico
     ? `Histórico com ${fmt(s.historico.total)} sorteios reais (concursos ${s.historico.concurso_inicial}–${s.historico.concurso_final}) e ${s.jogos_salvos} jogo(s) salvo(s).`
@@ -856,6 +891,7 @@ function ligarEventos() {
   $('#b-analisar-historico').addEventListener('click', e => analisar('historico', e.currentTarget));
   $('#b-analisar-salvos').addEventListener('click', e => analisar('salvos', e.currentTarget));
   $('#b-analisar-simulado').addEventListener('click', e => analisar('simulado', e.currentTarget));
+  $('#sel-ano-analise').addEventListener('change', mostrarDatas);
 
   $('#b-importar').addEventListener('click', importarPlanilha);
 

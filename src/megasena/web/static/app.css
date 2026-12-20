@@ -483,6 +483,21 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 
 .linha-botoes { display: flex; flex-wrap: wrap; gap: 9px; }
 
+/* filtro de período da aba Análise */
+.filtro-periodo { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; margin-top: 18px; }
+.filtro-periodo .campo { margin-bottom: 8px; min-width: 190px; }
+.filtro-periodo select, .filtro-periodo input { width: 100%; }
+
+input[type="date"] {
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--tinta);
+  background: var(--papel-alto);
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+}
+
 /* =====================================================================
    Campos
    ===================================================================== */
