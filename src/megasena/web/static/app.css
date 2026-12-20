@@ -382,6 +382,22 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
   50%      { opacity: .55; }
 }
 
+/* dezenas que fecham uma quadra/quina antiga */
+.dezena.restrita { outline: 2px dotted var(--ambar); outline-offset: 1px; }
+.dezena.bloqueada {
+  cursor: not-allowed;
+  opacity: .45;
+  background-image: linear-gradient(to top right,
+    transparent calc(50% - 1.5px), var(--vermelho) calc(50% - 1.5px),
+    var(--vermelho) calc(50% + 1.5px), transparent calc(50% + 1.5px));
+}
+.dezena.negada { animation: negar-dezena .35s ease-in-out; }
+@keyframes negar-dezena {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-4px); }
+  75%      { transform: translateX(4px); }
+}
+
 /* alerta na "Seleção atual" */
 .alerta-sorteado { margin-top: 16px; border-radius: 10px; padding: 12px 14px; font-size: 13px; }
 .alerta-sorteado ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
@@ -703,3 +719,15 @@ td.num { font-family: var(--mono); text-align: right; white-space: nowrap; }
     scroll-behavior: auto !important;
   }
 }
+
+.faltam { font-size: 12px; color: var(--tinta-media); }
+.faltam.bloq { color: #9e1818; font-weight: 700; }
+.alerta-frequencia { background: var(--papel-fundo); border-left: 4px solid var(--ambar); }
+.alerta-titulo-sm { margin: 0 0 6px; font-weight: 600; }
+.tabela-freq { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tabela-freq th, .tabela-freq td { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--borda); }
+.tabela-freq th { font-weight: 600; color: var(--tinta-media); }
+.tabela-freq .num { text-align: right; font-variant-numeric: tabular-nums; }
+.freq-mais  { color: var(--verde); font-weight: 700; }
+.freq-menos { color: var(--azul); font-weight: 700; }
+.freq-mais, .freq-menos, .faltam.bloq { white-space: nowrap; }

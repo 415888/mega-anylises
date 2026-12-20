@@ -17,6 +17,7 @@ const estado = {
   status: null,
   ultimoConcurso: null,  // { numero, data, dezenas: Set } do banco SQL
   pedidoJaSorteado: 0,   // descarta respostas de seleções antigas
+  bloqueadas: new Map(), // dezena -> concurso que ela fecharia (sena repetida)
   ocupado: false,
 };
 
@@ -172,6 +173,16 @@ function renderEstatisticasCartela() {
 }
 
 function alternarDezena(n) {
+  if (!estado.selecionadas.has(n) && estado.bloqueadas.has(n)) {
+    const c = estado.bloqueadas.get(n);
+    torrada(`A dezena ${dd(n)} fecharia o concurso ${fmt(c.numero)} (${c.ano}). ` +
+      'Das duas dezenas que faltavam, só uma pode entrar.', 'aviso');
+    const botao = $(`#matriz .dezena[data-n="${n}"]`);
+    botao?.classList.remove('negada');
+    void botao?.offsetWidth;          // reinicia a animação de "negado"
+    botao?.classList.add('negada');
+    return;
+  }
   estado.selecionadas.has(n) ? estado.selecionadas.delete(n) : estado.selecionadas.add(n);
   renderSelecao();
 }
@@ -219,8 +230,20 @@ function marcarPiscando(completas, parciais) {
   });
 }
 
+function marcarRestritas(restritas, bloqueadas) {
+  $$('#matriz .dezena').forEach(botao => {
+    const n = Number(botao.dataset.n);
+    const bloq = bloqueadas.has(n);
+    botao.classList.toggle('bloqueada', bloq);
+    botao.classList.toggle('restrita', !bloq && restritas.has(n));
+    botao.setAttribute('aria-disabled', String(bloq));
+  });
+}
+
 function limparJaSorteado() {
   marcarPiscando(new Set(), new Set());
+  estado.bloqueadas = new Map();
+  marcarRestritas(new Set(), new Set());
   $('#alerta-sorteado').innerHTML = '';
 }
 
@@ -243,10 +266,25 @@ function renderJaSorteado(r) {
     .filter(c => c.acertos.length === melhor).flatMap(c => c.acertos));
   marcarPiscando(completas, parciais);
 
+  // dezenas que fecham quadra/quina antiga: no máximo uma das duas que faltavam
+  const restritas = r.restritas ?? [];
+  estado.bloqueadas = new Map();
+  for (const c of restritas) {
+    if (c.faixa === 'quina') c.faltam.forEach(n => estado.bloqueadas.set(n, c));
+  }
+  marcarRestritas(new Set(restritas.flatMap(c => c.faltam)), new Set(estado.bloqueadas.keys()));
+
   const bolas = c => c.dezenas.map(n =>
     `<span class="bola sm ${c.acertos.includes(n) ? classeDezena(n) : 'apagada'}">${dd(n)}</span>`).join('');
+  const faltam = c => {
+    if (!c.faltam?.length) return '';
+    if (c.faltam.length === 1) {
+      return `<span class="faltam bloq">⛔ ${dd(c.faltam[0])} bloqueada</span>`;
+    }
+    return `<span class="faltam">faltam ${c.faltam.map(dd).join(' e ')}: no máximo uma</span>`;
+  };
   const linha = c => `<li><b>Concurso ${fmt(c.numero)}</b> · ${dataBR(c.data)}
-    <span class="ano-sorteio">${c.ano}</span> <span class="jogo">${bolas(c)}</span></li>`;
+    <span class="ano-sorteio">${c.ano}</span> <span class="jogo">${bolas(c)}</span> ${faltam(c)}</li>`;
 
   let html = '';
   if (r.completos.length) {
@@ -272,7 +310,48 @@ function renderJaSorteado(r) {
         ? `<p class="alerta-nota">Mostrando ${lista.length} de ${fmt(quina + quadra)}, os de mais acertos primeiro.</p>` : ''}
     </details>`;
   }
+  html += tabelaFrequenciaRestritas(r.frequencia, estado.bloqueadas);
   $('#alerta-sorteado').innerHTML = html;
+}
+
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/* Frequência das dezenas que faltam, no mês e no ano do último concurso:
+   ajuda a decidir qual das duas manter. Só descreve o passado. */
+function tabelaFrequenciaRestritas(freq, bloqueadas) {
+  const ref = freq?.referencia;
+  const linhas = freq?.dezenas ?? [];
+  if (!ref || !linhas.length) return '';
+  const [ano, mes] = ref.mes.split('-');
+  const rotuloMes = `${MESES[Number(mes) - 1]}/${ano}`;
+  const chave = d => [d.ano, d.mes, d.total];
+  const comparar = (a, b) => {
+    const [x, y] = [chave(a), chave(b)];
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
+    return 0;
+  };
+  const ordenadas = [...linhas].sort((a, b) => comparar(b, a));
+  const mais = ordenadas[0];
+  const menos = ordenadas[ordenadas.length - 1];
+  const variam = comparar(mais, menos) !== 0;
+  const corpo = ordenadas.map(d => {
+    const marca = !variam ? '' : d === mais ? '<span class="freq-mais">▲ mais saiu</span>'
+      : d === menos ? '<span class="freq-menos">▼ menos saiu</span>' : '';
+    const estadoDezena = bloqueadas.has(d.dezena) ? '<span class="faltam bloq">bloqueada</span>' : '';
+    return `<tr><td><span class="bola sm ${classeDezena(d.dezena)}">${dd(d.dezena)}</span></td>
+      <td class="num">${fmt(d.mes)}</td><td class="num">${fmt(d.ano)}</td>
+      <td class="num">${fmt(d.total)}</td><td>${marca} ${estadoDezena}</td></tr>`;
+  }).join('');
+  return `<div class="alerta-sorteado alerta-frequencia">
+    <p class="alerta-titulo-sm">Frequência das dezenas que fecham esses concursos</p>
+    <table class="tabela-freq">
+      <thead><tr><th>Dezena</th><th class="num">${rotuloMes} (${fmt(ref.sorteios_mes)} sorteios)</th>
+        <th class="num">${ano} (${fmt(ref.sorteios_ano)})</th><th class="num">Desde o início</th><th></th></tr></thead>
+      <tbody>${corpo}</tbody>
+    </table>
+    <p class="alerta-nota">Ordenado pelo ano, depois pelo mês. Frequência passada não muda a
+      chance do próximo sorteio: cada dezena tem 6 em 60.</p>
+  </div>`;
 }
 
 function lerPool() {
