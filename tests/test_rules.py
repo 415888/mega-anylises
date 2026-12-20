@@ -185,3 +185,35 @@ VIRADAS_2022_2025 = {
 def test_viradas_2022_2025_sao_aceitas(concurso):
     v = validar(VIRADAS_2022_2025[concurso])
     assert v.ok, f"concurso {concurso}: {v.motivo}"
+
+
+# ---------------------------------------------------------------------------
+# Pétreas + uma opcional
+# ---------------------------------------------------------------------------
+from megasena.core.rules import REGRAS_OPCIONAIS, RULESET_PETREAS  # noqa: E402
+
+
+def test_petreas_aceitam_as_viradas_2022_2025():
+    for dezenas in VIRADAS_2022_2025.values():
+        assert validar(dezenas, RULESET_PETREAS).ok
+
+
+def test_petreas_nao_aplicam_regras_opcionais():
+    # 3 dezenas na coluna 1 (01, 11, 21) reprova só pela regra de colunas
+    jogo = (1, 11, 21, 36, 48, 54)
+    assert validar(jogo, RULESET_PADRAO.com_opcional("colunas")).codigo == Motivo.COLUNA_EXCEDIDA
+    assert validar(jogo, RULESET_PETREAS).codigo != Motivo.COLUNA_EXCEDIDA
+
+
+def test_petreas_continuam_valendo_com_qualquer_opcional():
+    pa = (1, 2, 3, 30, 45, 58)                     # 3 seguidos
+    for regra in REGRAS_OPCIONAIS:
+        rs = RULESET_PADRAO.com_opcional(regra, 2 if regra == "impares" else None)
+        assert validar(pa, rs).codigo == Motivo.PA_CONSECUTIVA
+
+
+def test_opcional_desconhecida_ou_impares_sem_valor():
+    with pytest.raises(ValueError):
+        RULESET_PADRAO.com_opcional("inventada")
+    with pytest.raises(ValueError):
+        RULESET_PADRAO.com_opcional("impares")

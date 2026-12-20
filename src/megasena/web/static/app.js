@@ -10,7 +10,8 @@
 const estado = {
   matriz: [],            // metadados das 60 dezenas, vindos de /api/matriz
   selecionadas: new Set(),
-  imparesPuros: 2,       // null = livre
+  regraOpcional: 'impares', // null = só as regras pétreas
+  imparesPuros: 2,       // usado só quando regraOpcional === 'impares'
   ultimaAnalise: null,
   ultimaBusca: null,
   status: null,
@@ -232,7 +233,7 @@ function binomial(n, k) {
 /* ============================================================== VALIDAÇÃO */
 async function validarJogo() {
   const dezenas = [...estado.selecionadas].sort((a, b) => a - b);
-  const r = await comCarregamento($('#b-validar'), () => post('/validate', { dezenas }));
+  const r = await comCarregamento($('#b-validar'), () => post('/validate', { dezenas, ...paramsRegras() }));
   if (!r) return;
 
   $('#res-validacao').innerHTML = r.ok
@@ -270,6 +271,13 @@ async function salvarJogoAtual() {
 }
 
 /* ================================================================= BUSCAS */
+// Pétreas sempre valem; da lista opcional, no máximo uma vai para a API.
+function paramsRegras() {
+  const p = { regra_opcional: estado.regraOpcional };
+  if (estado.regraOpcional === 'impares') p.impares_puros = estado.imparesPuros;
+  return p;
+}
+
 function paramsPool() {
   const pool = [...new Set(lerPool())].sort((a, b) => a - b);
   if (pool.length < 6 || pool.length > 20) {
@@ -279,7 +287,7 @@ function paramsPool() {
   return {
     pool,
     top_k: Math.max(1, Math.min(100, Number($('#i-topk').value) || 15)),
-    impares_puros: estado.imparesPuros,
+    ...paramsRegras(),
     excluir_salvos: $('#c-excluir').checked,
   };
 }
@@ -293,7 +301,7 @@ async function combinar() {
 
 async function simular() {
   const n = Math.max(1, Number($('#i-n').value) || 100000);
-  const r = await comCarregamento($('#b-simular'), () => post('/simulate', { n, top_k: 10 }));
+  const r = await comCarregamento($('#b-simular'), () => post('/simulate', { n, top_k: 10, ...paramsRegras() }));
   if (r) { estado.ultimaBusca = r; renderBusca(r, `Monte Carlo de ${fmt(n)} jogos`); }
 }
 
@@ -764,7 +772,12 @@ function ligarEventos() {
     const botao = evento.target.closest('button');
     if (!botao) return;
     $$('#seg-impares button').forEach(b => b.setAttribute('aria-pressed', String(b === botao)));
-    estado.imparesPuros = botao.dataset.valor === '' ? null : Number(botao.dataset.valor);
+    estado.imparesPuros = Number(botao.dataset.valor);
+  });
+
+  $('#s-regra').addEventListener('change', evento => {
+    estado.regraOpcional = evento.target.value || null;
+    $('#campo-impares').hidden = estado.regraOpcional !== 'impares';
   });
 
   $('#b-combinar').addEventListener('click', combinar);
