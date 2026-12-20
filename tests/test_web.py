@@ -370,3 +370,87 @@ def test_api_importar_grava_no_banco_sql(tmp_path, monkeypatch, cliente):
     dados = r.json()
     assert dados["total"] == 2 and dados["concurso_final"] == 2956
     assert (tmp_path / "m.db").exists()
+
+
+# -- filtro de período na análise --------------------------------------------
+def _historico_por_ano(caminho):
+    """Histórico falso: 10 sorteios em 2024 e 8 em 2025, um por semana."""
+    import json
+    import random
+    from datetime import date, timedelta
+
+    rng = random.Random(7)
+    sorteios = []
+    concurso = 2700
+    for ano, qtd in ((2024, 10), (2025, 8)):
+        dia = date(ano, 1, 1)
+        for _ in range(qtd):
+            sorteios.append({
+                "concurso": concurso,
+                "data": dia.strftime("%d/%m/%Y"),
+                "dezenas": sorted(rng.sample(range(1, 61), 6)),
+                "fonte": "teste",
+            })
+            concurso += 1
+            dia += timedelta(days=7)
+    # um sorteio em 31/12 confirma que o último dia do ano entra
+    sorteios.append({"concurso": concurso, "data": "31/12/2025",
+                     "dezenas": [1, 2, 3, 4, 5, 6], "fonte": "teste"})
+    caminho.write_text(json.dumps({
+        "tipo": "historico_oficial", "total": len(sorteios),
+        "concurso_inicial": 2700, "concurso_final": concurso,
+        "importado_em": "hoje", "por_aba": {}, "sorteios": sorteios,
+    }), encoding="utf-8")
+
+
+@pytest.fixture
+def historico_anos(tmp_path, monkeypatch):
+    from megasena import config
+
+    caminho = tmp_path / "hist.json"
+    _historico_por_ano(caminho)
+    monkeypatch.setattr(config, "ARQUIVO_HISTORICO", caminho)
+    return caminho
+
+
+def test_status_lista_anos_do_historico(cliente, historico_anos):
+    anos = cliente.get("/api/status").json()["historico"]["anos"]
+    assert anos == [{"ano": 2024, "sorteios": 10}, {"ano": 2025, "sorteios": 9}]
+
+
+def test_analyze_sem_filtro_usa_tudo(cliente, historico_anos):
+    r = cliente.get("/api/analyze?fonte=historico&usar_r=false").json()
+    assert r["total_sorteios"] == 19 and r["periodo"] is None
+
+
+def test_analyze_filtra_ano_de_janeiro_a_dezembro(cliente, historico_anos):
+    r = cliente.get("/api/analyze?fonte=historico&usar_r=false&ano=2025")
+    assert r.status_code == 200, r.text
+    dados = r.json()
+    assert dados["total_sorteios"] == 9
+    assert dados["periodo"]["data_inicial"] == "2025-01-01"
+    assert dados["periodo"]["data_final"] == "2025-12-31"
+    assert dados["periodo"]["ultimo_sorteio"] == "31/12/2025"
+    assert dados["periodo"]["concurso_inicial"] == 2710
+    assert "2025" in dados["fonte"]
+
+
+def test_analyze_periodo_personalizado(cliente, historico_anos):
+    r = cliente.get(
+        "/api/analyze?fonte=historico&usar_r=false"
+        "&data_inicial=2024-01-01&data_final=2024-02-05"
+    ).json()
+    # 01/01 a 05/02/2024: semanas 0..5 → 6 sorteios
+    assert r["total_sorteios"] == 6
+
+
+def test_analyze_periodo_com_poucos_sorteios(cliente, historico_anos):
+    r = cliente.get("/api/analyze?fonte=historico&ano=2019")
+    assert r.status_code == 400 and "0 sorteio" in r.json()["detail"]
+
+
+def test_analyze_periodo_invertido(cliente, historico_anos):
+    r = cliente.get(
+        "/api/analyze?fonte=historico&data_inicial=2025-05-01&data_final=2025-01-01"
+    )
+    assert r.status_code == 400

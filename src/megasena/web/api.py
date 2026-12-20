@@ -7,6 +7,7 @@ threads — as buscas longas não bloqueiam o event loop.
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
@@ -22,7 +23,8 @@ from ..core.constants import N_MAX, N_MIN, PRIMOS, UNIVERSO
 from ..core.geometry import COORD, QUADRANTE, REGIAO
 from ..core.historical import SET_MAIS12, SET_MENOS12
 from ..core.importers import (
-    carregar_historico,
+    carregar_historico_datado,
+    filtrar_por_periodo,
     historico_disponivel,
     importar_planilha,
     listar_planilhas,
@@ -250,15 +252,56 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
         fonte: Literal["historico", "salvos", "simulado"] = "historico",
         n_simulado: int = 2000,
         usar_r: bool = True,
+        ano: int | None = None,
+        data_inicial: date | None = None,
+        data_final: date | None = None,
     ) -> dict[str, Any]:
+        periodo: dict[str, Any] | None = None
         if fonte == "historico":
-            sorteios = carregar_historico(config.ARQUIVO_HISTORICO)
-            if not sorteios:
+            datados = carregar_historico_datado(config.ARQUIVO_HISTORICO)
+            if not datados:
                 raise HTTPException(
                     status_code=404,
                     detail="Histórico não importado. Use 'Importar planilha' primeiro.",
                 )
+            # Condição de contorno: um ano civil (1º/jan a 31/dez) ou um
+            # intervalo de datas. O ano tem prioridade sobre as datas soltas.
+            inicio, fim = data_inicial, data_final
+            if ano is not None:
+                if not 1996 <= ano <= 2100:
+                    raise HTTPException(status_code=400, detail=f"Ano inválido: {ano}.")
+                inicio, fim = date(ano, 1, 1), date(ano, 12, 31)
+            if inicio and fim and inicio > fim:
+                raise HTTPException(
+                    status_code=400,
+                    detail="A data inicial é posterior à data final.",
+                )
+            filtrados = filtrar_por_periodo(datados, inicio, fim)
             rotulo = "histórico oficial"
+            if inicio or fim:
+                if len(filtrados) < 5:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Apenas {len(filtrados)} sorteio(s) no período escolhido "
+                        "— insuficiente para análise.",
+                    )
+                concursos = [s["concurso"] for s in filtrados if s.get("concurso")]
+                periodo = {
+                    "ano": ano,
+                    "data_inicial": inicio.isoformat() if inicio else None,
+                    "data_final": fim.isoformat() if fim else None,
+                    "concurso_inicial": min(concursos) if concursos else None,
+                    "concurso_final": max(concursos) if concursos else None,
+                    "primeiro_sorteio": filtrados[0].get("data"),
+                    "ultimo_sorteio": filtrados[-1].get("data"),
+                }
+                if ano is not None:
+                    rotulo = f"histórico oficial de {ano}"
+                else:
+                    de = inicio.strftime("%d/%m/%Y") if inicio else "o início"
+                    ate = fim.strftime("%d/%m/%Y") if fim else "hoje"
+                    rotulo = f"histórico oficial de {de} a {ate}"
+            sorteios = [s["dezenas"] for s in filtrados]
         elif fonte == "salvos":
             sorteios = motor.repo.sorteios()
             if len(sorteios) < 5:
@@ -274,6 +317,7 @@ def criar_app(engine: MegaSenaEngine | None = None) -> FastAPI:
         r = MegaSenaAnalyzer(sorteios, preferir_r=usar_r).executar()
         return {
             "fonte": rotulo,
+            "periodo": periodo,
             "total_sorteios": r.total_sorteios,
             "fonte_testes": r.fonte_testes,
             "estatisticas": r.estatisticas,

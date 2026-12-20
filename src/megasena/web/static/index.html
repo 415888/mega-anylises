@@ -163,6 +163,26 @@
       <button class="botao botao-neutro" id="b-analisar-salvos">Meus jogos salvos</button>
       <button class="botao botao-neutro" id="b-analisar-simulado">2.000 sorteios simulados</button>
     </div>
+
+    <div class="filtro-periodo" id="filtro-periodo">
+      <div class="campo">
+        <label for="sel-ano-analise">Ano do histórico</label>
+        <select id="sel-ano-analise">
+          <option value="">Todos os anos</option>
+          <option value="personalizado">Período personalizado…</option>
+        </select>
+        <div class="dica">De 1º de janeiro a 31 de dezembro do ano escolhido.</div>
+      </div>
+      <div class="campo" id="campo-datas" hidden>
+        <label for="data-inicial-analise">De</label>
+        <input type="date" id="data-inicial-analise">
+      </div>
+      <div class="campo" id="campo-datas-fim" hidden>
+        <label for="data-final-analise">Até</label>
+        <input type="date" id="data-final-analise">
+      </div>
+    </div>
+    <p class="cartao-sub" style="margin:0">O filtro vale para o histórico oficial; jogos salvos e simulados não têm data.</p>
   </div>
 
   <div id="res-analise">
