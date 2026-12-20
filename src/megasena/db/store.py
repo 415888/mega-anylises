@@ -1,0 +1,297 @@
+"""Acesso ao banco SQLite de sorteios oficiais.
+
+Só usa a biblioteca padrão (`sqlite3`), como o resto do núcleo. O banco é um
+arquivo único (`data/megasena.db`) que pode ser aberto em qualquer cliente
+SQL — DB Browser for SQLite, DBeaver, a extensão SQLite do VSCode ou o
+próprio `sqlite3` da linha de comando.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from importlib import resources
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+
+from ..core.constants import DEZENAS_POR_JOGO, N_MAX, N_MIN
+
+SCHEMA_VERSAO = "1"
+FONTE_CAIXA = "caixa-api"
+
+
+# ---------------------------------------------------------------------------
+# Modelo
+# ---------------------------------------------------------------------------
+@dataclass
+class Premio:
+    faixa: int
+    descricao: str
+    ganhadores: int
+    valor_premio: float
+
+
+@dataclass
+class RegistroConcurso:
+    """Um concurso pronto para gravar. `data` em ISO (AAAA-MM-DD)."""
+
+    numero: int
+    data: str
+    dezenas: list[int]
+    fonte: str
+    ordem_sorteio: list[int] | None = None
+    acumulado: bool | None = None
+    valor_arrecadado: float | None = None
+    valor_acumulado_proximo: float | None = None
+    valor_estimado_proximo: float | None = None
+    local_sorteio: str | None = None
+    rateio: list[Premio] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.dezenas = sorted(int(d) for d in self.dezenas)
+        if (
+            len(self.dezenas) != DEZENAS_POR_JOGO
+            or len(set(self.dezenas)) != DEZENAS_POR_JOGO
+            or not all(N_MIN <= d <= N_MAX for d in self.dezenas)
+        ):
+            raise ValueError(f"concurso {self.numero}: dezenas inválidas {self.dezenas}")
+        self.data = data_iso(self.data)
+
+
+@dataclass
+class ResultadoGravacao:
+    inseridos: list[int] = field(default_factory=list)
+    atualizados: list[int] = field(default_factory=list)
+    mantidos: list[int] = field(default_factory=list)
+    divergencias: list[tuple[int, str, str, str]] = field(default_factory=list)
+
+
+def data_iso(valor: Any) -> str:
+    """Aceita date/datetime, 'DD/MM/AAAA' ou 'AAAA-MM-DD' e devolve ISO."""
+    if isinstance(valor, datetime):
+        return valor.date().isoformat()
+    if isinstance(valor, date):
+        return valor.isoformat()
+    texto = str(valor or "").strip().split(" ")[0]
+    for formato in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(texto, formato).date().isoformat()
+        except ValueError:
+            continue
+    raise ValueError(f"data inválida: {valor!r}")
+
+
+def _fmt(dezenas: Iterable[int]) -> str:
+    return " ".join(f"{d:02d}" for d in dezenas)
+
+
+# ---------------------------------------------------------------------------
+# Banco
+# ---------------------------------------------------------------------------
+class BancoSorteios:
+    def __init__(self, caminho: str | Path):
+        self.caminho = Path(caminho)
+        if str(caminho) != ":memory:":
+            self.caminho.parent.mkdir(parents=True, exist_ok=True)
+        self.con = sqlite3.connect(str(caminho))
+        self.con.row_factory = sqlite3.Row
+        self.con.execute("PRAGMA foreign_keys = ON")
+        self.criar_schema()
+
+    # -- ciclo de vida ------------------------------------------------------
+    def criar_schema(self) -> None:
+        sql = resources.files("megasena.db").joinpath("schema.sql").read_text(encoding="utf-8")
+        with self.con:
+            self.con.executescript(sql)
+            self.con.execute(
+                "INSERT OR REPLACE INTO meta (chave, valor) VALUES ('schema_versao', ?)",
+                (SCHEMA_VERSAO,),
+            )
+
+    def fechar(self) -> None:
+        self.con.close()
+
+    def __enter__(self) -> "BancoSorteios":
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.fechar()
+
+    # -- escrita ------------------------------------------------------------
+    def gravar(self, registros: Iterable[RegistroConcurso]) -> ResultadoGravacao:
+        """Insere ou atualiza concursos numa única transação.
+
+        Regra de prioridade: a API da Caixa é oficial e sobrescreve o que veio
+        da planilha. A planilha nunca sobrescreve um concurso já conferido com
+        a Caixa — só preenche o que falta ou relê a si mesma.
+        """
+        res = ResultadoGravacao()
+        with self.con:
+            for r in registros:
+                atual = self.con.execute(
+                    "SELECT * FROM concurso WHERE numero = ?", (r.numero,)
+                ).fetchone()
+
+                if atual is None:
+                    self._inserir(r)
+                    res.inseridos.append(r.numero)
+                    continue
+
+                if atual["fonte"] == FONTE_CAIXA and r.fonte != FONTE_CAIXA:
+                    self._registrar_divergencias(atual, r, res, nova_prevalece=False)
+                    res.mantidos.append(r.numero)
+                    continue
+
+                self._registrar_divergencias(atual, r, res, nova_prevalece=True)
+                self.con.execute("DELETE FROM rateio WHERE concurso = ?", (r.numero,))
+                self.con.execute("DELETE FROM concurso WHERE numero = ?", (r.numero,))
+                self._inserir(r)
+                res.atualizados.append(r.numero)
+        return res
+
+    def _inserir(self, r: RegistroConcurso) -> None:
+        self.con.execute(
+            """
+            INSERT INTO concurso (
+                numero, data_sorteio, d1, d2, d3, d4, d5, d6, ordem_sorteio,
+                acumulado, valor_arrecadado, valor_acumulado_proximo,
+                valor_estimado_proximo, local_sorteio, fonte
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                r.numero, r.data, *r.dezenas,
+                _fmt(r.ordem_sorteio) if r.ordem_sorteio else None,
+                None if r.acumulado is None else int(r.acumulado),
+                r.valor_arrecadado, r.valor_acumulado_proximo,
+                r.valor_estimado_proximo, r.local_sorteio, r.fonte,
+            ),
+        )
+        self.con.executemany(
+            "INSERT INTO rateio (concurso, faixa, descricao, ganhadores, valor_premio)"
+            " VALUES (?, ?, ?, ?, ?)",
+            [(r.numero, p.faixa, p.descricao, p.ganhadores, p.valor_premio) for p in r.rateio],
+        )
+
+    def _registrar_divergencias(
+        self, atual: sqlite3.Row, novo: RegistroConcurso, res: ResultadoGravacao,
+        *, nova_prevalece: bool,
+    ) -> None:
+        antes = {
+            "dezenas": _fmt(atual[f"d{i}"] for i in range(1, 7)),
+            "data_sorteio": atual["data_sorteio"],
+        }
+        depois = {"dezenas": _fmt(novo.dezenas), "data_sorteio": novo.data}
+        for campo in antes:
+            if antes[campo] == depois[campo]:
+                continue
+            if nova_prevalece:
+                registro = (novo.numero, campo, antes[campo], atual["fonte"],
+                            depois[campo], novo.fonte)
+            else:
+                registro = (novo.numero, campo, depois[campo], novo.fonte,
+                            antes[campo], atual["fonte"])
+            self.con.execute(
+                "INSERT OR IGNORE INTO divergencia (concurso, campo, valor_anterior,"
+                " fonte_anterior, valor_novo, fonte_nova) VALUES (?, ?, ?, ?, ?, ?)",
+                registro,
+            )
+            res.divergencias.append((novo.numero, campo, registro[2], registro[4]))
+
+    # -- consultas ----------------------------------------------------------
+    def total(self) -> int:
+        return self.con.execute("SELECT COUNT(*) FROM concurso").fetchone()[0]
+
+    def ultimo_concurso(self) -> int | None:
+        return self.con.execute("SELECT MAX(numero) FROM concurso").fetchone()[0]
+
+    def numeros(self) -> set[int]:
+        return {row[0] for row in self.con.execute("SELECT numero FROM concurso")}
+
+    def concursos_sem_conferencia(self) -> list[int]:
+        return [row[0] for row in self.con.execute(
+            "SELECT numero FROM concurso WHERE fonte <> ? ORDER BY numero", (FONTE_CAIXA,)
+        )]
+
+    def sorteios(self) -> Iterator[sqlite3.Row]:
+        yield from self.con.execute(
+            "SELECT numero, data_sorteio, d1, d2, d3, d4, d5, d6, fonte"
+            " FROM concurso ORDER BY numero"
+        )
+
+    def consultar(self, sql: str, params: Iterable[Any] = ()) -> tuple[list[str], list[tuple]]:
+        """Executa uma consulta somente-leitura e devolve (colunas, linhas)."""
+        self.con.execute("PRAGMA query_only = ON")
+        try:
+            cur = self.con.execute(sql, tuple(params))
+            colunas = [d[0] for d in (cur.description or [])]
+            return colunas, [tuple(row) for row in cur.fetchall()]
+        finally:
+            self.con.execute("PRAGMA query_only = OFF")
+
+    def resumo(self) -> dict[str, Any]:
+        primeiro, ultimo, data_ini, data_fim = self.con.execute(
+            "SELECT MIN(numero), MAX(numero), MIN(data_sorteio), MAX(data_sorteio) FROM concurso"
+        ).fetchone()
+        return {
+            "arquivo": str(self.caminho),
+            "total": self.total(),
+            "concurso_inicial": primeiro,
+            "concurso_final": ultimo,
+            "data_inicial": data_ini,
+            "data_final": data_fim,
+            "por_ano": [dict(r) for r in self.con.execute("SELECT * FROM v_ano ORDER BY ano")],
+            "lacunas": [dict(r) for r in self.con.execute("SELECT * FROM v_lacuna ORDER BY de")],
+            "divergencias": self.con.execute("SELECT COUNT(*) FROM divergencia").fetchone()[0],
+        }
+
+    # -- integração com o resto do app --------------------------------------
+    def exportar_historico_json(self, destino: str | Path) -> Path:
+        """Grava `historico_oficial.json` no formato que o analisador e a API já leem."""
+        destino = Path(destino)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        sorteios = []
+        por_ano: dict[str, int] = {}
+        for row in self.sorteios():
+            ano = row["data_sorteio"][:4]
+            por_ano[ano] = por_ano.get(ano, 0) + 1
+            sorteios.append({
+                "concurso": row["numero"],
+                "data": datetime.strptime(row["data_sorteio"], "%Y-%m-%d").strftime("%d/%m/%Y"),
+                "dezenas": [row[f"d{i}"] for i in range(1, 7)],
+                "fonte": row["fonte"],
+            })
+        destino.write_text(
+            json.dumps(
+                {
+                    "tipo": "historico_oficial",
+                    "total": len(sorteios),
+                    "concurso_inicial": sorteios[0]["concurso"] if sorteios else None,
+                    "concurso_final": sorteios[-1]["concurso"] if sorteios else None,
+                    "importado_em": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+                    "por_aba": por_ano,
+                    "sorteios": sorteios,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        return destino
+
+
+def registros_da_planilha(caminho: str | Path) -> list[RegistroConcurso]:
+    """Lê a planilha com o importador existente e converte para registros do banco."""
+    from ..core.importers import importar_planilha
+
+    resultado = importar_planilha(caminho)
+    return [
+        RegistroConcurso(
+            numero=s.concurso,
+            data=s.data,
+            dezenas=s.dezenas,
+            fonte=f"planilha:{s.fonte}",
+        )
+        for s in resultado.sorteios
+    ]

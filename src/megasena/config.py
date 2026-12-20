@@ -21,6 +21,9 @@ ARQUIVO_JOGOS = DATA_DIR / "jogos_megasena.json"
 PLANILHAS_DIR = DATA_DIR / "planilhas"
 ARQUIVO_HISTORICO = DATA_DIR / "historico_oficial.json"
 
+# Banco SQL (SQLite) com todos os concursos oficiais — planilha + API da Caixa.
+ARQUIVO_DB = Path(os.environ.get("MEGASENA_DB", DATA_DIR / "megasena.db"))
+
 CPP_SOURCE = NATIVE_DIR / "cpp" / "megasena_kernel.cpp"
 CPP_BINARY = BUILD_DIR / ("megasena_kernel.exe" if os.name == "nt" else "megasena_kernel")
 
