@@ -511,6 +511,47 @@ def cmd_inferencia_dados(args) -> int:
     return 0 if rel.pronto else 1
 
 
+def cmd_inferencia_testes(args) -> int:
+    import json
+
+    from .inferencia import bateria, carregar_amostra, checar_dados
+
+    caminho = args.banco or config.ARQUIVO_DB
+    amostra = carregar_amostra(caminho, de=args.de, ate=args.ate)
+    rel = checar_dados(amostra)
+    if not rel.pronto:
+        print("[erro] a amostra não está pronta; rode `python run.py inferencia dados`.",
+              file=sys.stderr)
+        return 1
+    resultados = bateria(amostra, args.teste or None)
+
+    if args.json:
+        print(json.dumps({
+            "amostra": {"total": rel.total, "de": rel.primeiro_concurso, "ate": rel.ultimo_concurso,
+                        "periodo": [rel.primeira_data, rel.ultima_data]},
+            "alfa": args.alfa,
+            "testes": [r.como_dict() | {"rejeita_h0": r.rejeita(args.alfa)} for r in resultados],
+        }, ensure_ascii=False, indent=2, default=float))
+        return 0
+
+    print(f"\nETAPA 2 — TESTES DE ALEATORIEDADE  ({rel.total} concursos, "
+          f"{rel.primeiro_concurso} a {rel.ultimo_concurso})")
+    print("=" * 78)
+    print(f"  {'teste':<34}{'estatística':>12}{'p':>9}{'p Holm':>9}   decisão (α={args.alfa:g})")
+    for r in resultados:
+        ph = "-" if r.p_holm is None else f"{r.p_holm:.4f}"
+        decisao = "REJEITA H0" if r.rejeita(args.alfa) else "não rejeita"
+        print(f"  {r.nome:<34}{r.estatistica:>12.3f}{r.p_valor:>9.4f}{ph:>9}   {decisao}")
+    print()
+    for r in resultados:
+        if r.resumo:
+            print(f"  • {r.nome}: {r.resumo}")
+    print("\n  p Holm = p-valor corrigido por fazer vários testes ao mesmo tempo.")
+    print("  Rejeitar H0 é sinal para investigar (dados, período, equipamento),")
+    print("  não uma previsão: a Etapa 4 mede se algum desvio rende acertos.")
+    return 0
+
+
 def cmd_inferencia_hipoteses(args) -> int:
     from .inferencia import HIPOTESES, valores_esperados
 
@@ -686,6 +727,18 @@ def construir_parser() -> argparse.ArgumentParser:
     ih.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
     ih.add_argument("-n", type=int, help="tamanho da amostra (padrão: concursos no banco)")
     ih.set_defaults(func=cmd_inferencia_hipoteses)
+
+    it = infs.add_parser("testes", help="etapa 2: testes de aleatoriedade (com correção de Holm)")
+    it.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    it.add_argument("--de", type=int, help="primeiro concurso da amostra")
+    it.add_argument("--ate", type=int, help="último concurso da amostra")
+    it.add_argument("--teste", action="append",
+                    choices=["frequencia", "pares", "primos", "soma", "atrasos",
+                             "repeticao", "sequencias", "consecutivos"],
+                    help="roda só este teste (pode repetir)")
+    it.add_argument("--alfa", type=float, default=0.05, help="nível de significância")
+    it.add_argument("--json", action="store_true", help="saída em JSON")
+    it.set_defaults(func=cmd_inferencia_testes)
 
     return p
 

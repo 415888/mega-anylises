@@ -22,7 +22,7 @@ impressa por `python run.py inferencia hipoteses`.
 | # | Etapa | Entrega | Situação |
 |---|-------|---------|----------|
 | 1 | **Dados e hipóteses** | `inferencia dados` (lacunas, resultados inválidos, datas, tamanho mínimo) e `inferencia hipoteses` (H0 e o que o acaso prevê); `01_dados.R` | **feito** |
-| 2 | Testes de aleatoriedade | frequências, pares, primos, soma, intervalos (geométrica), repetição do concurso anterior, sequências (runs) | a fazer |
+| 2 | **Testes de aleatoriedade** | `inferencia testes`: frequências, pares, primos, soma, intervalos (geométrica), repetição do concurso anterior, sequências (runs), dezenas seguidas, com correção de Holm; `02_testes.R` | **feito** |
 | 3 | Monte Carlo como H0 | p-valores simulados no lugar dos aproximados; IC de Wilson e Clopper-Pearson no lugar do de Wald; bootstrap | a fazer |
 | 4 | Estratégia × acaso | backtest (atrasados, quentes, frios...) contra milhares de carteiras aleatórias; correção de Holm/Benjamini-Hochberg | a fazer |
 | 5 | Qmaternion | distribuição de Q = 32X1 + X2 + 16X3 + 2X4 + 8X5 + 4X6 no histórico contra o acaso | a fazer |
@@ -54,3 +54,42 @@ mas não impedem os testes.
 | Dezenas repetidas do concurso anterior | média 0,6 |
 | Acertos de um jogo de 6 | média 0,6 |
 | Concursos com dezenas seguidas | 42,1% |
+
+## Etapa 2 — como rodar
+
+```bash
+python run.py inferencia testes                       # os 8 testes, com Holm
+python run.py inferencia testes --de 2001 --json      # um período, em JSON
+python run.py inferencia testes --teste frequencia    # um teste só
+Rscript native/r/inferencia/02_testes.R data/megasena.db [de] [ate]
+```
+
+Python e R dão os mesmos números (conferido no banco completo e em recortes).
+
+**Correção do qui-quadrado de frequências.** As 6 dezenas de um concurso saem
+sem reposição, então as 60 contagens não são multinomiais: cada uma tem
+variância n·p·(1−p), e o qui-quadrado de Pearson fica com média 54 em vez de 59
+(o teste quase nunca rejeitaria). Multiplicamos por (N−1)/(N−K) = 59/54, o que
+devolve a calibração de um qui-quadrado com 59 graus de liberdade. Os testes
+automatizados conferem por simulação que, com sorteios honestos, cada teste
+rejeita cerca de 5% das vezes, e que dados viciados de propósito são pegos.
+
+### Resultado no histórico (3.099 concursos, 1996–2026)
+
+| Teste | p | p Holm | Decisão (α = 5%) |
+|-------|---|--------|------------------|
+| Frequência das dezenas | 0,0028 | 0,022 | rejeita H0 |
+| Pares por concurso | 0,22 | 1 | não rejeita |
+| Primos por concurso | 0,73 | 1 | não rejeita |
+| Soma das 6 dezenas | 0,62 | 1 | não rejeita |
+| Intervalo entre aparições | 0,27 | 1 | não rejeita |
+| Repetidas do concurso anterior | 0,067 | 0,47 | não rejeita |
+| Sequências acima/abaixo de 183 | 0,23 | 1 | não rejeita |
+| Concursos com dezenas seguidas | 0,94 | 1 | não rejeita |
+
+A frequência das dezenas é mais desigual do que o acaso costuma produzir (a 10
+saiu 365 vezes e a 26 saiu 250, contra 310 ± 17 esperados). O desvio aparece no
+período de 2018 em diante e não em 1996–2017. Os dados conferem com a planilha
+independente nos concursos 2441–2954. Isso é um sinal para investigar, não uma
+previsão: a Etapa 3 confirma o p-valor por Monte Carlo, e a Etapa 4 mede se
+apostar nas dezenas "quentes" rende mais acertos do que jogos aleatórios.

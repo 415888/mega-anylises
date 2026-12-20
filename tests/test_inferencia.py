@@ -144,3 +144,112 @@ def test_cli_inferencia_hipoteses(capsys):
     assert main(["inferencia", "hipoteses", "-n", "1000"]) == 0
     saida = capsys.readouterr().out
     assert "H0" in saida and "100.0" in saida
+
+
+# =============================================================================
+# Etapa 2 — testes de aleatoriedade
+# =============================================================================
+from megasena.inferencia import bateria  # noqa: E402
+# Importa o módulo, não as funções: nomes começando com "teste_" seriam
+# coletados pelo pytest como se fossem testes.
+from megasena.inferencia import testes as mt  # noqa: E402
+from megasena.inferencia.testes import agrupar_celulas, distribuicao_soma, holm  # noqa: E402
+
+
+def _matriz_aleatoria(n: int, rng) -> np.ndarray:
+    return np.sort(rng.random((n, 60)).argsort(axis=1)[:, :6] + 1, axis=1)
+
+
+def _amostra(matriz: np.ndarray) -> AmostraSorteios:
+    return AmostraSorteios(np.arange(1, len(matriz) + 1), ("",) * len(matriz), matriz)
+
+
+def test_distribuicao_exata_da_soma():
+    somas, probs = distribuicao_soma()
+    assert probs.sum() == pytest.approx(1.0)
+    assert (somas * probs).sum() == pytest.approx(183.0)
+    assert ((somas - 183) ** 2 * probs).sum() == pytest.approx(6 * 3599 / 12 * 54 / 59)
+    assert probs[21] == pytest.approx(1 / comb(60, 6))  # só {1..6} soma 21
+
+
+def test_holm_confere_com_exemplo_classico():
+    assert holm([0.01, 0.04, 0.03, 0.005]) == pytest.approx([0.03, 0.06, 0.06, 0.02])
+
+
+def test_agrupar_celulas_garante_minimo_esperado():
+    rot, obs, esp = agrupar_celulas(
+        ["0", "1", "2", "3", "4"], np.array([1, 9, 20, 8, 2]), np.array([1.0, 9, 20, 8, 2]))
+    assert rot == ["0–1", "2", "3–4"]
+    assert obs.tolist() == [10, 20, 10]
+    assert (esp >= 5).all()
+
+
+def test_frequencia_corrigida_tem_media_de_59_sob_h0():
+    """Sem o fator 59/54 a média seria 54 e o teste quase nunca rejeitaria."""
+    rng = np.random.default_rng(11)
+    estat = [mt.teste_frequencia(_amostra(_matriz_aleatoria(200, rng))).estatistica
+             for _ in range(300)]
+    assert np.mean(estat) == pytest.approx(59, abs=1.5)
+
+
+def test_bateria_bem_calibrada_em_sorteios_honestos():
+    """Com H0 verdadeira, cada teste rejeita por volta de 5% das vezes."""
+    rng = np.random.default_rng(3)
+    reps = 200
+    rejeicoes: dict[str, int] = {}
+    for _ in range(reps):
+        for r in bateria(_amostra(_matriz_aleatoria(300, rng))):
+            rejeicoes[r.codigo] = rejeicoes.get(r.codigo, 0) + (r.p_valor < 0.05)
+    assert len(rejeicoes) == 8
+    for codigo, k in rejeicoes.items():
+        assert 0 <= k / reps <= 0.12, codigo
+
+
+def test_detecta_dezena_viciada():
+    rng = np.random.default_rng(5)
+    m = _matriz_aleatoria(600, rng)
+    viciados = rng.random(600) < 0.15  # dezena 1 forçada em 15% dos concursos
+    for i in np.flatnonzero(viciados & ~np.any(m == 1, axis=1)):
+        m[i, 0] = 1
+    m = np.sort(m, axis=1)
+    m = m[[len(set(l)) == 6 for l in m]]
+    assert mt.teste_frequencia(_amostra(m)).p_valor < 0.001
+
+
+def test_detecta_dependencia_no_tempo():
+    rng = np.random.default_rng(8)
+    m = _matriz_aleatoria(400, rng)
+    ordenada = m[np.argsort(m.sum(axis=1))]  # somas em ordem: poucas sequências
+    assert mt.teste_sequencias(_amostra(ordenada)).p_valor < 1e-6
+
+    repetida = m.copy()
+    repetida[1::2] = repetida[0::2]  # cada concurso par repete o anterior
+    assert mt.teste_repeticao(_amostra(repetida)).p_valor < 1e-6
+
+
+def test_detecta_falta_de_dezenas_seguidas():
+    rng = np.random.default_rng(9)
+    m = _matriz_aleatoria(2000, rng)
+    sem_seguidas = m[~np.any(np.diff(m, axis=1) == 1, axis=1)][:300]
+    assert mt.teste_consecutivos(_amostra(sem_seguidas)).p_valor < 1e-6
+
+
+def test_bateria_aplica_holm():
+    rng = np.random.default_rng(1)
+    resultados = bateria(_amostra(_matriz_aleatoria(300, rng)))
+    for r in resultados:
+        assert r.p_holm is not None and r.p_holm >= r.p_valor
+
+
+def test_cli_inferencia_testes_json(banco_com_lacuna, capsys):
+    assert main(["inferencia", "testes", "--banco", str(banco_com_lacuna), "--json"]) == 0
+    saida = json.loads(capsys.readouterr().out)
+    assert saida["amostra"]["total"] == 80
+    assert {t["codigo"] for t in saida["testes"]} == {
+        "frequencia", "pares", "primos", "soma", "atrasos",
+        "repeticao", "sequencias", "consecutivos"}
+
+
+def test_cli_inferencia_testes_recusa_amostra_pequena(banco_com_lacuna, capsys):
+    assert main(["inferencia", "testes", "--banco", str(banco_com_lacuna),
+                 "--de", "1", "--ate", "20"]) == 1
