@@ -53,6 +53,31 @@ def test_matriz_tem_60_dezenas_coerentes(cliente):
         assert d["quadrante"] in (1, 2, 3, 4)
 
 
+def test_ultimo_concurso_vem_do_banco(cliente, tmp_path, monkeypatch):
+    from megasena import config
+    from megasena.db import BancoSorteios, RegistroConcurso
+
+    caminho = tmp_path / "banco.db"
+    with BancoSorteios(caminho) as banco:
+        banco.gravar([
+            RegistroConcurso(numero=10, data="01/02/2020", dezenas=[1, 2, 3, 4, 5, 6], fonte="teste"),
+            RegistroConcurso(numero=11, data="05/02/2020", dezenas=[44, 9, 37, 1, 42, 39], fonte="teste"),
+        ])
+    monkeypatch.setattr(config, "ARQUIVO_DB", caminho)
+
+    concurso = cliente.get("/api/ultimo-concurso").json()["concurso"]
+    assert concurso == {"numero": 11, "data": "2020-02-05", "dezenas": [1, 9, 37, 39, 42, 44]}
+
+
+def test_ultimo_concurso_sem_banco(cliente, tmp_path, monkeypatch):
+    from megasena import config
+
+    ausente = tmp_path / "nao-existe.db"
+    monkeypatch.setattr(config, "ARQUIVO_DB", ausente)
+    assert cliente.get("/api/ultimo-concurso").json() == {"concurso": None}
+    assert not ausente.exists()
+
+
 def test_index_e_estaticos_servidos(cliente):
     assert cliente.get("/").status_code == 200
     css = cliente.get("/static/app.css")
@@ -103,7 +128,7 @@ def test_combine_retorna_top_ordenado(cliente):
     ).json()
 
     assert dados["avaliados"] == 5005      # C(15,6)
-    assert dados["aprovados"] == 142       # regras atuais (Virada mín. 0, score 6,20)
+    assert dados["aprovados"] == 723       # pétreas + opcional "ímpares puros = 2"
     scores = [j["score_analise"] for j in dados["top"]]
     assert scores == sorted(scores, reverse=True)
     assert all("perfil" in j and "salvo" in j for j in dados["top"])
@@ -121,7 +146,7 @@ def test_diagnose_explica_pool_travado(cliente):
     assert dados["aprovados"] == 0
     assert len(dados["numeros_inuteis"]) == 10
     assert dados["motivos"], "deveria listar os motivos de reprovação"
-    assert any("VIRADA" in s for s in dados["sugestoes"])
+    assert any("PADRÃO" in s for s in dados["sugestoes"])
 
 
 def test_simulate(cliente):
@@ -454,3 +479,19 @@ def test_analyze_periodo_invertido(cliente, historico_anos):
         "/api/analyze?fonte=historico&data_inicial=2025-05-01&data_final=2025-01-01"
     )
     assert r.status_code == 400
+
+
+def test_regras_lista_petreas_e_opcionais(cliente):
+    dados = cliente.get("/api/regras").json()
+    assert [r["numero"] for r in dados["petreas"]] == [1, 2, 3, 4, 9, 11]
+    assert {r["id"] for r in dados["opcionais"]} == {
+        "virada", "12m", "freq", "colunas", "impares", "score"
+    }
+
+
+def test_duas_opcionais_ao_mesmo_tempo_da_422(cliente):
+    r = cliente.post(
+        "/api/validate",
+        json={"dezenas": JOGO_VALIDO, "regra_opcional": "virada", "impares_puros": 2},
+    )
+    assert r.status_code == 422

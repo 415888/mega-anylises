@@ -51,10 +51,6 @@
   --navy:         #002060;
   --roxo:         #7030a0;
 
-  /* traços da matriz: fino entre células, grosso nas divisões estruturais */
-  --grade:        #b7b7b7;
-  --grade-forte:  #000000;
-
   /* --- tipografia --- */
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --sans:  ui-sans-serif, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
@@ -186,10 +182,12 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 
 .grade { display: grid; gap: 22px; }
 .grade-2 { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); }
+/* na aba Jogar a cartela é a peça principal: coluna da esquerda mais larga */
+#p-jogar .grade-2 { grid-template-columns: minmax(0, 600px) minmax(0, 1fr); }
 .grade-3 { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
 
 @media (max-width: 980px) {
-  .grade-2 { grid-template-columns: 1fr; }
+  .grade-2, #p-jogar .grade-2 { grid-template-columns: 1fr; }
   main, .topo-conteudo, .abas { padding-left: 16px; padding-right: 16px; }
 }
 
@@ -227,94 +225,152 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 .secao-titulo:first-child { margin-top: 0; }
 
 /* =====================================================================
-   Matriz cartesiana 6x10 — desenho da planilha original
+   Cartela 10x6 — dezenas 01 a 60 em fichas clicáveis
 
-   Grade contínua (sem espaçamento nem cantos arredondados), traços finos
-   entre as células e traços grossos marcando as divisões estruturais:
-   o eixo vertical entre as colunas 5 e 6, o horizontal entre as dezenas
-   30 e 31, e o retângulo em volta da submatriz 4x8.
+   Fundo amarelo-claro com moldura vermelha fina; cada dezena é uma ficha
+   branca de cantos arredondados com o número em vermelho. Selecionada, a
+   ficha se enche com a cor do tipo da dezena (primo âmbar, par azul,
+   ímpar vermelho). Os realces analíticos (vista, inútil, quente, fria)
+   pintam a ficha; o ponto no canto esquerdo marca o último concurso do
+   banco e os símbolos ★▲▼ no direito, Virada, top 10 e bottom 10.
 
-   As bordas grossas são desenhadas com `box-shadow: inset`, não com
-   `border`: assim elas não alteram o tamanho da célula e não somam
-   espessura com a borda da célula vizinha.
+   Por cima das fichas vão os traços grossos da grade original: o eixo
+   vertical entre as colunas 5 e 6, o horizontal entre as dezenas 30 e 31
+   e o retângulo em volta da submatriz 4x8. Cada traço é um elemento da
+   própria grade, posicionado no meio do vão entre as fichas; por isso as
+   fichas recebem linha e coluna explícitas.
    ===================================================================== */
-.matriz-envolucro { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-
-/* faixa de título + grade formam uma peça só, sem espaço entre elas */
-.tabuleiro { width: 100%; max-width: 430px; }
-
-.faixa-titulo {
-  background: #2f5597;
-  color: #fff;
-  text-align: center;
-  font-weight: 500;
-  letter-spacing: .12em;
-  font-size: 14px;
-  padding: 9px 0;
-  border: 1px solid #24406f;
-  border-bottom: none;
+.matriz-envolucro {
+  container-type: inline-size;  /* fichas e números escalam com a largura do cartão */
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
 }
 
-.matriz {
+.cartela {
+  --cartela-fundo: #fff8c4;
+  --cartela-traco: #c9302c;
+  --cartela-vao: clamp(5px, 1.8cqi, 10px);
+  --grade-traco: 3px;
+  --grade-cor: var(--tinta);
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-template-rows: repeat(6, auto);  /* explícitas: o traço vertical usa 1 / -1 */
+  gap: var(--cartela-vao);
   width: 100%;
-  border-top: 1px solid var(--grade);
-  border-left: 1px solid var(--grade);
-  background: var(--papel-alto);
+  max-width: 560px;
+  padding: clamp(8px, 2.4cqi, 14px);
+  background: var(--cartela-fundo);
+  border: 1px solid var(--cartela-traco);
+  border-radius: 4px;
 }
 
 .dezena {
-  aspect-ratio: 1;
-  border: none;
-  border-right: 1px solid var(--grade);
-  border-bottom: 1px solid var(--grade);
-  border-radius: 0;
+  aspect-ratio: 6 / 4.4;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid #e3a19c;
+  border-radius: 9px / 12px;
   background: var(--papel-alto);
   font-family: var(--sans);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--navy);
+  font-size: clamp(11px, 4.2cqi, 23px);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--cartela-traco);
   cursor: pointer;
   display: grid;
   place-items: center;
   position: relative;
-  transition: background var(--transicao), color var(--transicao);
+  box-shadow: 0 1px 0 rgba(150, 40, 30, .12);
+  transition: background var(--transicao), color var(--transicao),
+              border-color var(--transicao), transform var(--transicao);
 }
 
-/* hover e foco usam outline para não conflitar com as bordas da grade */
-.dezena:hover  { background: var(--papel-fundo); }
-.dezena:active { background: var(--borda); }
-.dezena:hover, .dezena:focus-visible {
-  outline: 2px solid var(--acento);
-  outline-offset: -2px;
-  z-index: 3;
-}
+.dezena:hover { border-color: var(--cartela-traco); background: #fff3f2; }
+.dezena:active { transform: translateY(1px); }
+.dezena:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; z-index: 3; }
 
-/* selecionadas — mesma convenção de cor do app original */
-.dezena.sel { color: #fff; font-weight: 500; }
-.dezena.sel.primo { background: var(--ambar-vivo); color: #4a3800; }
-.dezena.sel.par   { background: var(--azul); }
-.dezena.sel.impar { background: var(--vermelho); }
-
-/* realces analíticos — preenchimento de célula, como na planilha */
+/* realces analíticos */
 .dezena.quente { background: #fbd5d5; color: #7d1414; }
 .dezena.fria   { background: #d6ecf8; color: #0a4f74; }
-.dezena.vista  { background: var(--verde-fraco); }
-.dezena.inutil { background: var(--tinta); color: var(--papel); }
+.dezena.vista  { background: var(--verde-fraco); border-color: var(--verde-vivo); }
+.dezena.inutil { background: var(--tinta); color: var(--papel); border-color: var(--tinta); }
 
+/* selecionada — vem depois dos realces para prevalecer; mesma convenção
+   de cor das fichas de "Seleção atual" */
+.dezena.sel { color: #fff; font-weight: 600; }
+.dezena.sel.impar { background: var(--vermelho);   border-color: #9e1818; }
+.dezena.sel.par   { background: var(--azul);       border-color: #00508a; }
+.dezena.sel.primo { background: var(--ambar-vivo); border-color: var(--ambar); color: #4a3800; }
+
+/* ★ Virada, ▲ top 10, ▼ bottom 10 */
 .dezena .marcador {
   position: absolute;
   top: 2px; right: 3px;
-  font-size: 8px;
+  font-size: clamp(6px, 1.3cqi, 9px);
   line-height: 1;
-  opacity: .7;
+  color: var(--navy);
+  opacity: .75;
+  pointer-events: none;
 }
+.dezena.sel .marcador { color: inherit; opacity: .9; }
+/* em cartelas estreitas (celular) os símbolos ficam só na dica do botão */
+@container (max-width: 420px) { .dezena .marcador { display: none; } }
+
+/* traços grossos da grade */
+.traco {
+  pointer-events: none;
+  z-index: 2;
+  background: var(--grade-cor);
+}
+.traco-vertical {
+  grid-row: 1 / -1;
+  grid-column: 6;
+  justify-self: start;
+  width: var(--grade-traco);
+  margin-left: calc(var(--cartela-vao) / -2 - var(--grade-traco) / 2);
+}
+.traco-horizontal {
+  grid-row: 4;
+  grid-column: 1 / -1;
+  align-self: start;
+  height: var(--grade-traco);
+  margin-top: calc(var(--cartela-vao) / -2 - var(--grade-traco) / 2);
+}
+.traco-sub {
+  grid-row: 2 / 6;
+  grid-column: 2 / 10;
+  background: none;
+  border: var(--grade-traco) solid var(--grade-cor);
+  margin: calc(var(--cartela-vao) / -2 - var(--grade-traco) / 2);
+}
+
+/* saiu no último concurso do banco */
+.dezena.ultimo::after {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--tinta);
+}
+.dezena.sel.ultimo::after { background: currentColor; }
+
+.cartela-resumo {
+  text-align: center;
+  font-size: 15px;
+  color: var(--tinta-media);
+  line-height: 1.5;
+}
+.cartela-resumo p { margin: 0 0 4px; }
+.cartela-resumo b { color: var(--tinta); font-weight: 700; font-variant-numeric: tabular-nums; }
+.cartela-total { font-size: 17px; }
 
 /* legenda */
 .legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--tinta-media); }
 .legenda span { display: flex; align-items: center; gap: 6px; }
 .ponto { width: 11px; height: 11px; border-radius: 3px; border: 1px solid var(--borda-forte); }
+.ponto-ultimo { border-radius: 50%; background: var(--tinta); border-color: var(--tinta); width: 8px; height: 8px; }
 
 /* =====================================================================
    Fichas de dezena (listas de resultado)

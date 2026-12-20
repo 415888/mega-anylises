@@ -87,6 +87,35 @@ def _fmt(dezenas: Iterable[int]) -> str:
     return " ".join(f"{d:02d}" for d in dezenas)
 
 
+_SQL_ULTIMO = (
+    "SELECT numero, data_sorteio, d1, d2, d3, d4, d5, d6"
+    " FROM concurso ORDER BY numero DESC LIMIT 1"
+)
+
+
+def ler_ultimo_sorteio(caminho: str | Path) -> dict[str, Any] | None:
+    """Concurso mais recente: número, data ISO e dezenas. Somente leitura.
+
+    Abre o arquivo em modo `ro` em vez de usar `BancoSorteios`, que aplica o
+    schema ao abrir e por isso grava no arquivo: assim a interface pode
+    consultar o banco a cada carregamento sem alterá-lo. Devolve None se o
+    arquivo não existir ou não tiver concursos.
+    """
+    caminho = Path(caminho)
+    if not caminho.exists():
+        return None
+    con = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        row = con.execute(_SQL_ULTIMO).fetchone()
+    except sqlite3.OperationalError:  # arquivo sem a tabela `concurso`
+        return None
+    finally:
+        con.close()
+    if row is None:
+        return None
+    return {"numero": row[0], "data": row[1], "dezenas": list(row[2:8])}
+
+
 # ---------------------------------------------------------------------------
 # Banco
 # ---------------------------------------------------------------------------

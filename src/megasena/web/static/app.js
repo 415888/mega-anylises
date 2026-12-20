@@ -10,10 +10,12 @@
 const estado = {
   matriz: [],            // metadados das 60 dezenas, vindos de /api/matriz
   selecionadas: new Set(),
-  imparesPuros: 2,       // null = livre
+  regraOpcional: 'impares', // null = só as regras pétreas
+  imparesPuros: 2,       // usado só quando regraOpcional === 'impares'
   ultimaAnalise: null,
   ultimaBusca: null,
   status: null,
+  ultimoConcurso: null,  // { numero, data, dezenas: Set } do banco SQL
   ocupado: false,
 };
 
@@ -83,66 +85,89 @@ async function comCarregamento(botao, acao) {
   }
 }
 
-/* ================================================================= MATRIZ */
+/* ================================================================ CARTELA */
 function classeDezena(n) {
   const info = estado.matriz[n - 1];
   if (!info) return 'impar';
   return info.primo ? 'primo' : info.par ? 'par' : 'impar';
 }
 
-/* Traços grossos que reproduzem o desenho da planilha.
-   Coordenadas em índices de grade: linha 0 no topo (dezenas 1..10),
-   coluna 0 à esquerda.
-
-     - eixo vertical   entre as colunas 4 e 5  (dezenas 5 | 6)
-     - eixo horizontal entre as linhas  2 e 3  (dezenas 30 | 31)
-     - retângulo em volta da submatriz 4x8: linhas 1..4, colunas 1..8
-
-   Usa box-shadow inset porque `border` mudaria o tamanho da célula e
-   somaria espessura com a borda da vizinha. */
-const SUB = { i0: 1, i1: 4, j0: 1, j1: 8 };
-const TRACO = '3px';
-
-function bordasDaCelula(i, j) {
-  const cor = 'var(--grade-forte)';
-  const s = [];
-
-  if (j === 4) s.push(`inset -${TRACO} 0 0 ${cor}`);
-  if (j === 5) s.push(`inset ${TRACO} 0 0 ${cor}`);
-  if (i === 2) s.push(`inset 0 -${TRACO} 0 ${cor}`);
-  if (i === 3) s.push(`inset 0 ${TRACO} 0 ${cor}`);
-
-  const dentroLinhas = i >= SUB.i0 && i <= SUB.i1;
-  const dentroColunas = j >= SUB.j0 && j <= SUB.j1;
-
-  if (dentroColunas && i === SUB.i0) s.push(`inset 0 ${TRACO} 0 ${cor}`);
-  if (dentroColunas && i === SUB.i1) s.push(`inset 0 -${TRACO} 0 ${cor}`);
-  if (dentroLinhas && j === SUB.j0) s.push(`inset ${TRACO} 0 0 ${cor}`);
-  if (dentroLinhas && j === SUB.j1) s.push(`inset -${TRACO} 0 0 ${cor}`);
-
-  return [...new Set(s)].join(', ');
-}
+/* Moldura = borda da cartela 10x6 (primeira e última linha, primeira e
+   última coluna): 28 dezenas. Centro = as 32 restantes. */
+const naMoldura = n => n <= 10 || n >= 51 || n % 10 === 0 || n % 10 === 1;
 
 async function montarMatriz() {
   const dados = await api('/matriz');
   estado.matriz = dados.dezenas;
 
-  $('#matriz').innerHTML = estado.matriz.map(d => {
-    const i = 6 - d.y;      // linha da grade, 0 no topo
-    const j = d.x - 1;      // coluna da grade, 0 à esquerda
-    const sombra = bordasDaCelula(i, j);
+  const fichas = estado.matriz.map(d => {
+    const linha = 7 - d.y;   // 1 no topo (dezenas 1..10)
+    const coluna = d.x;      // 1 à esquerda
+    const extras = [d.primo ? 'primo' : d.par ? 'par' : 'ímpar',
+      naMoldura(d.n) ? 'moldura' : 'centro',
+      `região ${d.regiao}`, `quadrante ${d.quadrante}`,
+      d.virada ? 'conjunto Virada' : '', d.top10 ? 'top 10' : '',
+      d.bot10 ? 'bottom 10' : ''].filter(Boolean).join(', ');
     const marcas = [d.virada ? '★' : '', d.top10 ? '▲' : '', d.bot10 ? '▼' : ''].join('');
-
     return `<button class="dezena" data-n="${d.n}" type="button"
-      ${sombra ? `style="box-shadow:${sombra}"` : ''}
-      title="Dezena ${dd(d.n)} — região ${d.regiao}, quadrante ${d.quadrante}${d.primo ? ', primo' : ''}${d.virada ? ', conjunto Virada' : ''}"
-      aria-pressed="false">${dd(d.n)}${marcas ? `<span class="marcador">${marcas}</span>` : ''}</button>`;
+      style="grid-row:${linha};grid-column:${coluna}"
+      title="Dezena ${dd(d.n)} — ${extras}"
+      aria-pressed="false">${dd(d.n)}${marcas
+        ? `<span class="marcador" aria-hidden="true">${marcas}</span>` : ''}</button>`;
   }).join('');
+
+  // traços da grade: eixos entre 5|6 e 30|31, retângulo da submatriz 4x8
+  const tracos = ['vertical', 'horizontal', 'sub']
+    .map(t => `<i class="traco traco-${t}" aria-hidden="true"></i>`).join('');
+
+  $('#matriz').innerHTML = fichas + tracos;
 
   $('#matriz').addEventListener('click', evento => {
     const botao = evento.target.closest('.dezena');
     if (botao) alternarDezena(Number(botao.dataset.n));
   });
+}
+
+async function carregarUltimoConcurso() {
+  const r = await api('/ultimo-concurso').catch(() => null);
+  const c = r?.concurso;
+  estado.ultimoConcurso = c ? { ...c, dezenas: new Set(c.dezenas) } : null;
+
+  $('#legenda-ultimo').textContent = c
+    ? `saiu no concurso ${c.numero} (${c.data.split('-').reverse().join('/')})`
+    : 'saiu no último concurso (banco vazio)';
+  $('[data-est="rotulo-ultimo"]').textContent = c
+    ? `saiu no último concurso (${c.numero})` : 'saiu no último concurso';
+
+  $$('#matriz .dezena').forEach(botao => {
+    botao.classList.toggle('ultimo', !!c && c.dezenas.includes(Number(botao.dataset.n)));
+  });
+  renderEstatisticasCartela();
+}
+
+function estatisticasCartela(nums) {
+  const ultimo = estado.ultimoConcurso?.dezenas ?? new Set();
+  const conta = f => nums.filter(f).length;
+  return {
+    total: nums.length,
+    pares: conta(n => n % 2 === 0),
+    impares: conta(n => n % 2 === 1),
+    primos: conta(n => estado.matriz[n - 1]?.primo),
+    moldura: conta(naMoldura),
+    centro: conta(n => !naMoldura(n)),
+    ultimo: conta(n => ultimo.has(n)),
+    soma: nums.reduce((s, n) => s + n, 0),
+  };
+}
+
+function renderEstatisticasCartela() {
+  const e = estatisticasCartela([...estado.selecionadas]);
+  for (const [chave, valor] of Object.entries(e)) {
+    const alvo = $(`[data-est="${chave}"]`);
+    if (alvo) alvo.textContent = fmt(valor);
+  }
+  $('[data-est="rotulo"]').textContent =
+    e.total <= 1 ? 'número selecionado' : 'números selecionados';
 }
 
 function alternarDezena(n) {
@@ -156,11 +181,12 @@ function renderSelecao() {
   $$('#matriz .dezena').forEach(botao => {
     const n = Number(botao.dataset.n);
     const sel = estado.selecionadas.has(n);
+    botao.classList.remove('primo', 'par', 'impar');
     botao.classList.toggle('sel', sel);
-    botao.classList.toggle(classeDezena(n), sel);
+    if (sel) botao.classList.add(classeDezena(n));
     botao.setAttribute('aria-pressed', String(sel));
-    if (!sel) botao.classList.remove('primo', 'par', 'impar');
   });
+  renderEstatisticasCartela();
 
   $('#jogo-selecionado').innerHTML = nums
     .map(n => `<span class="bola ${classeDezena(n)}">${dd(n)}</span>`).join('');
@@ -207,7 +233,7 @@ function binomial(n, k) {
 /* ============================================================== VALIDAÇÃO */
 async function validarJogo() {
   const dezenas = [...estado.selecionadas].sort((a, b) => a - b);
-  const r = await comCarregamento($('#b-validar'), () => post('/validate', { dezenas }));
+  const r = await comCarregamento($('#b-validar'), () => post('/validate', { dezenas, ...paramsRegras() }));
   if (!r) return;
 
   $('#res-validacao').innerHTML = r.ok
@@ -245,6 +271,13 @@ async function salvarJogoAtual() {
 }
 
 /* ================================================================= BUSCAS */
+// Pétreas sempre valem; da lista opcional, no máximo uma vai para a API.
+function paramsRegras() {
+  const p = { regra_opcional: estado.regraOpcional };
+  if (estado.regraOpcional === 'impares') p.impares_puros = estado.imparesPuros;
+  return p;
+}
+
 function paramsPool() {
   const pool = [...new Set(lerPool())].sort((a, b) => a - b);
   if (pool.length < 6 || pool.length > 20) {
@@ -254,7 +287,7 @@ function paramsPool() {
   return {
     pool,
     top_k: Math.max(1, Math.min(100, Number($('#i-topk').value) || 15)),
-    impares_puros: estado.imparesPuros,
+    ...paramsRegras(),
     excluir_salvos: $('#c-excluir').checked,
   };
 }
@@ -268,7 +301,7 @@ async function combinar() {
 
 async function simular() {
   const n = Math.max(1, Number($('#i-n').value) || 100000);
-  const r = await comCarregamento($('#b-simular'), () => post('/simulate', { n, top_k: 10 }));
+  const r = await comCarregamento($('#b-simular'), () => post('/simulate', { n, top_k: 10, ...paramsRegras() }));
   if (r) { estado.ultimaBusca = r; renderBusca(r, `Monte Carlo de ${fmt(n)} jogos`); }
 }
 
@@ -592,7 +625,7 @@ async function carregarSalvos() {
   if (!r) return;
 
   $('#txt-salvos').textContent = r.total
-    ? `${r.total} jogo(s) no arquivo. Clique numa linha para carregar na matriz.`
+    ? `${r.total} jogo(s) no arquivo. Clique numa linha para carregar na cartela.`
     : 'Nenhum jogo salvo ainda.';
 
   $('#res-salvos').innerHTML = r.total
@@ -617,7 +650,7 @@ async function carregarSalvos() {
       estado.selecionadas = new Set(linha.dataset.carregar.split(',').map(Number));
       renderSelecao();
       trocarAba('p-jogar');
-      torrada('Jogo carregado na matriz.');
+      torrada('Jogo carregado na cartela.');
     });
   });
 
@@ -774,7 +807,12 @@ function ligarEventos() {
     const botao = evento.target.closest('button');
     if (!botao) return;
     $$('#seg-impares button').forEach(b => b.setAttribute('aria-pressed', String(b === botao)));
-    estado.imparesPuros = botao.dataset.valor === '' ? null : Number(botao.dataset.valor);
+    estado.imparesPuros = Number(botao.dataset.valor);
+  });
+
+  $('#s-regra').addEventListener('change', evento => {
+    estado.regraOpcional = evento.target.value || null;
+    $('#campo-impares').hidden = estado.regraOpcional !== 'impares';
   });
 
   $('#b-combinar').addEventListener('click', combinar);
@@ -806,6 +844,7 @@ function ligarEventos() {
   try {
     await montarMatriz();
     renderSelecao();
+    carregarUltimoConcurso();
   } catch (erro) {
     torrada(`Falha ao carregar a matriz: ${erro.message}`, 'erro');
   }

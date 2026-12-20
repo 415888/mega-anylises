@@ -17,16 +17,32 @@ from .core.constants import TOTAL_COMBINACOES
 # ---------------------------------------------------------------------------
 # Subcomandos
 # ---------------------------------------------------------------------------
+def _garantir_historico() -> None:
+    """Gera historico_oficial.json a partir do banco SQL num clone novo.
+
+    O JSON não é versionado (é derivado); sem ele a aba Análise começaria vazia.
+    """
+    if config.ARQUIVO_HISTORICO.exists() or not config.ARQUIVO_DB.exists():
+        return
+    from .db import BancoSorteios
+
+    with BancoSorteios(config.ARQUIVO_DB) as banco:
+        if banco.total():
+            banco.exportar_historico_json(config.ARQUIVO_HISTORICO)
+            print(f"[ok] histórico com {banco.total()} sorteios gerado a partir do banco SQL")
+
+
 def cmd_web(args) -> int:
-    from .engine import MegaSenaEngine
     from .web import servir
+
+    _garantir_historico()
 
     try:
         servir(
             host=args.host,
             porta=args.porta,
             abrir_navegador=not args.sem_navegador,
-            engine=MegaSenaEngine(caminho_dados=args.dados, backend=args.backend),
+            engine=_motor(args),
         )
     except ImportError as exc:
         print(f"[erro] {exc}", file=sys.stderr)
@@ -35,10 +51,9 @@ def cmd_web(args) -> int:
 
 
 def cmd_gui(args) -> int:
-    from .engine import MegaSenaEngine
     from .ui.tk_app import main as abrir_gui
 
-    abrir_gui(MegaSenaEngine(caminho_dados=args.dados, backend=args.backend))
+    abrir_gui(_motor(args))
     return 0
 
 
@@ -267,9 +282,8 @@ def cmd_build(args) -> int:
 
 
 def cmd_validate(args) -> int:
-    from .engine import MegaSenaEngine
 
-    engine = MegaSenaEngine(caminho_dados=args.dados, backend="python")
+    engine = _motor(args, backend="python")
     nums = [int(n) for n in args.dezenas]
     validacao = engine.validar(nums)
     print(engine.descrever(nums))
@@ -281,9 +295,8 @@ def cmd_validate(args) -> int:
 
 
 def cmd_simulate(args) -> int:
-    from .engine import MegaSenaEngine
 
-    engine = MegaSenaEngine(caminho_dados=args.dados, backend=args.backend)
+    engine = _motor(args)
     r = engine.simular(args.n, top_k=args.top, seed=args.seed)
 
     print(f"\nMonte Carlo — backend {r.backend}")
@@ -300,10 +313,33 @@ def cmd_simulate(args) -> int:
     return 0
 
 
-def cmd_combine(args) -> int:
+def _motor(args, backend: str | None = None):
+    """Engine com a regra opcional escolhida em --regra (None = só pétreas)."""
     from .engine import MegaSenaEngine
 
-    engine = MegaSenaEngine(caminho_dados=args.dados, backend=args.backend)
+    engine = MegaSenaEngine(caminho_dados=args.dados, backend=backend or args.backend)
+    engine.regra_opcional = getattr(args, "regra", None)
+    return engine
+
+
+def cmd_regras(args) -> int:
+    from .core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
+
+    print("\nRegras pétreas (sempre ativas):")
+    for n, nome in REGRAS_PETREAS.items():
+        print(f"  {n:>2}. {nome}")
+    print("\nRegras opcionais (liga no máximo uma):")
+    for chave, nome in REGRAS_OPCIONAIS.items():
+        uso = "--impares N" if chave == "impares" else f"--regra {chave}"
+        print(f"  {nome:<58} {uso}")
+    ativa = getattr(args, "regra", None)
+    print(f"\nAgora: {ativa or 'nenhuma opcional (só as pétreas)'}\n")
+    return 0
+
+
+def cmd_combine(args) -> int:
+
+    engine = _motor(args)
     pool = sorted({int(n) for n in args.pool})
     if not 6 <= len(pool) <= 20:
         print("[erro] informe de 6 a 20 dezenas.", file=sys.stderr)
@@ -322,9 +358,8 @@ def cmd_combine(args) -> int:
 
 
 def cmd_diagnose(args) -> int:
-    from .engine import MegaSenaEngine
 
-    engine = MegaSenaEngine(caminho_dados=args.dados, backend=args.backend)
+    engine = _motor(args)
     pool = sorted({int(n) for n in args.pool})
     diag = engine.auxiliar(pool, top_k=args.top, impares_puros=args.impares)
     r = diag.resultado
@@ -384,7 +419,6 @@ def cmd_analyze(args) -> int:
 def cmd_benchmark(args) -> int:
     """Compara os backends disponíveis no mesmo problema."""
     from .backends import nomes_disponiveis
-    from .engine import MegaSenaEngine
 
     pool = sorted({int(n) for n in args.pool}) if args.pool else [
         4, 7, 8, 9, 15, 19, 26, 28, 33, 37, 44, 48, 54, 56, 60
@@ -398,7 +432,7 @@ def cmd_benchmark(args) -> int:
 
     base_tempo = None
     for nome in backends:
-        engine = MegaSenaEngine(caminho_dados=args.dados, backend=nome)
+        engine = _motor(args, backend=nome)
         r = engine.combinacoes(pool, top_k=10, impares_puros=args.impares,
                                excluir_salvos=False)
         assinatura = (r.aprovados, tuple(j.numeros for j in r.top))
@@ -415,7 +449,7 @@ def cmd_benchmark(args) -> int:
 
     print("\nMonte Carlo (100.000 jogos):")
     for nome in backends:
-        engine = MegaSenaEngine(caminho_dados=args.dados, backend=nome)
+        engine = _motor(args, backend=nome)
         r = engine.simular(100_000, top_k=5, seed=42)
         print(f"  {nome:<8} {r.aprovados:>7,} aprovados  {r.segundos:>8.3f}s  "
               f"taxa {r.taxa_aprovacao*100:.4f}%".replace(",", "."))
@@ -466,6 +500,10 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--dados", help=f"arquivo de jogos (padrão: {config.ARQUIVO_JOGOS})")
     p.add_argument("--backend", default=config.BACKEND_PADRAO,
                    help="auto | python | cpp | julia (padrão: auto)")
+    p.add_argument("--regra", choices=["virada", "12m", "freq", "colunas", "score"],
+                   default=None,
+                   help="liga UMA regra opcional além das pétreas (para ímpares puros, "
+                        "use --impares N em combine/diagnose/benchmark)")
 
     sub = p.add_subparsers(dest="comando")
 
@@ -518,6 +556,9 @@ def construir_parser() -> argparse.ArgumentParser:
     b.add_argument("--force", action="store_true", help="recompila mesmo se atualizado")
     b.set_defaults(func=cmd_build)
 
+    rg = sub.add_parser("regras", help="lista as regras pétreas e as opcionais")
+    rg.set_defaults(func=cmd_regras)
+
     v = sub.add_parser("validate", help="valida um jogo de 6 dezenas")
     v.add_argument("dezenas", nargs=6, type=int)
     v.add_argument("--salvar", action="store_true")
@@ -533,7 +574,7 @@ def construir_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("combine", help="enumera combinações de um pool")
     c.add_argument("pool", nargs="+", type=int)
     c.add_argument("--top", type=int, default=15)
-    c.add_argument("--impares", type=int, choices=[0, 1, 2], default=None,
+    c.add_argument("--impares", type=int, choices=[0, 1, 2, 3], default=None,
                    help="exige exatamente N ímpares puros")
     c.add_argument("--salvar", action="store_true")
     c.set_defaults(func=cmd_combine)
@@ -541,7 +582,7 @@ def construir_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("diagnose", help="explica por que um pool não gera jogos")
     d.add_argument("pool", nargs="+", type=int)
     d.add_argument("--top", type=int, default=10)
-    d.add_argument("--impares", type=int, choices=[0, 1, 2], default=None)
+    d.add_argument("--impares", type=int, choices=[0, 1, 2, 3], default=None)
     d.set_defaults(func=cmd_diagnose)
 
     a = sub.add_parser("analyze", help="análise estatística")
@@ -558,7 +599,7 @@ def construir_parser() -> argparse.ArgumentParser:
 
     bm = sub.add_parser("benchmark", help="compara os backends disponíveis")
     bm.add_argument("pool", nargs="*", type=int)
-    bm.add_argument("--impares", type=int, choices=[0, 1, 2], default=2)
+    bm.add_argument("--impares", type=int, choices=[0, 1, 2, 3], default=2)
     bm.set_defaults(func=cmd_benchmark)
 
     return p

@@ -21,6 +21,32 @@ pressione **F5** → `▶ Run — Front-end web`.
 O `run.py` insere `src/` no `sys.path`, então não é preciso configurar `PYTHONPATH`
 nem instalar o pacote.
 
+### Windows + PyCharm
+
+1. Instale o [Python 3.10+](https://www.python.org/downloads/) marcando *Add python.exe to PATH*.
+2. Na pasta do projeto, no PowerShell:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\instalar_windows.ps1
+   ```
+   Cria o `.venv`, instala as dependências, monta o banco SQL e roda o `doctor`.
+3. No PyCharm: *File > Open* na pasta, depois *Settings > Project > Python Interpreter >
+   Add Interpreter > Add Local Interpreter > Select existing* e aponte para
+   `.venv\Scripts\python.exe`.
+4. As configurações de execução já vêm prontas no seletor ao lado do botão ▶:
+   **1 - App web (5 abas)**, **2 - Atualizar sorteios (Caixa)**, **3 - Importar planilhas**,
+   **4 - Status do banco**, **5 - Doctor**, **6 - Simular 1 milhão de jogos** e
+   **7 - Benchmark dos motores**.
+
+Os motores além do Python são opcionais. O app escolhe o mais rápido disponível:
+
+| Motor | Como ativar no Windows |
+|---|---|
+| C++ | instale o [MSYS2](https://www.msys2.org/) e, no terminal *UCRT64*, `pacman -S mingw-w64-ucrt-x86_64-gcc`. O `run.py build` acha `C:\msys64\ucrt64\bin\g++.exe` sozinho |
+| Julia | instale o [Julia](https://julialang.org/downloads/), abra o `julia` e digite `]add JSON` |
+| R | instale o [R](https://cran.r-project.org/bin/windows/base/) e rode `Rscript -e "install.packages(c('jsonlite','nortest'), repos='https://cloud.r-project.org')"` |
+
+Depois rode **5 - Doctor** para conferir.
+
 ### O front-end
 
 Cinco abas, todas ligadas ao mesmo motor:

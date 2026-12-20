@@ -241,3 +241,17 @@ def test_pool_pequeno_nao_quebra(referencia):
             continue
         r = backend.enumerar([4, 15, 26, 33, 37, 54], top_k=5)
         assert r.avaliados == 1
+
+
+@pytest.mark.parametrize("nome", NATIVOS)
+@pytest.mark.parametrize("regra", [None, "virada", "12m", "freq", "colunas", "impares", "score"])
+def test_paridade_com_uma_opcional(referencia, pool, nome, regra):
+    nativo = carregar(nome)
+    rs = RULESET_PADRAO.com_opcional(regra, 2 if regra == "impares" else None)
+
+    esperado = referencia.enumerar(pool, top_k=12, rs=rs, coletar_motivos=True)
+    obtido = nativo.enumerar(pool, top_k=12, rs=rs, coletar_motivos=True)
+
+    assert obtido.aprovados == esperado.aprovados
+    assert obtido.motivos_reprovacao == esperado.motivos_reprovacao
+    assert [j.numeros for j in obtido.top] == [j.numeros for j in esperado.top]
