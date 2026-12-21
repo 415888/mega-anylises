@@ -305,8 +305,8 @@ def cmd_simulate(args) -> int:
     print(f"  avaliados ... {r.avaliados:,}".replace(",", "."))
     print(f"  aprovados ... {r.aprovados:,}".replace(",", "."))
     print(f"  taxa ........ {r.taxa_aprovacao * 100:.4f}%")
-    if hasattr(r, "ic95_inferior"):
-        print(f"  IC 95% ...... [{r.ic95_inferior*100:.4f}%, {r.ic95_superior*100:.4f}%]")
+    lo, hi = r.ic95_wilson
+    print(f"  IC 95% ...... [{lo*100:.4f}%, {hi*100:.4f}%]  (Wilson)")
     print(f"  tempo ....... {r.segundos:.3f}s\n")
     _imprimir_top(r.top, engine)
 

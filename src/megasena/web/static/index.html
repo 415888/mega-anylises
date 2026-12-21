@@ -225,6 +225,27 @@
   <div id="res-analise">
     <div class="vazio"><span class="icone">◔</span>Nenhuma análise executada ainda.</div>
   </div>
+
+  <div class="cartao" id="cartao-inferencia" style="margin-top:22px">
+    <h2 class="cartao-titulo">Contra o acaso — inferência estatística</h2>
+    <p class="cartao-sub">Compara o histórico inteiro do banco com milhares de Mega-Senas honestas
+      simuladas: testes de aleatoriedade, intervalo por dezena, estratégias e cartões do Qmaternion.
+      O esperado é <strong>não</strong> encontrar nada: um p pequeno é sinal para investigar, não previsão.</p>
+    <div class="filtro-periodo">
+      <div class="campo">
+        <label for="sel-simulacoes">Históricos simulados</label>
+        <select id="sel-simulacoes">
+          <option value="200">200 (rápido)</option>
+          <option value="500" selected>500</option>
+          <option value="2000">2.000 (mais preciso, ~1 min)</option>
+        </select>
+      </div>
+    </div>
+    <div class="linha-botoes">
+      <button class="botao botao-primario" id="b-inferencia">Rodar contra o acaso</button>
+    </div>
+    <div id="res-inferencia" style="margin-top:16px"></div>
+  </div>
 </section>
 
 <!-- =============================================================== SALVOS -->

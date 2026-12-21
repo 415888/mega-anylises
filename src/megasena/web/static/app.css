@@ -520,6 +520,7 @@ input[type="date"] {
 .campo { margin-bottom: 16px; }
 .campo label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
 .campo .dica { font-size: 12px; color: var(--tinta-suave); margin-top: 5px; }
+.dica-tab { font-size: 12px; color: var(--tinta-suave); margin-top: 3px; }
 .campo input { width: 100%; }
 
 /* segmentado (ímpares puros) */

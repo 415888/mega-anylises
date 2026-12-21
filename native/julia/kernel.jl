@@ -5,7 +5,7 @@
 # Mesmo protocolo do kernel C++: JSON em stdin, JSON em stdout.
 # Julia entra aqui pelo que ela faz melhor: laços numéricos rápidos com
 # código legível, e experimentação matemática (estimativa da taxa de
-# aprovação com intervalo de confiança de Wald).
+# aprovação com intervalo de confiança de Wilson).
 #
 # Dependência: JSON.jl  ->  julia -e 'using Pkg; Pkg.add("JSON")'
 # =====================================================================
@@ -316,13 +316,16 @@ function op_simulate(req::Dict, c::Config)
         end
     end
 
-    # Estimativa da taxa de aprovação com intervalo de Wald 95%
+    # Estimativa da taxa de aprovação com intervalo de Wilson 95% (o de Wald
+    # cobre menos do que promete com taxa pequena; ver ROADMAP-INFERENCIA.md)
     p_hat = n > 0 ? aprovados / n : 0.0
-    erro = n > 0 ? 1.96 * sqrt(max(p_hat * (1 - p_hat), 0.0) / n) : 0.0
+    z = 1.959963984540054
+    centro = n > 0 ? (p_hat + z^2 / (2n)) / (1 + z^2 / n) : 0.0
+    meia = n > 0 ? z * sqrt(max(p_hat * (1 - p_hat), 0.0) / n + z^2 / (4n^2)) / (1 + z^2 / n) : 0.0
     extra = Dict{String,Any}(
         "taxa_aprovacao" => p_hat,
-        "ic95_inferior" => max(p_hat - erro, 0.0),
-        "ic95_superior" => min(p_hat + erro, 1.0),
+        "ic95_inferior" => max(centro - meia, 0.0),
+        "ic95_superior" => min(centro + meia, 1.0),
     )
 
     return montar_resposta(n, aprovados, top, motivos, vistos, time() - t0, extra)

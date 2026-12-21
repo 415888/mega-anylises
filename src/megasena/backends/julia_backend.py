@@ -1,7 +1,7 @@
 """Backend Julia — Monte Carlo e enumeração.
 
 Julia devolve, além do Top-K, a estimativa da taxa de aprovação com intervalo
-de confiança de Wald 95% — informação que a GUI exibe no rodapé da simulação.
+de confiança de Wilson 95% — informação que a GUI exibe no rodapé da simulação.
 
 Requisitos: `julia` no PATH e o pacote JSON:
     julia -e 'using Pkg; Pkg.add("JSON")'
@@ -102,8 +102,10 @@ class JuliaBackend(Backend):
             },
         )
         resultado = para_resultado(payload, self.nome)
-        # anexa a estimativa intervalar produzida pelo Julia
-        for chave in ("taxa_aprovacao", "ic95_inferior", "ic95_superior"):
+        # anexa a estimativa intervalar produzida pelo Julia. `taxa_aprovacao`
+        # já é uma propriedade calculada de ResultadoBusca (sem setter): tentar
+        # gravá-la derrubava a simulação com o motor Julia.
+        for chave in ("ic95_inferior", "ic95_superior"):
             if chave in payload:
                 setattr(resultado, chave, float(payload[chave]))
         return resultado

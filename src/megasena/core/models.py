@@ -107,3 +107,18 @@ class ResultadoBusca:
     @property
     def taxa_aprovacao(self) -> float:
         return self.aprovados / self.avaliados if self.avaliados else 0.0
+
+    @property
+    def ic95_wilson(self) -> tuple[float, float]:
+        """IC 95% de Wilson da taxa de aprovação (vale para qualquer motor).
+
+        Substitui o de Wald, que cobre menos do que promete quando a taxa é
+        pequena ou o número de jogos é baixo (ver docs/ROADMAP-INFERENCIA.md).
+        """
+        n, x, z = self.avaliados, self.aprovados, 1.959963984540054
+        if not n:
+            return 0.0, 0.0
+        p = x / n
+        centro = (p + z * z / (2 * n)) / (1 + z * z / n)
+        meia = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / (1 + z * z / n)
+        return max(0.0, centro - meia), min(1.0, centro + meia)
