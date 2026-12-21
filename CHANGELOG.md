@@ -17,6 +17,19 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### App no celular (PWA)
+- Nova versão do app para celular em `src/megasena/web/pwa/`, com as telas do design v1:
+  Jogar (cartela com alertas de sena, quina e quadra já sorteadas), Buscar, Análise,
+  Caderno, Roleta Qmaternion de 6 a 12 lados, Salvos e Dados. O site antigo não mudou.
+- `python run.py pwa construir` monta `dist-pwa/` para a Cloudflare Pages: o celular roda
+  o mesmo `criar_app()` no Pyodide, sem servidor. Funciona sem internet depois da
+  primeira vez (service worker). Guia em `docs/PWA.md`.
+- Caderno e Salvos ficam no aparelho (localStorage), com CSV do caderno no mesmo formato
+  do app no PC e backup JSON.
+- Rotas novas, só de leitura: `GET /api/resultado`, `GET /api/banco`,
+  `GET /api/concursos-do-mes` e `POST /api/conferir` (confere jogos sem gravar nada).
+- `run.py web` também serve o app novo em `/app/`.
+
 ### Servidor (fase 1 do roadmap do PWA)
 - `Dockerfile` (amd64 e arm64, kernel C++ compilado, usuário sem privilégios, health check)
   e `docker/entrypoint.sh`, que semeia o volume `/dados` só na primeira vez.

@@ -429,6 +429,28 @@ def _resumir(jogos: list[dict[str, Any]], chave) -> list[dict[str, Any]]:
     return saida
 
 
+
+def conferir_jogos(jogos: Iterable[JogoFeito], banco_concursos: str | Path | None) -> dict[str, Any]:
+    """Confere jogos que não estão num caderno.db: os do app no celular, que
+    guarda o Caderno no próprio aparelho e só manda os jogos para conferir.
+    Devolve o mesmo formato de `Caderno.conferir`, e nada é gravado."""
+    base = _Concursos(banco_concursos)
+    linhas = []
+    for i, j in enumerate(jogos, 1):
+        linhas.append({
+            "id": i, "ano": j.ano, "mes": j.mes, "tipo": j.tipo, "concurso": j.concurso,
+            "dezenas": _fmt(j.dezenas), "qtd_dezenas": len(j.dezenas),
+            "valor_pago": j.valor_pago, "premio": j.premio, "observacao": j.observacao,
+        })
+    conferidos = [_conferir_jogo(j, base) for j in linhas]
+    return {
+        "jogos": conferidos,
+        "anos": sorted({j["ano"] for j in conferidos}, reverse=True),
+        "por_ano": _resumir(conferidos, lambda j: (j["ano"],)),
+        "por_mes": _resumir(conferidos, lambda j: (j["ano"], j["mes"])),
+        "total": _resumir(conferidos, lambda j: ())[0] if conferidos else None,
+    }
+
 def concursos_do_mes(caminho: str | Path, ano: int, mes: int) -> list[dict[str, Any]]:
     """Concursos do banco num mês (para escolher no formulário). Somente leitura."""
     caminho = Path(caminho)

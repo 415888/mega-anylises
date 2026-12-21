@@ -1,0 +1,203 @@
+// Aba Caderno: jogos feitos, guardados no aparelho e conferidos com o banco de concursos.
+import { motor } from '../motor.js';
+import { caderno } from '../local.js';
+import { e, pad, fmt, reais, dataBR, bola, avisar, carregando, lerDezenas, baixar, escolherArquivo, MESES } from '../util.js';
+
+export const titulo = 'Caderno';
+
+const hoje = new Date();
+let ctx, main;
+let filtroAno = 'todos';
+let editandoId = null;
+const form = { ano: hoje.getFullYear(), mes: hoje.getMonth() + 1, tipo: 'comum' };
+
+export async function render(el, app) {
+  ctx = app; main = el;
+  main.innerHTML = `
+    <section class="card" aria-label="Resumo" id="resumo">${carregando('Conferindo seus jogos…')}</section>
+    <section class="card" aria-label="Anotar jogo feito" id="anotar"></section>
+    <section class="card" aria-label="Backup">
+      <div><h2 class="h2">Backup e planilha</h2><p class="sub">Os jogos ficam só neste aparelho, no navegador. Exporte de vez em quando;
+        o CSV é o mesmo do app no PC.</p></div>
+      <div class="grade2"><button type="button" class="btn o" data-acao="exportar">Exportar CSV</button>
+        <button type="button" class="btn o" data-acao="importar">Importar CSV</button></div></section>`;
+  main.onclick = clique;
+  main.onchange = mudanca;
+  main.onsubmit = salvar;
+  desenharForm();
+  await conferir();
+}
+
+async function conferir() {
+  const todos = caderno.todos();
+  const el = document.getElementById('resumo');
+  if (!todos.length) {
+    el.innerHTML = `<div><h2 class="h2">Seus jogos</h2><p class="sub">Nenhum jogo anotado ainda. Use o formulário abaixo:
+      com o número do concurso, o caderno confere sozinho com o resultado do banco.</p></div>`;
+    return;
+  }
+  try {
+    const r = await motor.post('/api/conferir', { jogos: caderno.paraConferir(todos) });
+    if (!main.isConnected) return;
+    r.jogos.forEach((j, i) => { j.idLocal = todos[i].id; });
+    desenharResumo(r);
+  } catch (err) {
+    el.innerHTML = `<h2 class="h2">Seus jogos</h2><p class="sub">Não consegui conferir: ${e(err.message)}</p>`;
+  }
+}
+
+function desenharResumo(r) {
+  const anos = r.anos;
+  if (filtroAno !== 'todos' && !anos.includes(Number(filtroAno))) filtroAno = 'todos';
+  const jogos = r.jogos.filter((j) => filtroAno === 'todos' || j.ano === Number(filtroAno))
+    .sort((a, b) => (b.ano - a.ano) || (b.mes - a.mes) || ((b.concurso || 0) - (a.concurso || 0)));
+  const tot = filtroAno === 'todos' ? r.total : r.por_ano.find((x) => x.ano === Number(filtroAno));
+  const saldo = tot?.saldo ?? 0;
+  const situacao = (j) => {
+    if (j.situacao === 'conferido') {
+      const n = j.acertos.length;
+      const faixa = j.faixas.sena ? 'SENA!' : j.faixas.quina ? 'quina' : j.faixas.quadra ? 'quadra' : 'sem prêmio';
+      return `${n} ${n === 1 ? 'acerto' : 'acertos'} · ${faixa}`;
+    }
+    if (j.situacao === 'aguardando') return 'aguardando o sorteio';
+    return 'sem concurso: anote o número para conferir';
+  };
+  document.getElementById('resumo').innerHTML = `
+    <div class="linha"><h2 class="h2">${filtroAno === 'todos' ? 'Todos os anos' : e(filtroAno)}</h2></div>
+    <div class="fila" role="group" aria-label="Filtrar por ano">
+      ${[...anos.map(String), 'todos'].map((a) => `<button type="button" class="chip peq" data-ano="${a}" aria-pressed="${filtroAno === a}">${a === 'todos' ? 'Todos' : a}</button>`).join('')}</div>
+    <div class="grade3">
+      <div class="estat"><p>${reais(tot?.gasto)}</p><small>gasto</small></div>
+      <div class="estat"><p>${reais(tot?.premios)}</p><small>prêmios</small></div>
+      <div class="estat"><p style="color:${saldo < 0 ? '#9A2A1B' : 'var(--verde)'}">${saldo < 0 ? '−' : ''}${reais(Math.abs(saldo))}</p><small>saldo</small></div>
+    </div>
+    ${tot ? `<p class="sub">${fmt(tot.apostas_simples)} ${tot.apostas_simples === 1 ? 'aposta simples' : 'apostas simples'}. O acaso esperava ${fmt(tot.esperado.quadra, 4)} quadras e ${fmt(tot.esperado.quina, 6)} quinas; vieram ${tot.faixas.quadra} e ${tot.faixas.quina}.</p>` : ''}
+    <div class="lista">${jogos.map((j) => `
+      <div class="jogo" style="flex-direction:column;align-items:stretch">
+        <div class="linha"><b style="font-size:13px">${j.concurso ? `Concurso ${fmt(j.concurso)}` : 'Sem concurso'}${j.data_sorteio ? ` · ${dataBR(j.data_sorteio).slice(0, 5)}` : ''} · ${j.tipo === 'virada' ? 'Virada' : 'Comum'}</b>
+          <span class="sub" style="font-size:12px">${MESES[j.mes - 1].slice(0, 3)}/${j.ano}</span></div>
+        <div class="bolas esq">${(Array.isArray(j.dezenas) ? j.dezenas : String(j.dezenas).split(' ').map(Number)).map((n) => (j.acertos?.includes(n) ? bola(n, 'pp') : `<span class="bola pp vazia">${pad(n)}</span>`)).join('')}</div>
+        <div class="linha"><span class="sub" style="font-size:12px">${e(situacao(j))}</span><b style="font-size:13px">${reais(j.valor)}</b></div>
+        ${j.observacao ? `<p class="sub" style="font-size:12px">${e(j.observacao)}</p>` : ''}
+        <div class="fila"><button type="button" class="chip peq" data-editar="${e(j.idLocal)}">Editar</button>
+          <button type="button" class="chip peq" data-excluir="${e(j.idLocal)}">Excluir</button></div>
+      </div>`).join('')}</div>`;
+}
+
+async function desenharForm(j = null) {
+  const el = document.getElementById('anotar');
+  const v = j || { ano: form.ano, mes: form.mes, tipo: form.tipo, concurso: '', dezenas: [], valor_pago: '', premio: '', observacao: '' };
+  form.ano = v.ano; form.mes = v.mes; form.tipo = v.tipo;
+  el.innerHTML = `
+    <div><h2 class="h2">${j ? 'Editar jogo' : 'Anotar jogo feito'}</h2><p class="sub">Com o número do concurso, o caderno confere sozinho com o resultado do banco.</p></div>
+    <form id="f-caderno" style="display:flex;flex-direction:column;gap:12px">
+      <div class="grade2">
+        <div><label class="l" for="ano">Ano</label><input id="ano" name="ano" type="number" inputmode="numeric" min="1996" max="2100" value="${e(v.ano)}"></div>
+        <div><label class="l" for="mes">Mês</label><select id="mes" name="mes">${MESES.map((m, i) => `<option value="${i + 1}" ${v.mes === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+      </div>
+      <div><p class="l">Tipo de concurso</p><div class="fila">
+        <button type="button" class="chip" data-tipo="comum" aria-pressed="${v.tipo === 'comum'}">Comum</button>
+        <button type="button" class="chip" data-tipo="virada" aria-pressed="${v.tipo === 'virada'}">Mega da Virada</button></div></div>
+      <div><label class="l" for="conc">Concurso</label><select id="conc" name="concurso"><option value="">Ainda não sei</option></select></div>
+      <div><label class="l" for="dz">Dezenas apostadas (6 a 20)</label>
+        <input id="dz" name="dezenas" inputmode="numeric" placeholder="05 12 28 33 41 57" value="${e((v.dezenas || []).map(pad).join(' '))}">
+        <button type="button" class="chip peq" style="margin-top:6px" data-acao="da-cartela">Usar as dezenas da cartela</button></div>
+      <div class="grade2">
+        <div><label class="l" for="vp">Valor pago (R$)</label><input id="vp" name="valor_pago" inputmode="decimal" value="${e(v.valor_pago ?? '')}"></div>
+        <div><label class="l" for="pr">Prêmio (R$)</label><input id="pr" name="premio" inputmode="decimal" value="${e(v.premio ?? '')}"></div>
+      </div>
+      <div><label class="l" for="obs">Anotação</label><input id="obs" name="observacao" maxlength="500" value="${e(v.observacao ?? '')}"></div>
+      <div class="grade2">${j ? '<button type="button" class="btn o" data-acao="cancelar">Cancelar</button>' : ''}
+        <button type="submit" class="btn" ${j ? '' : 'style="grid-column:1/-1"'}>${j ? 'Salvar alterações' : 'Salvar no caderno'}</button></div>
+    </form>`;
+  await carregarConcursos(v.concurso);
+}
+
+async function carregarConcursos(escolhido) {
+  const sel = document.getElementById('conc');
+  if (!sel) return;
+  try {
+    const r = await motor.get(`/api/concursos-do-mes?ano=${form.ano}&mes=${form.mes}`);
+    const lista = r.concursos.filter((c) => (form.tipo === 'virada' ? c.virada : true)).reverse();
+    sel.innerHTML = `<option value="">Ainda não sei / sorteio futuro</option>${lista.map((c) => `<option value="${c.numero}" ${Number(escolhido) === c.numero ? 'selected' : ''}>${c.numero} · ${dataBR(c.data).slice(0, 5)}${c.virada ? ' · Virada' : ''}</option>`).join('')}`;
+    if (escolhido && !lista.some((c) => c.numero === Number(escolhido))) {
+      sel.insertAdjacentHTML('beforeend', `<option value="${Number(escolhido)}" selected>${Number(escolhido)}</option>`);
+    }
+  } catch { /* fica só "ainda não sei" */ }
+}
+
+const lerValor = (t) => {
+  t = String(t || '').replace('R$', '').trim();
+  if (!t) return null;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  const n = Number(t);
+  return Number.isNaN(n) ? null : n;
+};
+
+async function salvar(ev) {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const jogo = {
+    ano: f.get('ano'), mes: f.get('mes'), tipo: form.tipo, concurso: f.get('concurso') || null,
+    dezenas: lerDezenas(f.get('dezenas')), valor_pago: lerValor(f.get('valor_pago')),
+    premio: lerValor(f.get('premio')), observacao: f.get('observacao') || null,
+  };
+  try {
+    if (editandoId) { caderno.atualizar(editandoId, jogo); avisar('Jogo atualizado.'); } else { caderno.adicionar(jogo); avisar('Anotado no caderno.'); }
+    editandoId = null;
+    await desenharForm();
+    await conferir();
+    document.getElementById('resumo').scrollIntoView({ behavior: 'smooth' });
+  } catch (err) {
+    avisar(err.message);
+  }
+}
+
+async function clique(ev) {
+  const a = ev.target.closest('[data-ano]');
+  if (a) { filtroAno = a.dataset.ano; await conferir(); return; }
+  const t = ev.target.closest('[data-tipo]');
+  if (t) {
+    form.tipo = t.dataset.tipo;
+    t.parentElement.querySelectorAll('[data-tipo]').forEach((c) => c.setAttribute('aria-pressed', String(c === t)));
+    await carregarConcursos(document.getElementById('conc')?.value);
+    return;
+  }
+  const ed = ev.target.closest('[data-editar]');
+  if (ed) {
+    const j = caderno.todos().find((x) => x.id === ed.dataset.editar);
+    if (j) { editandoId = j.id; await desenharForm(j); document.getElementById('anotar').scrollIntoView({ behavior: 'smooth' }); }
+    return;
+  }
+  const ex = ev.target.closest('[data-excluir]');
+  if (ex) {
+    if (ex.dataset.confirmar !== '1') { ex.dataset.confirmar = '1'; ex.textContent = 'Toque de novo para excluir'; return; }
+    caderno.remover(ex.dataset.excluir);
+    avisar('Jogo excluído.');
+    await conferir();
+    return;
+  }
+  const acao = ev.target.closest('[data-acao]')?.dataset.acao;
+  if (acao === 'da-cartela') {
+    const sel = ctx.sel;
+    if (sel.length < 6) avisar('Marque de 6 a 20 dezenas na cartela, em Jogar.');
+    else document.getElementById('dz').value = sel.map(pad).join(' ');
+  } else if (acao === 'cancelar') { editandoId = null; await desenharForm(); }
+  else if (acao === 'exportar') {
+    if (!caderno.todos().length) { avisar('O caderno está vazio.'); return; }
+    baixar(`caderno-mega-sena-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${caderno.exportarCSV()}`, 'text/csv');
+  } else if (acao === 'importar') {
+    const texto = await escolherArquivo('.csv,text/csv');
+    if (texto == null) return;
+    try { avisar(`${caderno.importarCSV(texto)} jogos importados.`); await conferir(); } catch (err) { avisar(err.message, 6000); }
+  }
+}
+
+async function mudanca(ev) {
+  const t = ev.target;
+  if (t.id === 'ano' || t.id === 'mes') {
+    form.ano = Number(document.getElementById('ano').value) || form.ano;
+    form.mes = Number(document.getElementById('mes').value) || form.mes;
+    await carregarConcursos();
+  }
+}

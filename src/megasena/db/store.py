@@ -167,6 +167,75 @@ def ler_ultimo_sorteio(caminho: str | Path) -> dict[str, Any] | None:
     return {"numero": row[0], "data": row[1], "dezenas": list(row[2:8])}
 
 
+
+def ler_resultado(caminho: str | Path, numero: int | None = None) -> dict[str, Any] | None:
+    """Um concurso com o rateio por faixa (o mais recente, sem `numero`). Só leitura.
+
+    Usado pelo cartão "Último resultado" e pelo "Próximo sorteio" do app no
+    celular: ganhadores e prêmio de sena, quina e quadra, se acumulou e a
+    estimativa do concurso seguinte, quando a Caixa informou.
+    """
+    caminho = Path(caminho)
+    if not caminho.exists():
+        return None
+    con = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        sql = ("SELECT numero, data_sorteio, d1, d2, d3, d4, d5, d6, acumulado,"
+               " valor_estimado_proximo, valor_acumulado_proximo, local_sorteio FROM concurso")
+        if numero is None:
+            row = con.execute(sql + " ORDER BY numero DESC LIMIT 1").fetchone()
+        else:
+            row = con.execute(sql + " WHERE numero = ?", (int(numero),)).fetchone()
+        if row is None:
+            return None
+        rateio = con.execute(
+            "SELECT faixa, ganhadores, valor_premio FROM rateio WHERE concurso = ? ORDER BY faixa",
+            (row[0],)).fetchall()
+    except sqlite3.OperationalError:
+        return None
+    finally:
+        con.close()
+    nomes = {1: "sena", 2: "quina", 3: "quadra"}
+    return {
+        "numero": row[0],
+        "data": row[1],
+        "dezenas": list(row[2:8]),
+        "acumulado": None if row[8] is None else bool(row[8]),
+        "estimativa_proximo": row[9],
+        "acumulado_proximo": row[10],
+        "local": row[11],
+        "rateio": [{"faixa": nomes.get(f, str(f)), "ganhadores": g, "premio": v}
+                   for f, g, v in rateio],
+    }
+
+
+def ler_resumo_banco(caminho: str | Path) -> dict[str, Any] | None:
+    """Tamanho do banco para a tela de Dados: total, último, sorteios no ano do
+    último concurso e quantos vieram (ou foram conferidos) com a Caixa."""
+    caminho = Path(caminho)
+    if not caminho.exists():
+        return None
+    con = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        total, primeiro, ultimo, data = con.execute(
+            "SELECT COUNT(*), MIN(numero), MAX(numero), MAX(data_sorteio) FROM concurso"
+        ).fetchone()
+        if not total:
+            return None
+        ano = int(data[:4])
+        no_ano = con.execute("SELECT COUNT(*) FROM concurso WHERE substr(data_sorteio, 1, 4) = ?",
+                             (f"{ano:04d}",)).fetchone()[0]
+        caixa = con.execute("SELECT COUNT(*) FROM concurso WHERE fonte = 'caixa-api'").fetchone()[0]
+    except sqlite3.OperationalError:
+        return None
+    finally:
+        con.close()
+    return {
+        "total": total, "primeiro": primeiro, "ultimo": ultimo, "data_ultimo": data,
+        "ano": ano, "sorteios_no_ano": no_ano, "da_caixa": caixa,
+        "faltando": (ultimo - primeiro + 1) - total,
+    }
+
 _SQL_BIN = ("SELECT valor, bin, x1, x2, x3, x4, x5, x6, cartoes, valida, troca_para "
             "FROM qmaternion_bin ORDER BY valor")
 

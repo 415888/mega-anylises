@@ -28,3 +28,6 @@ data/caderno.db
 
 # Segredos do servidor (docker compose)
 .env
+
+# Site estático do app no celular — regerado por `run.py pwa construir`
+dist-pwa/
