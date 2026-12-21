@@ -73,6 +73,20 @@ TIMEOUT_NATIVO = int(os.environ.get("MEGASENA_TIMEOUT", "600"))
 WEB_HOST = os.environ.get("MEGASENA_HOST", "127.0.0.1")
 WEB_PORT = int(os.environ.get("MEGASENA_PORT", "8000"))
 
+# ---------------------------------------------------------------------------
+# Modo servidor (app na nuvem para o celular). Tudo desligado por padrão:
+# sem estas variáveis o app local continua exatamente como antes.
+# ---------------------------------------------------------------------------
+# 1 = produção: esconde /api/docs e /api/openapi.json.
+PRODUCAO = os.environ.get("MEGASENA_PRODUCAO", "0") == "1"
+# 1 = app aberto a quem tiver o endereço: bloqueia as rotas que gravam no
+# servidor (Caderno, Salvos, importar planilha, trocar o motor). No app
+# público, o Caderno e os Salvos ficam guardados no aparelho de cada pessoa.
+PUBLICO = os.environ.get("MEGASENA_PUBLICO", "0") == "1"
+# Limites das rotas pesadas. 0 = sem limite (padrão do app local).
+MAX_SIMULACAO = int(os.environ.get("MEGASENA_MAX_SIMULACAO", "0"))
+PESADAS_SIMULTANEAS = int(os.environ.get("MEGASENA_PESADAS_SIMULTANEAS", "0"))
+
 
 def garantir_diretorios() -> None:
     for d in (DATA_DIR, PLANILHAS_DIR, BUILD_DIR, OUTPUT_DIR):

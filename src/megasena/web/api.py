@@ -37,6 +37,13 @@ from ..core.models import ResultadoBusca
 from ..core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
 from ..engine import MegaSenaEngine
 from .. import roleta
+from .producao import (
+    ROTAS_PESADAS,
+    ConfigServidor,
+    FilaPesada,
+    ServidorOcupado,
+    bloqueada_no_publico,
+)
 
 ESTATICOS = Path(__file__).resolve().parent / "static"
 
@@ -254,20 +261,54 @@ def _serializar_busca(
 
 
 def criar_app(
-    engine: MegaSenaEngine | None = None, frequencia_do_banco: bool = True
+    engine: MegaSenaEngine | None = None,
+    frequencia_do_banco: bool = True,
+    servidor: ConfigServidor | None = None,
 ) -> FastAPI:
-    """`frequencia_do_banco=False` mantém a tabela fixa de 2025 (testes)."""
+    """`frequencia_do_banco=False` mantém a tabela fixa de 2025 (testes).
+
+    `servidor` liga os ajustes do modo servidor (`web/producao.py`); sem ele,
+    valem as variáveis de ambiente, que por padrão deixam tudo desligado.
+    """
     motor = engine or MegaSenaEngine()
     if frequencia_do_banco:
         motor.sincronizar_frequencia(config.ARQUIVO_DB)
+    cfg = servidor or ConfigServidor.do_ambiente()
 
     app = FastAPI(
         title="Mega-Sena",
         description="Análise combinatória e estatística — API local",
         version="2.1.0",
-        docs_url="/api/docs",
-        openapi_url="/api/openapi.json",
+        docs_url=None if cfg.producao else "/api/docs",
+        redoc_url=None if cfg.producao else "/redoc",
+        openapi_url=None if cfg.producao else "/api/openapi.json",
     )
+    app.state.fila_pesada = FilaPesada(cfg.pesadas_simultaneas, cfg.espera_fila)
+
+    @app.middleware("http")
+    async def _modo_publico(request, call_next):
+        if cfg.publico and bloqueada_no_publico(request.method, request.url.path):
+            return JSONResponse(
+                {"detail": "no app público esta função fica no seu aparelho, não no servidor"},
+                status_code=403,
+            )
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def _fila_pesada(request, call_next):
+        if request.url.path not in ROTAS_PESADAS:
+            return await call_next(request)
+        try:
+            async with request.app.state.fila_pesada.vaga():
+                return await call_next(request)
+        except ServidorOcupado as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=503,
+                                headers={"Retry-After": "10"})
+
+    @app.get("/api/saude")
+    def saude() -> dict[str, Any]:
+        """Health check do servidor: responde rápido e não grava nada."""
+        return {"ok": True, "versao": app.version, "banco": config.ARQUIVO_DB.exists()}
 
     @app.middleware("http")
     async def _frequencia_do_ano(request, call_next):
@@ -380,6 +421,11 @@ def criar_app(
 
     @app.post("/api/simulate")
     def simular(pedido: PedidoSimulacao) -> dict[str, Any]:
+        if cfg.max_simulacao and pedido.n > cfg.max_simulacao:
+            raise HTTPException(
+                status_code=422,
+                detail=f"no servidor a simulação vai até {cfg.max_simulacao:,} jogos".replace(",", "."),
+            )
         pesos = None
         if pedido.ano is not None:
             from ..inferencia.por_ano import anos_disponiveis, pesos_do_ano

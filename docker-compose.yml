@@ -1,0 +1,72 @@
+# =====================================================================
+# App Mega-Sena no servidor: app + HTTPS automático (+ backup opcional).
+#
+#   cp .env.exemplo .env        # preencha o domínio e os limites
+#   docker compose up -d --build
+#   docker compose --profile backup up -d        # liga o backup contínuo
+#   docker compose --profile atualizacao up -d   # busca concursos novos na Caixa
+#
+# Detalhes em docs/SERVIDOR.md. No PC, para testar sem domínio:
+#   docker compose up --build app     e abra http://localhost:8000
+# =====================================================================
+services:
+  app:
+    build: .
+    image: megasena:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MEGASENA_PRODUCAO: ${MEGASENA_PRODUCAO:-1}
+      MEGASENA_PUBLICO: ${MEGASENA_PUBLICO:-1}
+    volumes:
+      - dados:/dados
+    # só o Caddy fala com o app; no PC a porta fica em 127.0.0.1
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_dados:/data
+      - caddy_config:/config
+
+  # Busca na Caixa os concursos que faltam a cada 6 horas. A API da Caixa só
+  # responde a acessos do Brasil: use num servidor brasileiro (ex.: Oracle em
+  # São Paulo). Fora do Brasil ela devolve 403 e o app segue com o banco atual.
+  atualizador:
+    image: megasena:local
+    profiles: [atualizacao]
+    restart: unless-stopped
+    depends_on: [app]
+    env_file: .env
+    volumes:
+      - dados:/dados
+    command: >
+      sh -c 'while true; do python run.py db atualizar || echo "[atualizador] falhou, tento de novo em 6 h";
+             sleep 21600; done'
+
+  # Backup contínuo do banco de concursos para um
+  # storage compatível com S3: Oracle Object Storage, Cloudflare R2, AWS S3...
+  litestream:
+    image: litestream/litestream:0.3
+    profiles: [backup]
+    restart: unless-stopped
+    depends_on: [app]
+    env_file: .env
+    command: replicate
+    volumes:
+      - dados:/dados
+      - ./docker/litestream.yml:/etc/litestream.yml:ro
+
+volumes:
+  dados:
+  caddy_dados:
+  caddy_config:
