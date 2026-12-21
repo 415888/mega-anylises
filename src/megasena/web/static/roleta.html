@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roleta Qmaternion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b3a2c;--bg2:#0f4a38;--ink:#f3efe2;--mut:#b9c9bf;--gold:#d9b23a;--line:#2d6a54}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1{font:800 clamp(30px,5vw,46px)/1.05 Outfit,sans-serif;margin:0 0 6px}
+h2{font:700 20px/1.2 Outfit,sans-serif;margin:0 0 10px}
+p{margin:0 0 10px;max-width:68ch}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 18px 40px}
+.lead{color:var(--mut)}
+.main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:14px}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.stage{background:radial-gradient(circle at 50% 45%,#13624a 0,#0b3a2c 70%);border:2px solid var(--gold);border-radius:22px;padding:10px;position:relative}
+svg#wheel{width:100%;height:auto;display:block;touch-action:manipulation}
+.ring{cursor:pointer}
+.ring:focus{outline:none}.ring:focus-visible path{stroke:#fff;stroke-width:2.5}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+button,select{font:600 16px Inter,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#145a44;color:var(--ink);padding:8px 14px;cursor:pointer}
+button:hover{background:#1a6b52}button:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.go{background:var(--gold);color:#1d1a0c;border-color:var(--gold)}
+button.go:hover{background:#e9c55a}
+button.sm{min-height:36px;min-width:36px;padding:4px 8px;font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.res{font:800 64px/1 Outfit,sans-serif;color:var(--gold)}
+.calc{font-family:ui-monospace,Consolas,monospace;font-size:15px;color:var(--mut);overflow-wrap:anywhere}
+ol.order{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+ol.order li{display:flex;gap:8px;align-items:center;background:#0c4031;border-radius:10px;padding:4px 6px}
+.dot{width:18px;height:18px;border-radius:50%;flex:none;border:2px solid #0008}
+.nm{flex:1;font-weight:600}
+.chip{display:inline-block;padding:2px 9px;border-radius:999px;background:#0c4031;margin:2px;font-size:14px}
+.chip.on{background:var(--gold);color:#1d1a0c;font-weight:700}
+.bars{display:flex;align-items:flex-end;gap:2px;height:130px;margin:8px 0 4px;border-bottom:1px solid var(--line)}
+.bars div{flex:1;background:var(--gold);border-radius:2px 2px 0 0}
+.bars div.lo{background:#e07a5f}
+.ax{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+.note{font-size:14px;color:var(--mut)}
+.bin{margin-top:8px;font-size:14px;color:var(--mut)}.bin code{font:700 20px ui-monospace,Consolas,monospace;color:var(--ink);letter-spacing:.08em;margin:0 6px}
+.tab{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;margin-top:10px}
+.tl{display:flex;gap:8px;align-items:center;padding:3px 8px;border-radius:8px;background:#0c4031;font-size:14px}.tl code{font:600 14px ui-monospace,Consolas,monospace;letter-spacing:.06em}.tl span{margin-left:auto;color:var(--mut)}.tl.f{background:#5a2320}.tl.on{background:var(--gold);color:#1d1a0c;font-weight:700}.tl.on span{color:#1d1a0c}
+.game{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ball{width:46px;height:46px;border-radius:50%;background:#f3efe2;color:#0b3a2c;display:grid;place-items:center;font:800 19px Outfit,sans-serif}
+label{font-size:15px}
+.ask{background:#0c4031;border-radius:12px;padding:12px;margin-top:10px}
+.cardnums{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0}
+.cardnums span{font:600 13px ui-monospace,Consolas,monospace;background:#145a44;border-radius:5px;padding:2px 5px}
+[hidden]{display:none!important}
+.ball.x{outline:3px solid #e07a5f;outline-offset:2px;opacity:.55;text-decoration:line-through}
+.topo{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.topo a{color:var(--gold);font-weight:600;text-decoration:none}.topo a:hover{text-decoration:underline}
+.regras{margin-top:10px}
+.aviso{border-radius:10px;padding:10px 12px;font-size:15px;margin-top:8px}
+.aviso.ok{background:#1f5c3c;border:1px solid #3aa865}
+.aviso.erro{background:#5a2320;border:1px solid #e07a5f}
+body.embed .topo{display:none}body.embed .wrap{padding-top:4px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="topo"><a href="/">← Voltar ao app Mega-Sena</a><span class="note">versão 2.1</span></div>
+<h1>Roleta Qmaternion</h1>
+<p class="lead">Cada polígono é uma cartela. As faces coloridas mostram o peso da cartela e as faces escuras são furos. Sob o ponteiro dourado, a soma dos pesos visíveis forma a dezena: Q = 32X1 + 1X2 + 16X3 + 2X4 + 8X5 + 4X6.</p>
+
+<div class="main">
+ <div>
+  <div class="stage"><svg id="wheel" viewBox="-210 -222 420 432" role="img" aria-label="Polígonos sobrepostos da roleta"></svg></div>
+  <p class="note" style="margin-top:8px">Clique numa camada para girá-la um passo (ou use Tab e Enter). O resultado lê o setor sob o ponteiro.</p>
+ </div>
+ <div>
+  <div class="panel">
+   <div class="row" style="justify-content:space-between;align-items:flex-end">
+    <div><div class="note">Número sob o ponteiro</div><div class="res" id="res">–</div></div>
+    <div class="row"><button class="go" id="spin">Girar a roleta</button><button id="game">Sortear jogo</button></div>
+   </div>
+   <div class="bin">BIN (X1..X6) <code id="bin">––––––</code> <span class="note" id="binsrc"></span></div>
+   <div class="calc" id="calc"></div>
+   <div id="valid" class="note"></div>
+   <div class="game" id="balls"></div>
+   <div class="regras" id="regrasBox">
+    <div class="row" id="regraSel">
+     <label>Regras da cartela <select id="regra"><option value="">Só as pétreas</option></select></label>
+     <label id="impLbl" hidden>Ímpares <select id="imp"><option value="">—</option><option>0</option><option>1</option><option>2</option><option selected>3</option></select></label>
+     <label id="priLbl" hidden>Primos <select id="pri"><option value="" selected>—</option><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+    </div>
+    <p class="note" id="regraInfo" hidden>Usando as regras escolhidas na aba Jogar.</p>
+    <div id="regrasRes" aria-live="polite"></div>
+    <div class="row" id="refazer" hidden style="margin-top:8px"><button class="go" id="regirar">Girar de novo as marcadas</button><button id="ateAprovar">Repetir até aprovar</button></div>
+    <div class="row" id="levarBox" hidden style="margin-top:8px"><button id="levar">Levar o jogo para a aba Jogar</button></div>
+   </div>
+  </div>
+
+  <div class="panel">
+   <h2>Ordem das cartelas</h2>
+   <p class="note">A primeira fica por fora e a última no centro. Use as setas para trocar a ordem.</p>
+   <div class="row" style="margin-bottom:10px">
+    <button class="sm" data-p="q" style="padding:4px 12px">Qmaternion</button>
+    <button class="sm" data-p="c" style="padding:4px 12px">Crescente</button>
+    <button class="sm" data-p="d" style="padding:4px 12px">Decrescente</button>
+    <button class="sm" data-p="r" style="padding:4px 12px">Embaralhar</button>
+   </div>
+   <ol class="order" id="order"></ol>
+  </div>
+
+  <div class="panel">
+   <h2>Forma da roleta</h2>
+   <div class="row">
+    <label>Lados do polígono <select id="sides"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></label>
+    <label>Faces com peso <select id="fill"><option value="half" selected>Metade (honesta)</option><option value="one">Só uma (como a placa do vídeo)</option></select></label>
+    <label>Quando cair fora (0, 61–63) <select id="out"><option value="map" selected>Trocar: 0→1, 61→2, 62→3, 63→4</option><option value="again">Girar de novo</option></select></label>
+   </div>
+   <p class="note" style="margin-top:8px" id="fairtxt"></p>
+  </div>
+ </div>
+</div>
+
+<div class="main">
+ <div class="panel">
+  <h2>Adivinhar o número pensado</h2>
+  <p>Pense numa dezena de 1 a 60. Para cada cartela, na ordem escolhida, responda se o número está nela. A roleta gira cada camada até o ponteiro mostrar o peso (sim) ou um furo (não).</p>
+  <button id="startAsk">Começar</button>
+  <div id="ask"></div>
+ </div>
+ <div class="panel">
+  <h2>A roleta é honesta? Monte Carlo</h2>
+  <p>Gira a roleta muitas vezes sem animação. Resultados 0, 61, 62 e 63 seguem a regra escolhida em "Forma da roleta" (trocar ou girar de novo). Depois compara a contagem de 1 a 60 com a distribuição uniforme (qui-quadrado, 59 graus de liberdade).</p>
+  <div class="row"><select id="nsim"><option>6000</option><option selected>60000</option><option>300000</option></select><button id="mc">Rodar simulação</button></div>
+  <div class="bars" id="bars"></div>
+  <div class="ax"><span>1</span><span>30</span><span>60</span></div>
+  <p class="note" id="mcout" style="margin-top:8px"></p>
+ </div>
+</div>
+<div class="panel" style="margin-top:24px">
+ <h2>Tabela BIN (Deixis ad Oculus)</h2>
+ <p>Cada valor de 0 a 63 com os bits na ordem X1..X6 (pesos 32, 1, 16, 2, 8, 4): 1 = 010000, 2 = 000100, 23 = 011101. Lida da tabela <code>qmaternion_bin</code> do banco <code>data/megasena.db</code>. A roleta lê o BIN sob o ponteiro e busca a dezena aqui; os fantasmas, em vermelho, mostram para onde vão na regra de troca.</p>
+ <div class="tab" id="tab"></div>
+</div>
+<p class="note">Lembrete do projeto: a roleta é uma forma visual de gerar dezenas ao acaso e de estudar os bits. Ela não prevê sorteios.</p>
+</div>
+
+<script>
+{
+const COL={32:'#d64545',1:'#3aa865',16:'#8a5cd6',2:'#3b82d6',8:'#e88a2d',4:'#2bb3b3'};
+const NAME={32:'X1',1:'X2',16:'X3',2:'X4',8:'X5',4:'X6'};
+const PRE={q:[32,1,16,2,8,4],c:[1,2,4,8,16,32],d:[32,16,8,4,2,1]};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let S={order:PRE.q.slice(),sides:6,fill:'half',out:'map',rot:{32:1,1:0,16:0,2:0,8:1,4:0}};
+const $=i=>document.getElementById(i);
+const svg=$('wheel');
+const filled=(k,n,f)=>f==='half'?k%2===0:k===0;
+const mod=(a,n)=>((a%n)+n)%n;
+let ang={};// current visual angle per weight (deg)
+function under(w){return mod(-(S.rot[w]||0),S.sides)}
+function shown(w){return filled(under(w),S.sides,S.fill)?w:0}
+function total(){return S.order.reduce((a,w)=>a+shown(w),0)}
+const MAP={0:1,61:2,62:3,63:4};
+const BITS=[32,1,16,2,8,4];
+const binDe=t=>BITS.map(w=>Math.floor(t/w)%2).join('');
+let TAB=Array.from({length:64},(_,v)=>({valor:v,bin:binDe(v),valida:v>=1&&v<=60,troca:MAP[v]??null}));
+let PORBIN=new Map(TAB.map(l=>[l.bin,l]));
+let FONTE='calculada';
+function final(t){const l=PORBIN.get(binDe(t));return l.valida?l.valor:(S.out==='map'?l.troca:null)}
+function poly(r,n,a0){const p=[];for(let k=0;k<n;k++){const a=(a0+k*360/n)*Math.PI/180;p.push([r*Math.cos(a),r*Math.sin(a)])}return p}
+function draw(){
+ const n=S.sides,L=S.order.length,step=360/n,R0=198,band=Math.min(26,150/L);
+ let h='';
+ S.order.forEach((w,i)=>{
+  const ro=R0-i*band, ri=ro-band+2;
+  const vo=poly(ro,n,-90-step/2), vi=poly(ri,n,-90-step/2);
+  let g='';
+  for(let k=0;k<n;k++){
+   const a=vo[k],b=vo[(k+1)%n],c=vi[(k+1)%n],d=vi[k];
+   const on=filled(k,n,S.fill);
+   g+=`<path d="M${a}L${b}L${c}L${d}Z" fill="${on?COL[w]:'#062219'}" stroke="#0b3a2c" stroke-width="1.5"/>`;
+   if(on){const ca=(-90+k*step)*Math.PI/180,rr=(ro+ri)/2*Math.cos(Math.PI/n);
+    g+=`<text x="${(rr*Math.cos(ca)).toFixed(1)}" y="${(rr*Math.sin(ca)).toFixed(1)}" fill="#fff" font-family="Outfit" font-weight="800" font-size="${Math.min(15,band*.6)}" text-anchor="middle" dominant-baseline="central" transform="rotate(${-90+k*step+90} ${(rr*Math.cos(ca)).toFixed(1)} ${(rr*Math.sin(ca)).toFixed(1)})">${w}</text>`}
+  }
+  const a=ang[w]??(S.rot[w]||0)*step;
+  h+=`<g class="ring" tabindex="0" role="button" aria-label="Cartela ${NAME[w]}, peso ${w}: girar um passo" data-w="${w}" transform="rotate(${a})">${g}</g>`;
+ });
+ const rc=R0-L*band-4;
+ h+=`<circle r="${Math.max(rc,24)}" fill="#0b3a2c" stroke="#d9b23a" stroke-width="2"/><text id="ctr" y="2" fill="#d9b23a" font-family="Outfit" font-weight="800" font-size="${Math.max(rc,24)*.7}" text-anchor="middle" dominant-baseline="central">–</text>`;
+ {const vo=poly(R0+3,n,-90-step/2),vi=poly(Math.max(rc,24),n,-90-step/2);h+=`<path d="M${vo[0]}L${vo[1]}L${vi[1]}L${vi[0]}Z" fill="none" stroke="#d9b23a" stroke-width="3" stroke-linejoin="round"/><path d="M-11,-218 L11,-218 L0,-200 Z" fill="#d9b23a"/>`}
+ svg.innerHTML=h;
+ svg.querySelectorAll('.ring').forEach(el=>{
+  const go=()=>{const w=+el.dataset.w;turn(w,1)};
+  el.addEventListener('click',go);
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}});
+ });
+ readout();
+}
+function readout(){
+ const t=total(),parts=S.order.map(w=>shown(w));
+ const b=binDe(t);$('bin').textContent=b;$('binsrc').textContent=`linha ${t} da tabela BIN ${FONTE==='banco'?'do banco':'(calculada)'}`;
+ document.querySelectorAll('.tl').forEach(e=>e.classList.toggle('on',+e.dataset.v===t));
+ const f=final(t),shownv=f??t;$('res').textContent=shownv;const c=$('ctr');if(c)c.textContent=shownv;
+ $('calc').textContent=S.order.map((w,i)=>`${NAME[w]}=${parts[i]?1:0}`).join(' ')+'  →  '+(parts.filter(x=>x).join(' + ')||'0')+' = '+t;
+ $('valid').textContent=t>=1&&t<=60?'Dezena válida.':f!=null?`Caiu em ${t}, fora da Mega-Sena: pela regra de troca, ${t} vira ${f}.`:`Fora da Mega-Sena (${t}): gire de novo.`;
+}
+function setAngles(){S.order.forEach(w=>ang[w]=(S.rot[w]||0)*360/S.sides)}
+function animate(targets,dur,done){
+ if(reduce){setAngles();draw();done&&done();return}
+ const start={},t0=performance.now();
+ S.order.forEach(w=>start[w]=ang[w]??0);
+ const f=now=>{let all=true;
+  S.order.forEach((w,i)=>{const d=dur+i*180,p=Math.min(1,(now-t0)/d),e=1-Math.pow(1-p,3);
+   ang[w]=start[w]+(targets[w]-start[w])*e;if(p<1)all=false;
+   const el=svg.querySelector(`.ring[data-w="${w}"]`);el&&el.setAttribute('transform',`rotate(${ang[w]})`)});
+  if(!all)requestAnimationFrame(f);else{readout();done&&done()}};
+ requestAnimationFrame(f);
+}
+function turn(w,k){S.rot[w]=(S.rot[w]||0)+k;const tg={};S.order.forEach(x=>tg[x]=(S.rot[x]||0)*360/S.sides);animate(tg,350);readout();save()}
+let busy=false;
+function spin(done){
+ if(busy)return;busy=true;const n=S.sides,tg={};
+ S.order.forEach(w=>{const r=Math.floor(Math.random()*n);const cur=S.rot[w]||0;const curm=mod(cur,n);let delta=r-curm;if(delta<=0)delta+=n;S.rot[w]=cur+delta+n*(2+Math.floor(Math.random()*2));tg[w]=S.rot[w]*360/n});
+ $('res').textContent='…';if($('ctr'))$('ctr').textContent='…';$('calc').textContent='girando…';$('valid').textContent='';
+ animate(tg,1600,()=>{busy=false;save();done&&done(final(total()))});
+}
+const EMB=window.parent!==window&&typeof window.parent.levarJogoParaJogar==='function';
+let JOGO=[],INTERF=[],RODADA=0;
+const dd=n=>String(n).padStart(2,'0');
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function showBalls(){const x=new Set(INTERF);$('balls').innerHTML=JOGO.slice().sort((a,b)=>a-b).map(n=>`<div class="ball${x.has(n)?' x':''}"${x.has(n)?' title="interfere nas regras da cartela"':''}>${dd(n)}</div>`).join('');altura()}
+function limpar(){JOGO=[];INTERF=[];RODADA=0;$('regrasRes').innerHTML='';$('refazer').hidden=true;$('levarBox').hidden=true;showBalls()}
+function completar(fim){const next=()=>spin(t=>{if(t!=null&&!JOGO.includes(t))JOGO.push(t);showBalls();if(JOGO.length<6)setTimeout(next,reduce?0:250);else fim()});next()}
+function paramsRegras(){
+ if(EMB&&typeof window.parent.paramsRegras==='function'){try{return window.parent.paramsRegras()}catch(e){}}
+ const r=$('regra').value,p={regra_opcional:r||null};
+ if(r==='impares'){if($('imp').value!=='')p.impares=+$('imp').value;if($('pri').value!=='')p.primos=+$('pri').value;if(p.impares===undefined&&p.primos===undefined)p.regra_opcional=null}
+ return p}
+async function aplicarRegras(auto){
+ RODADA++;let r;
+ try{const resp=await fetch('/api/roleta/validar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dezenas:JOGO,...paramsRegras()})});if(!resp.ok)throw new Error(resp.status);r=await resp.json()}
+ catch(e){$('regrasRes').innerHTML='<div class="aviso erro">Não consegui aplicar as regras: o app web precisa estar rodando (python run.py web).</div>';$('valid').textContent='Jogo completo: 6 dezenas diferentes.';$('levarBox').hidden=!EMB;altura();return}
+ INTERF=r.ok?[]:r.interferem;showBalls();$('valid').textContent='Jogo completo: 6 dezenas diferentes.';
+ if(r.ok){$('regrasRes').innerHTML=`<div class="aviso ok"><b>Rodada ${RODADA}: aprovado pelas regras da cartela.</b></div>`;$('refazer').hidden=true;$('levarBox').hidden=!EMB;altura();return}
+ const n=INTERF.length,lista=INTERF.slice().sort((a,b)=>a-b).map(dd).join(', ');
+ $('regrasRes').innerHTML=`<div class="aviso erro"><b>Rodada ${RODADA}: reprovado.</b> ${esc(r.motivo)}<br>${n===1?'A dezena que interfere é':'As dezenas que interferem são'} <b>${lista}</b> (riscada${n===1?'':'s'}). Gire a roleta de novo para dar chance a outra${n===1?'':'s'} dezena${n===1?'':'s'}.</div>`;
+ $('regirar').textContent=n===1?'Girar de novo a dezena marcada':`Girar de novo as ${n} marcadas`;
+ $('refazer').hidden=false;$('levarBox').hidden=true;altura();
+ if(auto&&RODADA<50)setTimeout(()=>regirar(true),reduce?0:500)}
+function regirar(auto){if(busy||!INTERF.length)return;const sai=new Set(INTERF);JOGO=JOGO.filter(n=>!sai.has(n));INTERF=[];showBalls();$('refazer').hidden=true;completar(()=>aplicarRegras(auto))}
+$('spin').addEventListener('click',()=>{limpar();spin()});
+$('game').addEventListener('click',()=>{if(busy)return;limpar();completar(()=>aplicarRegras(false))});
+$('regirar').addEventListener('click',()=>regirar(false));
+$('ateAprovar').addEventListener('click',()=>regirar(true));
+$('levar').addEventListener('click',()=>window.parent.levarJogoParaJogar(JOGO.slice()));
+$('regra').addEventListener('change',()=>{const i=$('regra').value==='impares';$('impLbl').hidden=!i;$('priLbl').hidden=!i});
+function altura(){const f=window.frameElement;if(f)f.style.height=(document.body.offsetHeight+16)+'px'}
+function renderOrder(){
+ $('order').innerHTML=S.order.map((w,i)=>`<li><span class="dot" style="background:${COL[w]}"></span><span class="nm">${i+1}. Cartela ${NAME[w]} (peso ${w})</span><button class="sm" data-up="${i}" aria-label="Subir ${NAME[w]}">↑</button><button class="sm" data-dn="${i}" aria-label="Descer ${NAME[w]}">↓</button></li>`).join('');
+}
+$('order').addEventListener('click',e=>{const u=e.target.dataset.up,d=e.target.dataset.dn;let i=u??d;if(i==null)return;i=+i;const j=u!=null?i-1:i+1;if(j<0||j>=S.order.length)return;[S.order[i],S.order[j]]=[S.order[j],S.order[i]];renderOrder();draw();save()});
+document.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{const p=b.dataset.p;S.order=p==='r'?S.order.slice().sort(()=>Math.random()-.5):PRE[p].slice();renderOrder();draw();save()}));
+function fairText(){const n=S.sides,p=S.fill==='half'?Math.ceil(n/2)/n:1/n;
+ const ex=S.out==='map'?' Com a troca, 1, 2, 3 e 4 ganham uma segunda combinação cada: saem com chance 2/64, o dobro das outras dezenas (1/64).':'';
+ $('fairtxt').textContent=S.fill==='half'?(n%2?`Com ${n} lados a metade não é exata: cada cartela mostra o peso em ${Math.ceil(n/2)} de ${n} faces (${(p*100).toFixed(0)}%), e a roleta fica levemente viciada.`:`Cada cartela mostra o peso em ${n/2} de ${n} faces: chance de 50% por bit, então as dezenas saem por igual.`+ex):`Cada cartela mostra o peso em só 1 de ${n} faces (${(p*100).toFixed(0)}%). Dezenas com poucos bits, como 1, 2, 4 e 8, saem muito mais. Rode o Monte Carlo para ver.`+ex}
+$('sides').addEventListener('change',e=>{S.sides=+e.target.value;S.rot={};ang={};fairText();draw();save()});
+$('fill').addEventListener('change',e=>{S.fill=e.target.value;fairText();draw();save()});
+$('out').addEventListener('change',e=>{S.out=e.target.value;fairText();readout();save()});
+// Adivinhar
+const nums=w=>Array.from({length:60},(_,i)=>i+1).filter(n=>n&w);
+$('startAsk').addEventListener('click',()=>ask(0));
+function ask(i){
+ const box=$('ask');
+ if(i>=S.order.length){const t=total();box.innerHTML=`<div class="ask"><div class="note">Seu número é</div><div class="res">${final(t)??t}</div><div class="calc">${S.order.filter(w=>shown(w)).join(' + ')} = ${t}</div></div>`;return}
+ const w=S.order[i];
+ box.innerHTML=`<div class="ask"><b>${i+1}/${S.order.length} · Cartela ${NAME[w]}</b> <span class="dot" style="display:inline-block;vertical-align:middle;background:${COL[w]}"></span><div class="cardnums">${nums(w).map(n=>`<span>${n}</span>`).join('')}</div><div class="row"><button class="go" id="yes">Sim, está</button><button id="no">Não está</button></div></div>`;
+ const set=want=>{const n=S.sides;let k=0;while(k<n&&filled(mod(-((S.rot[w]||0)+k),n),n,S.fill)!==want)k++;turn(w,k);setTimeout(()=>ask(i+1),reduce?0:380)};
+ $('yes').addEventListener('click',()=>set(true));$('no').addEventListener('click',()=>set(false));
+}
+// Monte Carlo
+function normCdf(z){const t=1/(1+.2316419*Math.abs(z)),d=.3989423*Math.exp(-z*z/2),p=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p}
+$('mc').addEventListener('click',()=>{
+ const N=+$('nsim').value,n=S.sides,c=new Array(61).fill(0);let rej=0,mapped=0;
+ const fw=S.order.map(w=>[w,Array.from({length:n},(_,k)=>filled(k,n,S.fill))]);
+ for(let s=0;s<N;){let t=0;for(const [w,f] of fw)if(f[Math.floor(Math.random()*n)])t+=w;const v=final(t);if(v==null){rej++;continue}if(t<1||t>60)mapped++;c[v]++;s++}
+ const e=N/60;let chi=0;for(let i=1;i<=60;i++)chi+=(c[i]-e)**2/e;
+ const k=59,z=(Math.cbrt(chi/k)-(1-2/(9*k)))/Math.sqrt(2/(9*k)),p=1-normCdf(z);
+ const mx=Math.max(...c.slice(1));
+ $('bars').innerHTML=c.slice(1).map((v,i)=>`<div class="${v<e*.8?'lo':''}" style="height:${(v/mx*100).toFixed(1)}%" title="${i+1}: ${v}"></div>`).join('');
+ const top=c.map((v,i)=>[i,v]).slice(1).sort((a,b)=>b[1]-a[1]);
+ $('mcout').textContent=`${N.toLocaleString('pt-BR')} dezenas válidas, ${rej.toLocaleString('pt-BR')} giros descartados${S.out==='map'?`, ${mapped.toLocaleString('pt-BR')} trocados pela regra 0→1, 61→2, 62→3, 63→4`:''}. Qui-quadrado = ${chi.toFixed(1).replace('.',',')}, p ≈ ${p<0.0001?'< 0,0001':p.toFixed(3).replace('.',',')}. `+(p<0.01?`A roleta NÃO é uniforme: a mais frequente foi ${top[0][0]} (${top[0][1]}) e a menos frequente foi ${top[59][0]} (${top[59][1]}).`:'Compatível com uma roleta honesta: todas as dezenas com a mesma chance.');
+});
+function save(){try{localStorage.setItem('roleta-qmaternion',JSON.stringify(S))}catch(e){}}
+function renderTab(){$('tab').innerHTML=TAB.map(l=>`<div class="tl${l.valida?'':' f'}" data-v="${l.valor}"><b>${String(l.valor).padStart(2,'0')}</b><code>${l.bin}</code><span>${l.valida?'':'→ '+String(l.troca).padStart(2,'0')}</span></div>`).join('')}
+function start(d){renderTab();if(d&&d.order)S=Object.assign(S,d);$('sides').value=S.sides;$('fill').value=S.fill;$('out').value=S.out||'map';setAngles();renderOrder();fairText();draw();save()}
+async function carregar(){
+ try{const r=await (await fetch('/api/roleta')).json();
+  TAB=r.tabela.map(l=>({valor:l.valor,bin:l.bin,valida:!!l.valida,troca:l.troca_para??null}));PORBIN=new Map(TAB.map(l=>[l.bin,l]));FONTE=r.fonte_tabela;renderTab();readout()}catch(e){}
+ try{const g=await (await fetch('/api/regras')).json();
+  $('regra').insertAdjacentHTML('beforeend',g.opcionais.map(o=>`<option value="${esc(o.id)}">${esc(o.nome)}</option>`).join(''))}catch(e){}
+}
+if(EMB){document.body.classList.add('embed');$('regraSel').hidden=true;$('regraInfo').hidden=false}
+let salvo={};try{salvo=JSON.parse(localStorage.getItem('roleta-qmaternion')||'{}')}catch(e){}
+start(salvo);carregar();
+new ResizeObserver(altura).observe(document.body);
+}
+</script>
+</body>
+</html>

@@ -744,60 +744,10 @@ td.num { font-family: var(--mono); text-align: right; white-space: nowrap; }
 .caixa-ano .dica { font-size: 12.5px; color: var(--tinta-media); margin: 4px 0; }
 
 /* =====================================================================
-   Roleta Qmaternion — polígonos sobrepostos (aba Roleta)
+   Roleta Qmaternion (aba Roleta)
 
-   A mesa é um feltro verde escuro com borda âmbar, como uma roleta; cada
-   camada é um cartão, colorida com uma cor fixa por peso.
+   A roleta oficial é a página /roleta (static/roleta.html), com a mesa de
+   feltro verde. A aba a mostra num quadro que cresce com o conteúdo.
    ===================================================================== */
-#p-roleta .roleta-grade { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-@media (max-width: 980px) { #p-roleta .roleta-grade { grid-template-columns: 1fr; } }
-.roleta-coluna { display: grid; gap: 22px; align-content: start; }
-.roleta-mesa {
-  background: radial-gradient(circle at 50% 45%, #13624a 0, #0b3a2c 70%);
-  border: 2px solid var(--ambar);
-  border-radius: var(--r-lg);
-  padding: 8px;
-}
-#roleta-svg { width: 100%; height: auto; display: block; touch-action: manipulation; }
-#roleta-svg .camada { cursor: pointer; }
-#roleta-svg .camada:focus { outline: none; }
-#roleta-svg .camada:focus-visible path { stroke: #fff; stroke-width: 2.5; }
-.roleta-topo { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-end; }
-.roleta-numero { font-family: var(--serif); font-size: 60px; line-height: 1; font-weight: 700; color: var(--acento); }
-.roleta-conta { font-family: var(--mono); font-size: 13px; color: var(--tinta-media); margin-top: 8px; overflow-wrap: anywhere; }
-.roleta-bolas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.roleta-bolas .bola { width: 40px; height: 40px; font-size: 15px; }
-.roleta-ordem { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-.roleta-ordem li { display: flex; gap: 8px; align-items: center; background: var(--papel-fundo); border-radius: var(--r-sm); padding: 4px 6px; }
-.roleta-ordem .nome { flex: 1; font-weight: 600; font-size: 14px; }
-.roleta-ordem .botao { padding: 4px 10px; }
-.roleta-ponto { width: 16px; height: 16px; border-radius: 50%; flex: none; display: inline-block; vertical-align: middle; }
-.roleta-opcoes { display: grid; gap: 10px; }
-.roleta-opcoes label { display: grid; gap: 4px; font-size: 13px; color: var(--tinta-media); }
-.roleta-opcoes select, #roleta-n { font: inherit; font-size: 14px; padding: 7px 8px; border-radius: var(--r-sm); border: 1px solid var(--borda-forte); background: var(--papel-alto); color: var(--tinta); }
-.roleta-pergunta { background: var(--papel-fundo); border-radius: var(--r-md); padding: 12px; margin-top: 12px; }
-.roleta-dezenas { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0; }
-.roleta-dezenas span { font: 600 12px var(--mono); background: var(--papel-alto); border: 1px solid var(--borda); border-radius: 5px; padding: 2px 5px; }
-.roleta-barras { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 140px; margin: 14px 0 4px; border-bottom: 1px solid var(--borda-forte); }
-.roleta-barras .coluna { flex: 1; height: 100%; position: relative; display: flex; align-items: flex-end; }
-.roleta-barras .barra { width: 100%; background: var(--verde); border-radius: 2px 2px 0 0; }
-.roleta-barras .barra.fora { background: var(--vermelho); }
-.roleta-barras .exata { position: absolute; left: -1px; right: -1px; border-top: 2px solid var(--tinta); }
-.roleta-eixo { display: flex; justify-content: space-between; font-size: 12px; color: var(--tinta-suave); }
-@media (prefers-reduced-motion: reduce) { #roleta-svg * { transition: none !important; } }
-.roleta-bin { margin-top: 8px; font-size: 13px; color: var(--tinta-media); }
-.roleta-bin code { font: 700 18px var(--mono); color: var(--tinta); letter-spacing: .08em; margin: 0 6px; }
-.bin-tabela { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
-.bin-linha { display: flex; gap: 8px; align-items: center; padding: 3px 8px; border-radius: var(--r-sm); background: var(--papel-fundo); font-size: 13px; }
-.bin-linha code { font: 600 13px var(--mono); letter-spacing: .06em; }
-.bin-linha span { color: var(--tinta-suave); margin-left: auto; }
-.bin-linha.fantasma { background: var(--vermelho-fraco); }
-.bin-linha.atual { background: var(--ambar-vivo); color: var(--tinta); font-weight: 700; }
-
-/* Roleta: dezenas que interferem nas regras da cartela */
-.roleta-regras { margin-top: 10px; }
-.roleta-regras .aviso { margin: 0; }
-.roleta-bolas .bola.interfere {
-  outline: 3px solid #c0392b; outline-offset: 2px;
-  opacity: .55; text-decoration: line-through;
-}
+.roleta-abrir { margin: 0 0 8px; text-align: right; font-size: 14px; }
+.roleta-quadro { display: block; width: 100%; min-height: 900px; border: 0; border-radius: var(--r-md); background: #0b3a2c; }

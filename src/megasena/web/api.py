@@ -754,6 +754,15 @@ def criar_app(
         html = html_versionado(indice.read_text(encoding="utf-8"))
         return HTMLResponse(html, headers={"Cache-Control": CACHE_SEMPRE_REVALIDAR})
 
+    @app.get("/roleta")
+    def pagina_roleta() -> Response:
+        """Roleta Qmaternion em página própria (também aparece na aba Roleta)."""
+        pagina = ESTATICOS / "roleta.html"
+        if not pagina.exists():  # pragma: no cover
+            raise HTTPException(status_code=404, detail="roleta.html não encontrado")
+        return HTMLResponse(pagina.read_text(encoding="utf-8"),
+                            headers={"Cache-Control": CACHE_SEMPRE_REVALIDAR})
+
     if ESTATICOS.exists():
         app.mount("/static", EstaticosVersionados(directory=ESTATICOS), name="static")
 
