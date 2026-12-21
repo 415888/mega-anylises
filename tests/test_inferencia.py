@@ -447,3 +447,79 @@ def test_cli_inferencia_estrategias_json(banco_com_lacuna, capsys):
     saida = json.loads(capsys.readouterr().out)
     assert len(saida["estrategias"]) == 5
     assert all(e["jogos"] == 50 for e in saida["estrategias"])
+
+
+# =============================================================================
+# Etapa 5 — Qmaternion
+# =============================================================================
+from megasena.inferencia import qmaternion as qm  # noqa: E402
+
+
+def test_q_reconstroi_cada_dezena_nas_duas_bases():
+    assert qm.verificar_reconstrucao() == 0
+    assert qm.bits(41) == (1, 1, 0, 0, 1, 0)  # 32 + 1 + 8
+    assert qm.q(qm.bits(41)) == 41
+    assert qm.q_walsh([1 - 2 * x for x in qm.bits(41)]) == pytest.approx(41)
+
+
+def test_cartoes_conferem_com_o_estudo():
+    c = qm.cartoes()
+    assert qm.tamanho_cartoes() == {1: 29, 2: 30, 3: 29, 4: 30, 5: 29, 6: 29}
+    assert c[2] == tuple(range(1, 60, 2))  # X2 (peso 1) = ímpares
+    assert all(c[i][0] == qm.PESOS[i - 1] for i in c)  # menor número = peso do cartão
+
+
+def test_adivinhador():
+    for n in range(1, 61):
+        marcados = [i for i, b in enumerate(qm.bits(n), start=1) if b]
+        assert qm.adivinhar(marcados) == n
+    with pytest.raises(ValueError):
+        qm.adivinhar([1, 2, 3, 4, 5, 6])  # 63 > 60
+    with pytest.raises(ValueError):
+        qm.adivinhar([7])
+
+
+def test_contagem_do_cartao_x2_e_o_teste_de_pares():
+    rng = np.random.default_rng(15)
+    a = _amostra(_matriz_aleatoria(400, rng))
+    assert qm.TESTES_QMATERNION["cartao_X2"](a).estatistica == pytest.approx(
+        mt.teste_pares(a).estatistica)
+
+
+def test_bateria_qmaternion_calibrada_sob_h0():
+    rng = np.random.default_rng(16)
+    reps = 150
+    rej: dict[str, int] = {}
+    for _ in range(reps):
+        for r in qm.bateria_qmaternion(_amostra(_matriz_aleatoria(300, rng))):
+            rej[r.codigo] = rej.get(r.codigo, 0) + (r.p_valor < 0.05)
+    assert len(rej) == 12
+    for codigo, k in rej.items():
+        assert k / reps <= 0.12, codigo
+
+
+def test_qmaternion_detecta_cartao_viciado():
+    """Concursos que evitam o cartão X1 (dezenas 32+) devem ser pegos."""
+    rng = np.random.default_rng(17)
+    m = _matriz_aleatoria(5000, rng)
+    poucos_altos = m[(m >= 32).sum(axis=1) <= 2][:400]
+    res = {r.codigo: r for r in qm.bateria_qmaternion(_amostra(poucos_altos))}
+    assert res["cartao_X1"].p_valor < 1e-6
+
+
+def test_monte_carlo_aceita_o_catalogo_do_qmaternion():
+    rng = np.random.default_rng(18)
+    res = mc.monte_carlo(_amostra(_matriz_aleatoria(200, rng)), b=40, seed=1,
+                         catalogo=qm.TESTES_QMATERNION)
+    assert len(res) == 12 and all(1 / 41 <= r.p_mc <= 1 for r in res)
+
+
+def test_cli_qmaternion(banco_com_lacuna, capsys):
+    assert main(["inferencia", "qmaternion", "--adivinhar", "1", "2", "5"]) == 0
+    assert "41" in capsys.readouterr().out
+    assert main(["inferencia", "qmaternion", "--cartoes"]) == 0
+    assert "0 erro" in capsys.readouterr().out
+    assert main(["inferencia", "qmaternion", "--banco", str(banco_com_lacuna),
+                 "-b", "20", "--json"]) == 0
+    saida = json.loads(capsys.readouterr().out)
+    assert len(saida["testes"]) == 12

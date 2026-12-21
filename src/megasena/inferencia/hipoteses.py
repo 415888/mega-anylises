@@ -120,13 +120,13 @@ HIPOTESES: tuple[Hipotese, ...] = (
         "monte carlo",
     ),
     Hipotese(
-        "qmaternion", 5, "Distribuição de Q (estudo Qmaternion)",
-        "Q = 32X1 + X2 + 16X3 + 2X4 + 8X5 + 4X6 no histórico tem a mesma "
-        "distribuição que em sorteios aleatórios",
-        "a distribuição de Q no histórico difere do acaso",
-        "qui-quadrado / KS entre Q observado e Q simulado",
-        "distribuição de Q em sorteios simulados",
-        "monte carlo",
+        "qmaternion", 5, "Cartões X1..X6 do estudo Qmaternion",
+        "a quantidade de dezenas sorteadas em cada cartão Xi (Q = 32X1 + X2 + 16X3 + "
+        "2X4 + 8X5 + 4X6) e a paridade dessa quantidade seguem a hipergeométrica",
+        "algum cartão recebe mais/menos dezenas, ou paridade diferente, do que o acaso",
+        "qui-quadrado da contagem por cartão; binomial da paridade (produto de Walsh)",
+        "Hipergeométrica(N=60, K=|Xi|, n=6)",
+        "exato + monte carlo",
     ),
 )
 

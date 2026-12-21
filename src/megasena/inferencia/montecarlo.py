@@ -132,7 +132,7 @@ def desvio(r: ResultadoTeste) -> float:
     """Quão longe de H0 está o resultado (maior = mais extremo), para comparar simulações."""
     if r.codigo == "sequencias":
         return abs(r.estatistica)
-    if r.codigo == "consecutivos":
+    if r.codigo == "consecutivos" or r.codigo.startswith("paridade_"):
         return abs(r.estatistica - r.esperado["proporcao"])
     return r.estatistica  # qui-quadrados: já crescem com o desvio
 
@@ -172,10 +172,15 @@ def monte_carlo(
     b: int = B_PADRAO,
     seed: int | None = 42,
     progresso: Callable[[int, int], None] | None = None,
+    catalogo: dict[str, Callable[[AmostraSorteios], ResultadoTeste]] | None = None,
 ) -> list[ResultadoMonteCarlo]:
-    """p-valor de Monte Carlo de cada teste, com B históricos simulados sob H0."""
-    codigos = testes or list(TESTES)
-    observados = {c: TESTES[c](a) for c in codigos}
+    """p-valor de Monte Carlo de cada teste, com B históricos simulados sob H0.
+
+    `catalogo` troca a bateria padrão (Etapa 2) por outra, ex.: a do Qmaternion.
+    """
+    catalogo = catalogo or TESTES
+    codigos = testes or list(catalogo)
+    observados = {c: catalogo[c](a) for c in codigos}
     alvo = {c: desvio(r) for c, r in observados.items()}
     sims = {c: np.empty(b) for c in codigos}
 
@@ -184,7 +189,7 @@ def monte_carlo(
     for i in range(b):
         amostra = simular_amostra(n, rng)
         for c in codigos:
-            sims[c][i] = desvio(TESTES[c](amostra))
+            sims[c][i] = desvio(catalogo[c](amostra))
         if progresso and (i + 1) % max(1, b // 20) == 0:
             progresso(i + 1, b)
 
