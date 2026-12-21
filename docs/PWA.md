@@ -80,6 +80,20 @@ Feito pelo painel, sem chave nem token no repositório:
 4. **Save and Deploy**. O endereço fica `https://<nome-do-projeto>.pages.dev`.
 
 Cada push na `main` publica de novo sozinho. Pull requests ganham um endereço de prévia.
+
+### Se o projeto foi criado como Worker (Workers Builds)
+
+O painel novo da Cloudflare às vezes cria um **Worker** em vez de um projeto Pages. Funciona
+igual, com o `wrangler.jsonc` da raiz do repositório (pasta `dist-pwa`, nome
+`mega-anylises-app`). Em **Settings → Builds** do Worker:
+
+- **Git repository**: `415888/mega-anylises` (não uma cópia criada pelo assistente da Cloudflare)
+- **Build command**: `python run.py pwa construir`
+- **Deploy command**: `npx wrangler deploy`
+- **Root directory**: `/`
+
+O endereço fica `https://mega-anylises-app.<sua-conta>.workers.dev`. Sem o build, o
+`wrangler deploy` para com "Could not detect a directory containing static files".
 Um domínio próprio é opcional (**Custom domains** no projeto).
 
 ### Instalar no celular
