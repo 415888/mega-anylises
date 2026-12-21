@@ -54,6 +54,7 @@ label{font-size:15px}
 .stop{cursor:pointer}.stop:hover circle{fill:#e04a3a}.stop:focus{outline:none}.stop:focus-visible circle{stroke:#d9b23a;stroke-width:5}
 .stop circle{animation:pulsa 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 @keyframes pulsa{50%{transform:scale(1.06)}}
+button.cancelar{background:transparent;border-color:#e07a5f;color:#f3c1b3}button.cancelar:hover{background:#5a2320}
 button.parar{background:#c0392b;border-color:#c0392b;color:#fff}button.parar:hover{background:#e04a3a}
 #ctr.revela{animation:revela 1.1s cubic-bezier(.2,1.5,.4,1) both;transform-box:fill-box;transform-origin:center}
 @keyframes revela{0%{transform:scale(.2) rotate(-30deg);opacity:0}45%{transform:scale(1.35) rotate(6deg);opacity:1;fill:#fff3b0}70%{transform:scale(.94)}100%{transform:scale(1);fill:#d9b23a}}
@@ -105,7 +106,7 @@ body.embed .topo{display:none}body.embed .wrap{padding-top:4px}
     <p class="note" id="regraInfo" hidden>Usando as regras escolhidas na aba Jogar.</p>
     <div id="regrasRes" aria-live="polite"></div>
     <div class="row" id="refazer" hidden style="margin-top:8px"><button class="go" id="regirar">Girar de novo as marcadas</button><button id="ateAprovar">Repetir até aprovar</button></div>
-    <div class="row" id="levarBox" hidden style="margin-top:8px"><button id="levar">Levar o jogo para a aba Jogar</button></div>
+    <div class="row" id="levarBox" hidden style="margin-top:8px"><button id="levar" hidden>Levar o jogo para a aba Jogar</button><button id="cancelar" class="cancelar">Cancelar</button></div>
    </div>
   </div>
 
@@ -251,9 +252,9 @@ function spin(done,auto,freio=5000){
  const loop=now=>{if(!rodando)return;const dt=Math.min(50,now-last);last=now;
   if(!reduce)S.order.forEach(w=>{ang[w]=(ang[w]??0)+sp[w]*dt;setRing(w)});raf=requestAnimationFrame(loop)};
  raf=requestAnimationFrame(loop);
- PARAR=()=>{if(!rodando)return;rodando=false;cancelAnimationFrame(raf);clearTimeout(tm);PARAR=null;mostrarStop(false);
+ PARAR=(f)=>{if(!rodando)return;const fr=f??freio;rodando=false;cancelAnimationFrame(raf);clearTimeout(tm);PARAR=null;mostrarStop(false);
   const n=S.sides,step=360/n,tg={};
-  const base=Math.max(300,freio-(S.order.length-1)*180);
+  const base=Math.max(300,fr-(S.order.length-1)*180);
   // a desaceleração começa na mesma velocidade do giro (ease-out cúbico: v0 = 3Δ/T)
   S.order.forEach((w,i)=>{const r=Math.floor(Math.random()*n),T=base+i*180;let k=Math.ceil(((ang[w]??0)+(reduce?0:sp[w]*T/3))/step);while(mod(k,n)!==r)k++;S.rot[w]=k;tg[w]=k*step});
   $('calc').textContent='desacelerando…';
@@ -266,31 +267,43 @@ function spin(done,auto,freio=5000){
 function revelar(){['ctr','halo','ctrBg'].forEach(id=>{const el=svg.querySelector('#'+id);if(!el)return;el.classList.remove('revela');void el.getBoundingClientRect();el.classList.add('revela')});
  const r=$('res');r.classList.remove('revela');void r.offsetWidth;r.classList.add('revela')}
 const EMB=window.parent!==window&&typeof window.parent.levarJogoParaJogar==='function';
-let JOGO=[],INTERF=[],RODADA=0;
+let JOGO=[],INTERF=[],RODADA=0,RODANDO=false,APROVADO=false,SESSAO=0;
+// botões abaixo do jogo: Levar (só aprovado, dentro do app) e Cancelar (enquanto busca ou com jogo na tela)
+function acoes(){$('levarBox').hidden=!(RODANDO||JOGO.length);$('levar').hidden=!(APROVADO&&EMB&&!RODANDO);$('cancelar').hidden=!(RODANDO||JOGO.length);altura()}
 const dd=n=>String(n).padStart(2,'0');
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function showBalls(){const x=new Set(INTERF);$('balls').innerHTML=JOGO.slice().sort((a,b)=>a-b).map(n=>`<div class="ball${x.has(n)?' x':''}"${x.has(n)?' title="interfere nas regras da cartela"':''}>${dd(n)}</div>`).join('');altura()}
-function limpar(){JOGO=[];INTERF=[];RODADA=0;$('regrasRes').innerHTML='';$('refazer').hidden=true;$('levarBox').hidden=true;showBalls()}
-function completar(fim){const next=()=>spin(t=>{if(t!=null&&!JOGO.includes(t))JOGO.push(t);showBalls();if(JOGO.length<6)setTimeout(next,reduce?0:350);else fim()},1200,1500);next()}
+function limpar(){JOGO=[];INTERF=[];RODADA=0;APROVADO=false;$('regrasRes').innerHTML='';$('refazer').hidden=true;showBalls();acoes()}
+function completar(fim){const tok=++SESSAO;RODANDO=true;APROVADO=false;acoes();
+ const next=()=>{if(tok!==SESSAO)return;spin(t=>{if(tok!==SESSAO)return;if(t!=null&&!JOGO.includes(t))JOGO.push(t);showBalls();if(JOGO.length<6)setTimeout(next,reduce?0:350);else fim(tok)},1200,1500)};next()}
+// Cancelar: para a busca das dezenas (giro atual freia rápido) ou, se já parou, limpa o jogo
+function cancelar(){
+ if(!RODANDO){limpar();$('valid').textContent='Jogo descartado.';return}
+ SESSAO++;RODANDO=false;if(PARAR)PARAR(700);
+ INTERF=[];showBalls();$('refazer').hidden=true;
+ $('regrasRes').innerHTML='<div class="aviso erro"><b>Sorteio cancelado.</b> A roleta parou de procurar as dezenas.</div>';
+ $('valid').textContent='';acoes()}
 function paramsRegras(){
  if(EMB&&typeof window.parent.paramsRegras==='function'){try{return window.parent.paramsRegras()}catch(e){}}
  const r=$('regra').value,p={regra_opcional:r||null};
  if(r==='impares'){if($('imp').value!=='')p.impares=+$('imp').value;if($('pri').value!=='')p.primos=+$('pri').value;if(p.impares===undefined&&p.primos===undefined)p.regra_opcional=null}
  return p}
-async function aplicarRegras(auto){
- RODADA++;let r;
+async function aplicarRegras(auto,tok){
+ if(tok!==SESSAO)return;RODADA++;let r;
  try{const resp=await fetch('/api/roleta/validar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dezenas:JOGO,...paramsRegras()})});if(!resp.ok)throw new Error(resp.status);r=await resp.json()}
- catch(e){$('regrasRes').innerHTML='<div class="aviso erro">Não consegui aplicar as regras: o app web precisa estar rodando (python run.py web).</div>';$('valid').textContent='Jogo completo: 6 dezenas diferentes.';$('levarBox').hidden=!EMB;altura();return}
+ catch(e){$('regrasRes').innerHTML='<div class="aviso erro">Não consegui aplicar as regras: o app web precisa estar rodando (python run.py web).</div>';$('valid').textContent='Jogo completo: 6 dezenas diferentes.';RODANDO=false;acoes();return}
+ if(tok!==SESSAO)return;
  INTERF=r.ok?[]:r.interferem;showBalls();$('valid').textContent='Jogo completo: 6 dezenas diferentes.';
- if(r.ok){$('regrasRes').innerHTML=`<div class="aviso ok"><b>Rodada ${RODADA}: aprovado pelas regras da cartela.</b></div>`;$('refazer').hidden=true;$('levarBox').hidden=!EMB;altura();return}
+ if(r.ok){$('regrasRes').innerHTML=`<div class="aviso ok"><b>Rodada ${RODADA}: aprovado pelas regras da cartela.</b></div>`;$('refazer').hidden=true;RODANDO=false;APROVADO=true;acoes();return}
  const n=INTERF.length,lista=INTERF.slice().sort((a,b)=>a-b).map(dd).join(', ');
  $('regrasRes').innerHTML=`<div class="aviso erro"><b>Rodada ${RODADA}: reprovado.</b> ${esc(r.motivo)}<br>${n===1?'A dezena que interfere é':'As dezenas que interferem são'} <b>${lista}</b> (riscada${n===1?'':'s'}). Gire a roleta de novo para dar chance a outra${n===1?'':'s'} dezena${n===1?'':'s'}.</div>`;
  $('regirar').textContent=n===1?'Girar de novo a dezena marcada':`Girar de novo as ${n} marcadas`;
- $('refazer').hidden=false;$('levarBox').hidden=true;altura();
- if(auto&&RODADA<50)setTimeout(()=>regirar(true),reduce?0:500)}
-function regirar(auto){if(busy||!INTERF.length)return;const sai=new Set(INTERF);JOGO=JOGO.filter(n=>!sai.has(n));INTERF=[];showBalls();$('refazer').hidden=true;completar(()=>aplicarRegras(auto))}
+ if(auto&&RODADA<50){$('refazer').hidden=true;acoes();setTimeout(()=>{if(tok===SESSAO)regirar(true)},reduce?0:500);return}
+ RODANDO=false;$('refazer').hidden=false;acoes()}
+function regirar(auto){if(busy||!INTERF.length)return;const sai=new Set(INTERF);JOGO=JOGO.filter(n=>!sai.has(n));INTERF=[];showBalls();$('refazer').hidden=true;completar(tok=>aplicarRegras(auto,tok))}
 $('spin').addEventListener('click',()=>{if(PARAR){PARAR();return}limpar();spin()});
-$('game').addEventListener('click',()=>{if(busy)return;limpar();completar(()=>aplicarRegras(false))});
+$('game').addEventListener('click',()=>{if(busy)return;limpar();completar(tok=>aplicarRegras(false,tok))});
+$('cancelar').addEventListener('click',cancelar);
 $('regirar').addEventListener('click',()=>regirar(false));
 $('ateAprovar').addEventListener('click',()=>regirar(true));
 $('levar').addEventListener('click',()=>window.parent.levarJogoParaJogar(JOGO.slice()));
