@@ -32,10 +32,11 @@ def referencia():
 
 
 @pytest.mark.parametrize("nome", NATIVOS)
-@pytest.mark.parametrize("impares", [None, 2, 3, 4])
+@pytest.mark.parametrize("impares", [None, 2, 3, (None, 2), (3, 1)])
 def test_enumeracao_identica(referencia, pool, nome, impares):
     nativo = carregar(nome)
-    rs = RULESET_PADRAO.com_impares(impares)
+    rs = (RULESET_PADRAO.com_impares(*impares) if isinstance(impares, tuple)
+          else RULESET_PADRAO.com_impares(impares))
 
     esperado = referencia.enumerar(pool, top_k=12, rs=rs, coletar_motivos=True)
     obtido = nativo.enumerar(pool, top_k=12, rs=rs, coletar_motivos=True)

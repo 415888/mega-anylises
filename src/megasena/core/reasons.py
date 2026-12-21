@@ -53,7 +53,7 @@ ROTULO_CURTO: dict[int, str] = {
     Motivo.COLUNA_EXCEDIDA: "coluna excedida",
     Motivo.COLUNAS_COM_PAR: "colunas com 2 dezenas",
     Motivo.PADRAO_INVALIDO: "padrão ímpar/par/primo",
-    Motivo.IMPARES_EXATO: "ímpares (exato)",
+    Motivo.IMPARES_EXATO: "ímpares/primos (exato)",
     Motivo.REGIAO_UNICA: "região única",
     Motivo.REGIAO_CONCENTRADA: "região concentrada",
     Motivo.SCORE_REGIONAL_BAIXO: "score regional baixo",
