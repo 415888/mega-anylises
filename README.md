@@ -171,6 +171,10 @@ python run.py roleta --jogo --fora trocar      # sorteia um jogo usando a regra 
 python run.py roleta --faces uma --giros 0     # só a chance exata: mostra o vício
 ```
 
+A roleta oficial é a página **`/roleta`** (http://127.0.0.1:8000/roleta), com a mesa de feltro
+verde; a aba **Roleta** mostra a mesma página e o botão "Levar o jogo para a aba Jogar" manda
+o jogo aprovado para a cartela.
+
 Depois de gerar as 6 dezenas, a aba aplica as **mesmas regras da aba Jogar** (pétreas e a
 opcional escolhida) pela rota `POST /api/roleta/validar`. Se o jogo for reprovado, ela marca
 em vermelho as dezenas que interferem: as que, trocadas por outra, tiram o jogo da regra que

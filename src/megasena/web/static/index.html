@@ -295,103 +295,8 @@
 
 <!-- =============================================================== ROLETA -->
 <section class="painel" id="p-roleta" role="tabpanel" hidden>
-  <div class="grade grade-2 roleta-grade">
-
-    <div class="cartao">
-      <h2 class="cartao-titulo">Roleta Qmaternion</h2>
-      <p class="cartao-sub">
-        Cada polígono é um cartão do estudo, e os polígonos ficam sobrepostos na ordem escolhida.
-        As faces coloridas mostram o peso e as escuras são furos. A soma dos pesos sob o ponteiro
-        é Q = 32·X1 + 1·X2 + 16·X3 + 2·X4 + 8·X5 + 4·X6.
-      </p>
-      <div class="roleta-mesa">
-        <svg id="roleta-svg" viewBox="-210 -222 420 432" role="img" aria-label="Polígonos sobrepostos da roleta"></svg>
-      </div>
-      <p class="dica">Clique numa camada (ou use Tab e Enter) para girá-la um passo.</p>
-    </div>
-
-    <div class="roleta-coluna">
-      <div class="cartao">
-        <div class="roleta-topo">
-          <div>
-            <div class="dica">Número sob o ponteiro</div>
-            <div class="roleta-numero" id="roleta-numero" aria-live="polite">–</div>
-          </div>
-          <div class="linha-botoes">
-            <button class="botao botao-primario" id="roleta-girar">Girar a roleta</button>
-            <button class="botao botao-neutro" id="roleta-jogo">Sortear jogo</button>
-          </div>
-        </div>
-        <div class="roleta-bin">BIN (X1..X6) <code id="roleta-bin">––––––</code> <span class="dica" id="roleta-bin-fonte"></span></div>
-        <div class="roleta-conta" id="roleta-conta"></div>
-        <p class="dica" id="roleta-aviso"></p>
-        <div class="roleta-bolas" id="roleta-bolas"></div>
-        <div class="roleta-regras" id="roleta-regras" aria-live="polite"></div>
-        <div class="linha-botoes" id="roleta-refazer" style="display:none;margin-top:10px">
-          <button class="botao botao-primario" id="roleta-regirar">Girar de novo as marcadas</button>
-          <button class="botao" id="roleta-ate-aprovar">Repetir até aprovar</button>
-        </div>
-        <div class="linha-botoes" id="roleta-levar" style="display:none;margin-top:10px">
-          <button class="botao botao-verde" id="roleta-para-jogar">Levar o jogo para a aba Jogar</button>
-        </div>
-      </div>
-
-      <div class="cartao">
-        <h2 class="cartao-titulo">Ordem dos cartões</h2>
-        <p class="cartao-sub">O primeiro fica por fora e o último no centro.</p>
-        <div class="linha-botoes" style="margin-bottom:10px">
-          <button class="botao botao-neutro" data-roleta-ordem="qmaternion">Qmaternion</button>
-          <button class="botao botao-neutro" data-roleta-ordem="crescente">Crescente</button>
-          <button class="botao botao-neutro" data-roleta-ordem="decrescente">Decrescente</button>
-          <button class="botao botao-neutro" data-roleta-ordem="embaralhar">Embaralhar</button>
-        </div>
-        <ol class="roleta-ordem" id="roleta-ordem"></ol>
-      </div>
-
-      <div class="cartao">
-        <h2 class="cartao-titulo">Forma da roleta</h2>
-        <div class="roleta-opcoes">
-          <label>Lados do polígono
-            <select id="roleta-lados"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></label>
-          <label>Faces com peso
-            <select id="roleta-faces"><option value="metade" selected>Metade (honesta)</option><option value="uma">Só uma (como a placa do vídeo)</option></select></label>
-          <label>Quando cair fora (0, 61–63)
-            <select id="roleta-fora"><option value="trocar" selected>Trocar: 0→1, 61→2, 62→3, 63→4</option><option value="girar">Girar de novo</option></select></label>
-        </div>
-        <p class="dica" id="roleta-honestidade"></p>
-      </div>
-    </div>
-  </div>
-
-  <div class="grade grade-2 roleta-grade" style="margin-top:22px">
-    <div class="cartao">
-      <h2 class="cartao-titulo">Adivinhar o número pensado</h2>
-      <p class="cartao-sub">Pense numa dezena de 1 a 60. Para cada cartão, na ordem escolhida, diga se ela está nele.
-        A camada gira até o ponteiro mostrar o peso (sim) ou um furo (não).</p>
-      <button class="botao botao-neutro" id="roleta-adivinhar">Começar</button>
-      <div id="roleta-pergunta"></div>
-    </div>
-    <div class="cartao">
-      <h2 class="cartao-titulo">A roleta é honesta? Monte Carlo</h2>
-      <p class="cartao-sub">Gira muitas vezes sem animação e compara a contagem de 1 a 60 com a uniforme
-        (qui-quadrado, 59 graus de liberdade). A linha marca a chance exata da configuração atual.</p>
-      <div class="linha-botoes">
-        <select id="roleta-n" aria-label="Número de giros"><option>6000</option><option selected>60000</option><option>300000</option></select>
-        <button class="botao botao-neutro" id="roleta-mc">Rodar simulação</button>
-      </div>
-      <div class="roleta-barras" id="roleta-barras"></div>
-      <div class="roleta-eixo"><span>1</span><span>30</span><span>60</span></div>
-      <p class="dica" id="roleta-mc-saida"></p>
-    </div>
-  </div>
-
-  <div class="cartao" style="margin-top:22px">
-    <h2 class="cartao-titulo">Tabela BIN (Deixis ad Oculus)</h2>
-    <p class="cartao-sub">Cada valor de 0 a 63 com os bits na ordem X1..X6: 1 = 010000, 2 = 000100, 23 = 011101.
-      A roleta lê o BIN sob o ponteiro e busca a dezena aqui. Os fantasmas 0, 61, 62 e 63 mostram para onde vão na regra de troca.
-      <span id="roleta-tabela-fonte"></span></p>
-    <div class="bin-tabela" id="roleta-tabela"></div>
-  </div>
+  <p class="roleta-abrir"><a href="/roleta" target="_blank" rel="noopener">Abrir a roleta em tela cheia ↗</a></p>
+  <iframe id="roleta-quadro" class="roleta-quadro" src="/roleta" title="Roleta Qmaternion" loading="lazy"></iframe>
 </section>
 
 <!-- =============================================================== SALVOS -->
@@ -449,6 +354,5 @@
 <div class="torradas" id="torradas" aria-live="polite"></div>
 
 <script src="/static/app.js"></script>
-<script src="/static/roleta.js"></script>
 </body>
 </html>

@@ -123,8 +123,11 @@ def test_aba_roleta_no_html(cliente):
     html = cliente.get("/").text
     assert 'data-painel="p-roleta"' in html
     assert 'id="p-roleta"' in html
-    assert "/static/roleta.js" in html
-    assert cliente.get("/static/roleta.js").status_code == 200
+    assert 'src="/roleta"' in html
+    pagina = cliente.get("/roleta")
+    assert pagina.status_code == 200
+    for trecho in ('id="wheel"', "/api/roleta/validar", "/api/roleta", 'id="regirar"', 'id="tab"'):
+        assert trecho in pagina.text
 
 
 # ---------------------------------------------------------------------------

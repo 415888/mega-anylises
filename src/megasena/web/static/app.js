@@ -1425,3 +1425,11 @@ function conferirEstilos() {
   carregarProbabilidades();
   carregarAnosMC();
 })();
+
+/* ==================================================== ROLETA (página /roleta) */
+// A roleta roda num quadro na aba Roleta e chama isto para mandar o jogo à cartela.
+window.levarJogoParaJogar = dezenas => {
+  estado.selecionadas = new Set(dezenas);
+  renderSelecao();
+  trocarAba('p-jogar');
+};
