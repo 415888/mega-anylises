@@ -523,3 +523,77 @@ def test_cli_qmaternion(banco_com_lacuna, capsys):
                  "-b", "20", "--json"]) == 0
     saida = json.loads(capsys.readouterr().out)
     assert len(saida["testes"]) == 12
+
+
+# =============================================================================
+# Etapa 6 — simulador (IC de Wilson) e API /api/inferencia
+# =============================================================================
+from fastapi.testclient import TestClient  # noqa: E402
+
+from megasena.core.models import ResultadoBusca  # noqa: E402
+from megasena.engine import MegaSenaEngine  # noqa: E402
+from megasena.web.api import criar_app  # noqa: E402
+
+
+@pytest.fixture
+def cliente_api(tmp_path, banco_com_lacuna, monkeypatch):
+    from megasena import config
+
+    monkeypatch.setattr(config, "ARQUIVO_DB", banco_com_lacuna)
+    engine = MegaSenaEngine(caminho_dados=tmp_path / "jogos.json", backend="python")
+    return TestClient(criar_app(engine, frequencia_do_banco=False))
+
+
+@pytest.mark.parametrize("x,n", [(0, 10), (3, 1000), (907, 1000), (10, 10)])
+def test_resultado_busca_usa_wilson(x, n):
+    assert ResultadoBusca("python", n, x).ic95_wilson == pytest.approx(mc.intervalo_wilson(x, n))
+    assert ResultadoBusca("python", 0, 0).ic95_wilson == (0.0, 0.0)
+
+
+def test_backend_julia_nao_tenta_gravar_taxa_de_aprovacao():
+    """O Julia devolve `taxa_aprovacao`, que é propriedade sem setter: gravá-la quebrava."""
+    import inspect
+
+    from megasena.backends import julia_backend
+
+    fonte = inspect.getsource(julia_backend.JuliaBackend.simular)
+    assert '"taxa_aprovacao", "ic95_inferior"' not in fonte
+    r = ResultadoBusca("julia", 100, 10)
+    for chave in ("ic95_inferior", "ic95_superior"):
+        setattr(r, chave, 0.1)  # o que o backend faz hoje: não pode levantar erro
+
+
+def test_api_simulate_traz_wilson_e_exato_e_combine_nao(cliente_api):
+    r = cliente_api.post("/api/simulate", json={"n": 3000, "top_k": 2, "seed": 1}).json()
+    assert r["ic95_metodo"] == "Wilson"
+    lo, hi = r["ic95_inferior"], r["ic95_superior"]
+    assert lo <= r["taxa_aprovacao"] <= hi
+    cp = r["ic95_clopper_pearson"]
+    assert cp[0] <= r["taxa_aprovacao"] <= cp[1]
+    pool = [4, 7, 8, 9, 15, 19, 26, 28, 33, 37, 44, 48, 54, 56, 60]
+    c = cliente_api.post("/api/combine", json={"pool": pool, "top_k": 2}).json()
+    assert "ic95_inferior" not in c  # enumeração é exata: sem intervalo
+
+
+def test_api_inferencia_traz_as_cinco_etapas(cliente_api):
+    r = cliente_api.get("/api/inferencia?simulacoes=50").json()
+    assert r["dados"]["total"] == 80 and r["dados"]["pronto"]
+    assert len(r["testes"]) == 8 and all("p_mc" in t for t in r["testes"])
+    assert len(r["bootstrap"]) == 3
+    assert len(r["estrategias"]["itens"]) == 5
+    assert len(r["qmaternion"]) == 12
+    # segunda chamada vem do cache (mesmo banco, mesmos parâmetros)
+    assert cliente_api.get("/api/inferencia?simulacoes=50").json() == r
+
+
+def test_api_inferencia_valida_parametros_e_banco(cliente_api, tmp_path, monkeypatch):
+    from megasena import config
+
+    assert cliente_api.get("/api/inferencia?simulacoes=10").status_code == 422
+    monkeypatch.setattr(config, "ARQUIVO_DB", tmp_path / "nao_existe.db")
+    assert cliente_api.get("/api/inferencia").status_code == 404
+
+
+def test_api_inferencia_amostra_pequena_so_traz_dados(cliente_api):
+    r = cliente_api.get("/api/inferencia?simulacoes=50&de=1&ate=20").json()
+    assert not r["dados"]["pronto"] and "testes" not in r

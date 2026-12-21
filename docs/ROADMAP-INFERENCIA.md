@@ -26,7 +26,7 @@ impressa por `python run.py inferencia hipoteses`.
 | 3 | **Monte Carlo como H0** | `inferencia montecarlo`: p-valores simulados ao lado dos aproximados; IC de Wilson e Clopper-Pearson por dezena (Bonferroni); bootstrap; `03_montecarlo.R` | **feito** |
 | 4 | **Estratégia × acaso** | `inferencia estrategias`: backtest sem olhar o futuro (quentes, frias, atrasadas, quentes recentes, repetir o anterior) contra carteiras aleatórias, com p exato, p MC e Holm; `04_estrategias.R` | **feito** |
 | 5 | **Qmaternion** | `inferencia qmaternion`: cartões X1–X6 (contagem e paridade de Walsh) contra a hipergeométrica, p exato + p MC + Holm; adivinhador dos cartões; `05_qmaternion.R` | **feito** |
-| 6 | Simulador e interface | melhorias no `simulate` (IC, gráficos, desempenho) e painel na aba Análise | a fazer |
+| 6 | **Simulador e interface** | IC de Wilson (e exato) no lugar do Wald em todos os motores; `/api/inferencia`; painel "Contra o acaso" na aba Análise | **feito** |
 
 ## Etapa 1 — como rodar
 
@@ -224,3 +224,34 @@ Os 12 testes ficam dentro do acaso: p exato de 0,12 a 0,97, p Holm = 1 em todos,
 e p de Monte Carlo concordando. As médias por cartão vão de 2,85 a 2,98 dezenas
 (acaso: 2,9 ou 3,0) e a paridade fica entre 49,3% e 51,4%. Python e R dão os
 mesmos números.
+
+## Etapa 6 — simulador e interface
+
+**Simulador.** A taxa de aprovação do `simulate` agora vem com o IC 95% de
+**Wilson** em qualquer motor (antes só o Julia trazia um IC, e era o de Wald). Na
+API e no app web aparece também o IC exato de Clopper-Pearson. A enumeração
+(`combine`) conta todas as combinações do pool, então a taxa dela é exata e não
+ganha intervalo. O kernel Julia passou a calcular Wilson também.
+
+Correção de um erro antigo: o backend Julia tentava gravar `taxa_aprovacao` no
+resultado, mas esse campo é uma propriedade calculada sem setter, o que derrubava
+a simulação com o motor Julia.
+
+**API.** `GET /api/inferencia?simulacoes=500&seed=42[&de=N&ate=N]` roda as etapas
+1 a 5 de uma vez (dados, testes com p de Monte Carlo, IC por dezena, bootstrap,
+estratégias e Qmaternion). O resultado fica em cache até o banco mudar.
+
+**Aba Análise.** No fim da aba há o cartão **"Contra o acaso — inferência
+estatística"**: escolha 200, 500 ou 2.000 históricos simulados e clique em
+"Rodar contra o acaso" (cerca de 5 s, 10 s e 40 s no banco completo). O cartão
+mostra o resumo, a tabela de testes (p aproximado, p MC, p Holm), as dezenas fora
+do intervalo, o bootstrap, as estratégias e os cartões do Qmaternion.
+
+## Resumo do roadmap
+
+Nos 3.099 concursos (1996–2026), 7 dos 8 testes de aleatoriedade e os 12 testes
+do Qmaternion estão dentro do acaso. A exceção é a frequência das dezenas
+(p ≈ 0,003, confirmado por Monte Carlo), concentrada a partir de 2018 e puxada
+pela 26 (fria) e pela 10 (quente). Nenhuma estratégia baseada no passado acertou
+mais que carteiras aleatórias depois da correção por múltiplos testes. O desvio é
+estatisticamente detectável, mas não vira vantagem para quem joga.

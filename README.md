@@ -139,7 +139,7 @@ Caixa e a diferença fica em `divergencia`. Depois de `importar` ou `atualizar`,
 ## Inferência estatística (Monte Carlo)
 
 Roadmap em etapas para testar o histórico contra o acaso e validar estratégias:
-[docs/ROADMAP-INFERENCIA.md](docs/ROADMAP-INFERENCIA.md). Etapas 1 (dados e hipóteses), 2 (testes), 3 (Monte Carlo), 4 (estratégias) e 5 (Qmaternion):
+[docs/ROADMAP-INFERENCIA.md](docs/ROADMAP-INFERENCIA.md). Etapas 1 (dados e hipóteses), 2 (testes), 3 (Monte Carlo), 4 (estratégias), 5 (Qmaternion) e 6 (simulador e painel "Contra o acaso" na aba Análise, via `GET /api/inferencia`):
 
 ```bash
 python run.py inferencia dados        # o banco está pronto para os testes?
@@ -201,7 +201,7 @@ tests/                    pytest, incluindo paridade entre linguagens
 |---|---|---|
 | **Python** | núcleo, GUI, orquestração, referência | expressividade; é a especificação executável das regras |
 | **C++** | enumeração combinatória e Monte Carlo | laço quente puro — ~300x mais rápido que o Python |
-| **Julia** | Monte Carlo + estimativa intervalar | código numérico legível e rápido; devolve IC de Wald 95% |
+| **Julia** | Monte Carlo + estimativa intervalar | código numérico legível e rápido; devolve IC de Wilson 95% |
 | **R** | testes de hipótese | implementações canônicas de `chisq.test`, `shapiro.test`, `binom.test` + Holm |
 
 **Nenhuma delas é obrigatória.** O backend Python está sempre disponível; os

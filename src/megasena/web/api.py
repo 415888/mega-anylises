@@ -175,7 +175,11 @@ class PedidoImportacao(BaseModel):
 # ---------------------------------------------------------------------------
 # Serialização
 # ---------------------------------------------------------------------------
-def _serializar_busca(r: ResultadoBusca, engine: MegaSenaEngine) -> dict[str, Any]:
+def _serializar_busca(
+    r: ResultadoBusca, engine: MegaSenaEngine, amostral: bool = False
+) -> dict[str, Any]:
+    """`amostral=True` só para a simulação: a enumeração conta TODAS as combinações
+    do pool, então a taxa dela é exata e um intervalo de confiança não faz sentido."""
     dados: dict[str, Any] = {
         "backend": r.backend,
         "avaliados": r.avaliados,
@@ -196,9 +200,18 @@ def _serializar_busca(r: ResultadoBusca, engine: MegaSenaEngine) -> dict[str, An
             for j in r.top
         ],
     }
-    for extra in ("taxa_aprovacao", "ic95_inferior", "ic95_superior"):
-        if hasattr(r, extra):
-            dados[extra] = getattr(r, extra)
+    # IC da taxa de aprovação para qualquer motor: Wilson (sempre) e
+    # Clopper-Pearson (exato, precisa do SciPy). `ic95_inferior/superior`
+    # seguem existindo por compatibilidade e agora são o de Wilson.
+    if amostral and r.avaliados:
+        dados["ic95_inferior"], dados["ic95_superior"] = r.ic95_wilson
+        dados["ic95_metodo"] = "Wilson"
+        try:
+            from ..inferencia.montecarlo import intervalo_clopper_pearson
+
+            dados["ic95_clopper_pearson"] = list(intervalo_clopper_pearson(r.aprovados, r.avaliados))
+        except ImportError:  # SciPy ausente: fica só o Wilson
+            pass
     return dados
 
 
@@ -335,7 +348,7 @@ def criar_app(
             regra_opcional=pedido.regra_opcional,
             impares_puros=pedido.impares_puros,
         )
-        return _serializar_busca(r, motor)
+        return _serializar_busca(r, motor, amostral=True)
 
     @app.post("/api/diagnose")
     def diagnosticar(pedido: PedidoPool) -> dict[str, Any]:
@@ -471,6 +484,31 @@ def criar_app(
             "matriz_pares": r.matriz_pares.tolist(),
             "avisos": r.avisos,
         }
+
+    # -- inferência estatística (roadmap: docs/ROADMAP-INFERENCIA.md) -------
+    cache_inferencia: dict[tuple, dict[str, Any]] = {}
+
+    @app.get("/api/inferencia")
+    def inferencia(
+        simulacoes: int = 500, seed: int = 42, de: int | None = None, ate: int | None = None,
+    ) -> dict[str, Any]:
+        """Etapas 1 a 5 contra o acaso: dados, testes com p de Monte Carlo, IC por
+        dezena, bootstrap, estratégias e Qmaternion. Resultado em cache até o banco mudar."""
+        from ..inferencia import carregar_amostra
+        from ..inferencia.relatorio import resumo_inferencia
+
+        if not 50 <= simulacoes <= 20_000:
+            raise HTTPException(422, "simulacoes deve estar entre 50 e 20.000")
+        try:
+            mtime = config.ARQUIVO_DB.stat().st_mtime
+            chave = (str(config.ARQUIVO_DB), mtime, simulacoes, seed, de, ate)
+            if chave not in cache_inferencia:
+                amostra = carregar_amostra(config.ARQUIVO_DB, de=de, ate=ate)
+                cache_inferencia.clear()
+                cache_inferencia[chave] = resumo_inferencia(amostra, b=simulacoes, seed=seed)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return cache_inferencia[chave]
 
     @app.get("/api/probabilidades")
     def probabilidades() -> dict[str, Any]:

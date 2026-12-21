@@ -478,7 +478,9 @@ function renderMetricasBusca(r) {
   const ic = r.ic95_inferior !== undefined
     ? `<div class="metrica"><div class="rotulo">IC 95% da taxa</div>
          <div class="valor" style="font-size:17px">${fmtPct(r.ic95_inferior, 2)} – ${fmtPct(r.ic95_superior, 2)}</div>
-         <div class="nota">intervalo de Wald (Julia)</div></div>`
+         <div class="nota">Wilson${r.ic95_clopper_pearson
+           ? ` · exato ${fmtPct(r.ic95_clopper_pearson[0], 2)} – ${fmtPct(r.ic95_clopper_pearson[1], 2)}`
+           : ''}</div></div>`
     : '';
 
   return `<div class="metricas">
@@ -747,6 +749,101 @@ function renderAnalise(r) {
     </div>`;
 
   pintarMatriz({ quentes, frias });
+}
+
+/* ============================================== INFERÊNCIA (roadmap etapas 1–5) */
+const seloDecisao = (rejeita, sim = 'fora do acaso', nao = 'dentro do acaso') =>
+  `<span class="selo ${rejeita ? 'aviso' : 'ok'}">${rejeita ? sim : nao}</span>`;
+const fmtP = p => (p === null || p === undefined || Number.isNaN(p)) ? '–'
+  : p < 0.0001 ? '< 0,0001' : fmtDec(p, 4);
+
+async function rodarInferencia(botao) {
+  const b = Number($('#sel-simulacoes').value) || 500;
+  $('#res-inferencia').innerHTML =
+    `<div class="vazio"><span class="icone">◔</span>Simulando ${fmt(b)} históricos honestos…</div>`;
+  const r = await comCarregamento(botao, () => api(`/inferencia?simulacoes=${b}`));
+  if (!r) { $('#res-inferencia').innerHTML = ''; return; }
+  renderInferencia(r);
+}
+
+function renderInferencia(r) {
+  const d = r.dados;
+  if (!d.pronto) {
+    $('#res-inferencia').innerHTML = `<div class="aviso erro"><strong>Amostra não está pronta.</strong>
+      ${(d.avisos || []).map(escapar).join(' ')}</div>`;
+    return;
+  }
+  const testes = r.testes || [];
+  const rejeitados = testes.filter(t => t.rejeita_h0);
+  const est = r.estrategias.itens;
+  const venceu = est.filter(e => e.supera_acaso);
+  const qm = r.qmaternion || [];
+
+  const linhasTestes = testes.map(t => `<tr>
+      <td>${escapar(t.nome)}<div class="dica-tab">${escapar(t.resumo)}</div></td>
+      <td class="num">${fmtP(t.p_aproximado)}</td><td class="num">${fmtP(t.p_mc)}</td>
+      <td class="num">${fmtP(t.p_mc_holm)}</td><td>${seloDecisao(t.rejeita_h0)}</td></tr>`).join('');
+
+  const fora = r.dezenas_fora_do_ic.length
+    ? r.dezenas_fora_do_ic.map(i => `<span class="bola sm ${classeDezena(i.dezena)}"
+        title="${i.vezes} vezes; IC ${fmtPct(i.clopper_pearson[0], 2)} – ${fmtPct(i.clopper_pearson[1], 2)}">${dd(i.dezena)}</span>`).join('')
+      + `<div class="dica-tab">${r.dezenas_fora_do_ic.map(i =>
+          `${dd(i.dezena)}: ${fmt(i.vezes)}x (${fmtPct(i.taxa, 2)}; IC ${fmtPct(i.clopper_pearson[0], 2)} – ${fmtPct(i.clopper_pearson[1], 2)})`).join(' · ')}</div>`
+    : '<em>todas as 60 dezenas têm 10% dentro do intervalo</em>';
+
+  const linhasBoot = r.bootstrap.map(b => `<tr><td>${escapar(b.nome)}</td>
+      <td class="num">${fmtDec(b.observado, 4)}</td>
+      <td class="num">${fmtDec(b.ic[0], 4)} – ${fmtDec(b.ic[1], 4)}</td>
+      <td class="num">${fmtDec(b.valor_h0, 4)}</td>
+      <td>${seloDecisao(!b.contem_h0, 'não contém o acaso', 'contém o acaso')}</td></tr>`).join('');
+
+  const linhasEst = est.map(e => `<tr><td>${escapar(e.descricao)}</td>
+      <td class="num">${fmt(e.acertos)}</td><td class="num">${fmtDec(e.media, 4)}</td>
+      <td class="num">${fmtP(e.p_exato)}</td><td class="num">${fmtP(e.p_holm)}</td>
+      <td class="num">${e.distribuicao['4'] + e.distribuicao['5'] + e.distribuicao['6']}</td>
+      <td>${seloDecisao(e.supera_acaso, 'supera o acaso', 'não supera')}</td></tr>`).join('');
+
+  const linhasQm = qm.map(t => `<tr><td>${escapar(t.nome)}</td>
+      <td class="num">${fmtP(t.p_valor)}</td><td class="num">${fmtP(t.p_mc)}</td>
+      <td class="num">${fmtP(t.p_holm)}</td><td>${seloDecisao(t.rejeita_h0)}</td></tr>`).join('');
+
+  const resumo = rejeitados.length
+    ? `<div class="aviso"><strong>${rejeitados.length} de ${testes.length} testes fora do acaso</strong>
+         (${rejeitados.map(t => escapar(t.nome)).join(', ')}), mesmo com a correção de Holm.
+         ${venceu.length ? '' : 'Ainda assim, nenhuma estratégia acertou mais que carteiras aleatórias: o desvio não vira vantagem.'}</div>`
+    : `<div class="aviso ok"><strong>Tudo dentro do acaso.</strong> Nenhum teste rejeita H0 depois da
+         correção de Holm, e nenhuma estratégia supera carteiras aleatórias.</div>`;
+
+  $('#res-inferencia').innerHTML = `
+    <p class="cartao-sub">${fmt(d.total)} concursos (${escapar(d.primeiro_concurso)} a ${escapar(d.ultimo_concurso)},
+      ${escapar(d.primeira_data)} a ${escapar(d.ultima_data)}) · ${fmt(r.simulacoes)} históricos simulados · seed ${r.seed}
+      ${d.concursos_faltando ? ` · <strong>${d.concursos_faltando} concurso(s) faltando</strong>` : ''}</p>
+    ${resumo}
+
+    <h3 class="secao-titulo">Testes de aleatoriedade</h3>
+    <p class="cartao-sub">p MC = fração de históricos honestos tão extremos quanto o real; Holm corrige por fazer vários testes.</p>
+    <div class="rolavel"><table><thead><tr><th>Teste</th><th class="num">p aprox.</th><th class="num">p MC</th>
+      <th class="num">p Holm</th><th>leitura</th></tr></thead><tbody>${linhasTestes}</tbody></table></div>
+
+    <h3 class="secao-titulo">Dezenas com 10% fora do intervalo de confiança</h3>
+    <p class="cartao-sub">Clopper-Pearson com Bonferroni: 95% para as 60 dezenas juntas.</p>
+    <div class="jogo">${fora}</div>
+
+    <h3 class="secao-titulo">Bootstrap</h3>
+    <div class="rolavel"><table><thead><tr><th>Estatística</th><th class="num">observado</th><th class="num">IC 95%</th>
+      <th class="num">acaso</th><th>leitura</th></tr></thead><tbody>${linhasBoot}</tbody></table></div>
+
+    <h3 class="secao-titulo">Estratégias contra carteiras aleatórias</h3>
+    <p class="cartao-sub">Um jogo por concurso a partir do ${fmt(r.estrategias.primeiro_concurso)}, usando só o passado.
+      Acaso: ${fmt(Math.round(est[0].esperado))} acertos (0,6 por jogo).</p>
+    <div class="rolavel"><table><thead><tr><th>Estratégia</th><th class="num">acertos</th><th class="num">média</th>
+      <th class="num">p exato</th><th class="num">p Holm</th><th class="num">quadras+</th><th>leitura</th></tr></thead>
+      <tbody>${linhasEst}</tbody></table></div>
+
+    <h3 class="secao-titulo">Cartões do Qmaternion (X1–X6)</h3>
+    <p class="cartao-sub">Contagem de dezenas em cada cartão e paridade de Walsh, contra a hipergeométrica.</p>
+    <div class="rolavel"><table><thead><tr><th>Teste</th><th class="num">p exato</th><th class="num">p MC</th>
+      <th class="num">p Holm</th><th>leitura</th></tr></thead><tbody>${linhasQm}</tbody></table></div>`;
 }
 
 /* Padrões (ímpares sem primo, pares sem primo, primos) no período analisado:
@@ -1032,6 +1129,7 @@ function ligarEventos() {
   $('#b-analisar-salvos').addEventListener('click', e => analisar('salvos', e.currentTarget));
   $('#b-analisar-simulado').addEventListener('click', e => analisar('simulado', e.currentTarget));
   $('#sel-ano-analise').addEventListener('change', mostrarDatas);
+  $('#b-inferencia').addEventListener('click', e => rodarInferencia(e.currentTarget));
 
   $('#b-importar').addEventListener('click', importarPlanilha);
 

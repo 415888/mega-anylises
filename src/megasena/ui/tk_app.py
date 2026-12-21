@@ -439,12 +439,8 @@ class MegaSenaApp:
         )
 
     def _exibir_resultado_busca_simulacao(self, resultado) -> None:
-        extra = ""
-        if hasattr(resultado, "ic95_inferior"):
-            extra = (
-                f" | taxa {resultado.taxa_aprovacao*100:.3f}% "
-                f"(IC95 {resultado.ic95_inferior*100:.3f}–{resultado.ic95_superior*100:.3f}%)"
-            )
+        lo, hi = resultado.ic95_wilson
+        extra = f" | IC95 Wilson {lo*100:.3f}–{hi*100:.3f}%"
         self._status(
             f"Simulação: {resultado.aprovados:,} aprovados de {resultado.avaliados:,} "
             f"({resultado.taxa_aprovacao*100:.3f}%) em {resultado.segundos:.2f}s "
