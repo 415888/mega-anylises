@@ -94,14 +94,23 @@ class PythonBackend(Backend):
         rs: RuleSet = RULESET_PADRAO,
         cfg: ScoreConfig = SCORE_PADRAO,
         seed: int | None = None,
+        pesos: dict[int, float] | None = None,
     ) -> ResultadoBusca:
+        """`pesos` (dezena -> peso > 0) sorteia cada jogo sem reposição com
+        chance proporcional ao peso (Efraimidis-Spirakis); sem pesos, uniforme."""
         t0 = time.perf_counter()
         rng = random.Random(seed)
         heap: list[JogoPontuado] = []
         aprovados = 0
+        if pesos is not None:
+            inversos = [(d, 1.0 / max(float(pesos.get(d, 0.0)), 1e-12)) for d in range(1, 61)]
 
         for _ in range(n):
-            nums = tuple(sorted(rng.sample(range(1, 61), 6)))
+            if pesos is None:
+                nums = tuple(sorted(rng.sample(range(1, 61), 6)))
+            else:  # chave u^(1/w): as 6 maiores formam o jogo ponderado
+                chaves = sorted(inversos, key=lambda t: rng.random() ** t[1], reverse=True)
+                nums = tuple(sorted(d for d, _ in chaves[:6]))
             v = validar(nums, rs)
             if not v.ok:
                 continue

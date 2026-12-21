@@ -146,6 +146,8 @@ class PedidoSimulacao(BaseModel):
     seed: int | None = None
     regra_opcional: RegraOpcional | None = None
     impares_puros: int | None = Field(default=None, ge=0, le=3)
+    # Monte Carlo por ano: sorteia com o peso das frequências daquele ano
+    ano: int | None = Field(default=None, ge=1996, le=2100)
 
 
 class PedidoBackend(BaseModel):
@@ -340,6 +342,14 @@ def criar_app(
 
     @app.post("/api/simulate")
     def simular(pedido: PedidoSimulacao) -> dict[str, Any]:
+        pesos = None
+        if pedido.ano is not None:
+            from ..inferencia.por_ano import anos_disponiveis, pesos_do_ano
+
+            amostra = _amostra_ou_404()
+            if pedido.ano not in anos_disponiveis(amostra):
+                raise HTTPException(422, f"sem sorteios de {pedido.ano} no banco")
+            pesos = pesos_do_ano(amostra, pedido.ano)
         r = _regras_ou_422(
             motor.simular,
             pedido.n,
@@ -347,8 +357,9 @@ def criar_app(
             seed=pedido.seed,
             regra_opcional=pedido.regra_opcional,
             impares_puros=pedido.impares_puros,
+            pesos=pesos,
         )
-        return _serializar_busca(r, motor, amostral=True)
+        return {**_serializar_busca(r, motor, amostral=True), "ano": pedido.ano}
 
     @app.post("/api/diagnose")
     def diagnosticar(pedido: PedidoPool) -> dict[str, Any]:
@@ -509,6 +520,43 @@ def criar_app(
         except FileNotFoundError as exc:
             raise HTTPException(404, str(exc)) from exc
         return cache_inferencia[chave]
+
+    # -- Monte Carlo por ano ----------------------------------------------
+    cache_amostra: dict[tuple, Any] = {}
+    cache_validacao: dict[tuple, dict[str, Any]] = {}
+
+    def _amostra_ou_404():
+        from ..inferencia import carregar_amostra
+
+        try:
+            chave = (str(config.ARQUIVO_DB), config.ARQUIVO_DB.stat().st_mtime)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, f"banco não encontrado: {config.ARQUIVO_DB}") from exc
+        if chave not in cache_amostra:
+            cache_amostra.clear()
+            cache_amostra[chave] = carregar_amostra(config.ARQUIVO_DB)
+        return cache_amostra[chave]
+
+    @app.get("/api/por-ano")
+    def por_ano(ano: int | None = None, simulacoes: int = 1000) -> dict[str, Any]:
+        """Frequências do ano, curva Gaussiana, as 5 linhas da cartela que mais
+        saíram e a validação: os pesos de um ano acertam mais no ano seguinte?"""
+        from ..inferencia.por_ano import anos_disponiveis, resumo_ano, validar_anos
+
+        if not 100 <= simulacoes <= 20_000:
+            raise HTTPException(422, "simulacoes deve estar entre 100 e 20.000")
+        amostra = _amostra_ou_404()
+        anos = anos_disponiveis(amostra)
+        if not anos:
+            raise HTTPException(404, "o banco não tem sorteios")
+        ano = anos[-1] if ano is None else ano
+        if ano not in anos:
+            raise HTTPException(422, f"sem sorteios de {ano} no banco")
+        chave = (id(amostra), simulacoes)
+        if chave not in cache_validacao:
+            cache_validacao.clear()
+            cache_validacao[chave] = validar_anos(amostra, b=simulacoes)
+        return {"anos": anos, **resumo_ano(amostra, ano), "validacao": cache_validacao[chave]}
 
     @app.get("/api/probabilidades")
     def probabilidades() -> dict[str, Any]:

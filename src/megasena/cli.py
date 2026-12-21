@@ -299,7 +299,20 @@ def cmd_validate(args) -> int:
 def cmd_simulate(args) -> int:
 
     engine = _motor(args)
-    r = engine.simular(args.n, top_k=args.top, seed=args.seed)
+    pesos = None
+    if getattr(args, "ano", None) is not None:
+        from .inferencia import carregar_amostra
+        from .inferencia.por_ano import ajuste_gaussiano, anos_disponiveis, pesos_do_ano
+
+        amostra = carregar_amostra(config.ARQUIVO_DB)
+        if args.ano not in anos_disponiveis(amostra):
+            print(f"sem sorteios de {args.ano} no banco")
+            return 1
+        pesos = pesos_do_ano(amostra, args.ano)
+        aj = ajuste_gaussiano(amostra, args.ano)
+        print(f"\nPeso das dezenas: {args.ano} ({aj.concursos} concursos; desvio "
+              f"{aj.desvio:.2f} contra {aj.desvio_acaso:.2f} do acaso, p {aj.p_dispersao:.3f})")
+    r = engine.simular(args.n, top_k=args.top, seed=args.seed, pesos=pesos)
 
     print(f"\nMonte Carlo — backend {r.backend}")
     print(f"  avaliados ... {r.avaliados:,}".replace(",", "."))
@@ -865,6 +878,8 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("-n", type=int, default=100_000)
     s.add_argument("--top", type=int, default=10)
     s.add_argument("--seed", type=int, default=42)
+    s.add_argument("--ano", type=int, default=None,
+                   help="sorteia com o peso das frequências deste ano (validado: não supera o acaso)")
     s.add_argument("--salvar", action="store_true")
     s.set_defaults(func=cmd_simulate)
 
