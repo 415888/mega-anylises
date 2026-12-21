@@ -1,0 +1,12 @@
+# Replica cada gravação do banco de concursos para o storage de objetos.
+# (No app público o Caderno e os Salvos ficam no aparelho de cada pessoa.)
+# Variáveis no .env: LITESTREAM_BUCKET, LITESTREAM_ENDPOINT,
+# LITESTREAM_ACCESS_KEY_ID e LITESTREAM_SECRET_ACCESS_KEY.
+dbs:
+  - path: /dados/megasena.db
+    replicas:
+      - type: s3
+        bucket: ${LITESTREAM_BUCKET}
+        path: megasena
+        endpoint: ${LITESTREAM_ENDPOINT}
+        force-path-style: true

@@ -1,0 +1,20 @@
+.git
+.github
+.gitlab-ci.yml
+.idea
+.vscode
+.run
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+build
+output
+docs
+# Dados pessoais e derivados nunca entram na imagem
+data/caderno.db
+data/historico_oficial.json
+data/*.db-wal
+data/*.db-shm
+.env

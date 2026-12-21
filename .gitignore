@@ -25,3 +25,6 @@ data/caderno.db
 .idea/
 *.swp
 .DS_Store
+
+# Segredos do servidor (docker compose)
+.env

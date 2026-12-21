@@ -89,6 +89,16 @@ A API fica documentada em `http://127.0.0.1:8000/api/docs`.
 
 ---
 
+## Servidor (app no celular)
+
+O mesmo app pode rodar num servidor na nuvem, aberto a quem tiver o endereço, para
+ser instalado no celular como PWA. Há um `Dockerfile`, um `docker-compose.yml` com
+HTTPS automático (Caddy) e variáveis que só valem no servidor (`MEGASENA_PUBLICO`,
+`MEGASENA_PRODUCAO`, limites das rotas pesadas). Sem elas, o app local continua igual.
+Passo a passo em [docs/SERVIDOR.md](docs/SERVIDOR.md).
+
+---
+
 ## Banco SQL dos sorteios
 
 Todos os concursos oficiais ficam num SQLite versionado em `data/megasena.db`

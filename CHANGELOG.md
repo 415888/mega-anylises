@@ -15,6 +15,19 @@ Todas as mudanças relevantes do projeto. O formato segue o
 ### Dados
 - Caderno em `data/caderno.db`, separado do banco de concursos e fora do Git.
 
+## [Não lançado]
+
+### Servidor (fase 1 do roadmap do PWA)
+- `Dockerfile` (amd64 e arm64, kernel C++ compilado, usuário sem privilégios, health check)
+  e `docker/entrypoint.sh`, que semeia o volume `/dados` só na primeira vez.
+- `docker-compose.yml` com Caddy (HTTPS automático) e perfis opcionais `atualizacao`
+  (busca a Caixa a cada 6 h) e `backup` (Litestream); `.env.exemplo`.
+- Modo servidor desligado por padrão: `MEGASENA_PRODUCAO` esconde a documentação da API,
+  `MEGASENA_PUBLICO` bloqueia Caderno, Salvos, importação e troca de motor no servidor,
+  `MEGASENA_MAX_SIMULACAO` e `MEGASENA_PESADAS_SIMULTANEAS` limitam as rotas pesadas.
+- `GET /api/saude` para o health check.
+- Guia em `docs/SERVIDOR.md`, com as medições da fase 0.
+
 ## [2.1.0] — 2026-12-21
 
 Primeira versão fechada depois da base 2.0.0. Junta os PRs #1 a #29.
