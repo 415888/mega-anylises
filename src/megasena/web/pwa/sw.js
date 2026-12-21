@@ -10,7 +10,7 @@ const CASCA = `ms-casca-${VERSAO}`;
 const PESADOS = `ms-pyodide-${PYODIDE}`;   // não muda a cada publicação
 
 const ARQUIVOS_CASCA = [
-  './', 'index.html', 'app.css', 'app.js', 'util.js', 'local.js', 'motor.js', 'motor-worker.js',
+  './', 'app.css', 'app.js', 'util.js', 'local.js', 'motor.js', 'motor-worker.js',
   'manifest.webmanifest', 'fontes/inter.woff2', 'fontes/space-grotesk.woff2',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/apple-touch-icon.png',
   'telas/jogar.js', 'telas/buscar.js', 'telas/analise.js', 'telas/caderno.js',
@@ -32,6 +32,21 @@ self.addEventListener('activate', (ev) => {
   })());
 });
 
+// A página do app fica no cache como './'. Pedir 'index.html' na Cloudflare devolve um
+// redirecionamento para '/', e o navegador recusa servir uma resposta redirecionada a uma
+// navegação (a aba mostra "não é possível acessar este site"). Por isso a navegação usa
+// './' e, por garantia, qualquer resposta redirecionada é copiada numa resposta limpa.
+async function limpa(resp) {
+  if (!resp || !resp.redirected) return resp;
+  const corpo = await resp.blob();
+  return new Response(corpo, { status: 200, statusText: 'OK', headers: resp.headers });
+}
+
+async function paginaDoApp(nomeCache) {
+  const c = await caches.open(nomeCache);
+  return limpa((await c.match('./')) || (await c.match('index.html')));
+}
+
 async function primeiroCache(req, nomeCache) {
   const c = await caches.open(nomeCache);
   const achou = await c.match(req);
@@ -49,10 +64,10 @@ async function primeiroRede(req, nomeCache) {
     return resp;
   } catch (err) {
     const achou = await c.match(req, { ignoreSearch: req.mode === 'navigate' });
-    if (achou) return achou;
+    if (achou) return limpa(achou);
     if (req.mode === 'navigate') {
-      const idx = await c.match('index.html');
-      if (idx) return idx;
+      const pagina = await paginaDoApp(nomeCache);
+      if (pagina) return pagina;
     }
     throw err;
   }
@@ -70,7 +85,7 @@ self.addEventListener('fetch', (ev) => {
   if (rel.startsWith('pyodide/')) { ev.respondWith(primeiroCache(req, PESADOS)); return; }
   if (rel === 'motor/versao.json') { ev.respondWith(primeiroRede(req, CASCA)); return; }
   if (req.mode === 'navigate') {
-    ev.respondWith(caches.open(CASCA).then((c) => c.match('index.html')).then((r) => r || fetch(req)));
+    ev.respondWith(paginaDoApp(CASCA).then((r) => r || fetch(req)));
     return;
   }
   ev.respondWith(primeiroCache(req, CASCA));
