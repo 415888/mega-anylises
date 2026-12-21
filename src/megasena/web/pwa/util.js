@@ -77,6 +77,25 @@ export function baixar(nome, conteudo, tipoMime = 'text/plain') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Endereço do app sem a tela atual, para mandar a outra pessoa. */
+export const enderecoDoApp = () => new URL('./', location.href.split('#')[0].split('?')[0]).href;
+
+/** Abre o menu de compartilhar do celular; sem ele, copia o texto com o link. */
+export async function compartilhar(texto) {
+  const url = enderecoDoApp();
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Mega-Sena: análise e simulação', text: texto, url }); return; } catch (err) {
+      if (err.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(`${texto}\n${url}`);
+    avisar('Copiado. Cole na conversa.');
+  } catch {
+    avisar(`Copie o endereço: ${url}`, 8000);
+  }
+}
+
 export function escolherArquivo(aceita = '.csv,.json,text/csv,application/json') {
   return new Promise((resolve) => {
     const inp = Object.assign(document.createElement('input'), { type: 'file', accept: aceita });

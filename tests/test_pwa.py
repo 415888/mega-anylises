@@ -153,6 +153,14 @@ def test_construir_sem_pyodide(tmp_path):
     hist = json.loads((saida / "motor" / "dados" / "historico_oficial.json").read_text(encoding="utf-8"))
     with sqlite3.connect(saida / "motor" / "dados" / "megasena.db") as con:
         assert con.execute("SELECT COUNT(*) FROM concurso").fetchone()[0] == hist["total"] > 0
+    inicio = json.loads((saida / "motor" / "inicio.json").read_text(encoding="utf-8"))["resultado"]
+    assert len(inicio["dezenas"]) == 6
+    with sqlite3.connect(saida / "motor" / "dados" / "megasena.db") as con:
+        assert inicio["numero"] == con.execute("SELECT MAX(numero) FROM concurso").fetchone()[0]
+    index = (saida / "index.html").read_text(encoding="utf-8")
+    assert "__URL__" not in index
+    assert f'content="{pc.URL_PUBLICA}icones/previa.png"' in index
+    assert (saida / "icones" / "previa.png").exists()
     # Os jogos salvos e o caderno de quem publica não vão para o site.
     assert not list(saida.rglob("jogos_megasena.json")) and not list(saida.rglob("caderno.db"))
 
