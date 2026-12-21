@@ -353,3 +353,97 @@ def test_cli_inferencia_montecarlo_json(banco_com_lacuna, capsys):
     assert t["codigo"] == "frequencia" and 1 / 31 <= t["p_mc"] <= 1
     assert len(saida["intervalos_por_dezena"]) == 60
     assert len(saida["bootstrap"]) == 3
+
+
+# =============================================================================
+# Etapa 4 — estratégia contra o acaso
+# =============================================================================
+from megasena.inferencia import estrategias as est  # noqa: E402
+
+
+def test_top6_desempata_pela_menor_dezena():
+    v = np.zeros(61)
+    v[[10, 20, 30]] = 5
+    assert est._top6(v, maior=True).tolist() == [1, 2, 3, 10, 20, 30]
+    assert est._top6(v, maior=False).tolist() == [1, 2, 3, 4, 5, 6]
+
+
+def test_estrategia_nao_olha_o_futuro():
+    rng = np.random.default_rng(12)
+    m = _matriz_aleatoria(200, rng)
+    alterada = m.copy()
+    alterada[150:] = _matriz_aleatoria(50, rng)  # muda só o "futuro"
+    for c in est.ESTRATEGIAS:
+        j1 = est.jogos_da_estrategia(_amostra(m), c, inicio=50)
+        j2 = est.jogos_da_estrategia(_amostra(alterada), c, inicio=50)
+        assert (j1[:101] == j2[:101]).all(), c  # jogos até o concurso 150 inclusive
+
+
+def test_regras_das_estrategias_em_historico_conhecido():
+    hist = [[1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 7], [1, 2, 3, 4, 8, 9], [50, 51, 52, 53, 54, 55]]
+    a = AmostraSorteios.de_listas(hist + [[10, 20, 30, 40, 50, 60]])
+    jogo = lambda c, **kw: est.jogos_da_estrategia(a, c, inicio=4, **kw)[0].tolist()
+    assert jogo("quentes") == [1, 2, 3, 4, 5, 6]  # 1..4 três vezes, 5 duas, empate -> 6
+    assert jogo("repetir_anterior") == [50, 51, 52, 53, 54, 55]
+    assert jogo("atrasadas") == [10, 11, 12, 13, 14, 15]   # nunca saíram: atraso máximo
+    assert jogo("quentes_recentes", janela=1) == [50, 51, 52, 53, 54, 55]
+    assert jogo("frias") == [10, 11, 12, 13, 14, 15]
+
+
+def test_contar_acertos():
+    jogos = np.array([[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]])
+    sorteios = np.array([[1, 2, 3, 40, 50, 60], [7, 8, 9, 10, 11, 12]])
+    assert est.contar_acertos(jogos, sorteios).tolist() == [3, 6]
+
+
+def test_distribuicao_exata_do_total_de_acertos():
+    d = est.distribuicao_total_acertos(2999)
+    assert d.sum() == pytest.approx(1.0)
+    assert (np.arange(d.size) * d).sum() == pytest.approx(0.6 * 2999)
+    # 3 jogos: confere com a convolução direta
+    p = est.PMF_ACERTOS
+    assert est.distribuicao_total_acertos(3) == pytest.approx(np.convolve(np.convolve(p, p), p))
+    assert est.p_exato_superior(0, 10) == pytest.approx(1.0)
+
+
+def test_backtest_bem_calibrado_sob_h0():
+    """Em históricos honestos a estratégia 'quentes' supera o acaso ~5% das vezes."""
+    rng = np.random.default_rng(31)
+    reps, rej = 150, 0
+    for _ in range(reps):
+        r = est.backtest(_amostra(_matriz_aleatoria(250, rng)), ["quentes"], inicio=50, b=10)[0]
+        rej += r.p_exato < 0.05
+    assert rej / reps <= 0.11
+
+
+def test_backtest_detecta_vicio_que_rende_acertos():
+    rng = np.random.default_rng(13)
+    m = _matriz_aleatoria(600, rng)
+    viciados = np.flatnonzero(rng.random(600) < 0.3)
+    m[viciados, :3] = [1, 2, 3]  # 1, 2 e 3 saem juntas em 30% dos concursos
+    m = np.sort(m, axis=1)
+    m = m[[len(set(l)) == 6 for l in m]]
+    r = est.backtest(_amostra(m), ["quentes"], inicio=100, b=500, seed=1)[0]
+    assert r.p_exato < 1e-6 and r.supera_acaso()
+    assert r.p_mc == pytest.approx(1 / 501)
+
+
+def test_p_mc_concorda_com_p_exato():
+    rng = np.random.default_rng(14)
+    res = est.backtest(_amostra(_matriz_aleatoria(500, rng)), inicio=100, b=3000, seed=2)
+    for r in res:
+        assert abs(r.p_mc - r.p_exato) < 0.04, r.codigo
+        assert r.p_holm >= r.p_exato
+
+
+def test_backtest_valida_inicio():
+    with pytest.raises(ValueError):
+        est.backtest(_amostra(_matriz_aleatoria(60, np.random.default_rng(0))), inicio=60)
+
+
+def test_cli_inferencia_estrategias_json(banco_com_lacuna, capsys):
+    assert main(["inferencia", "estrategias", "--banco", str(banco_com_lacuna),
+                 "--inicio", "30", "-b", "50", "--json"]) == 0
+    saida = json.loads(capsys.readouterr().out)
+    assert len(saida["estrategias"]) == 5
+    assert all(e["jogos"] == 50 for e in saida["estrategias"])
