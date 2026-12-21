@@ -113,8 +113,9 @@ class Dezenas(BaseModel):
     dezenas: list[int] = Field(min_length=6, max_length=6)
     regra_opcional: RegraOpcional | None = None
     impares: int | None = Field(
-        default=None, ge=0, le=6, validation_alias=AliasChoices("impares", "impares_puros")
+        default=None, ge=0, le=3, validation_alias=AliasChoices("impares", "impares_puros")
     )
+    primos: int | None = Field(default=None, ge=0, le=3)
 
     @field_validator("dezenas")
     @classmethod
@@ -130,8 +131,9 @@ class PedidoPool(BaseModel):
     pool: list[int] = Field(min_length=6, max_length=20)
     top_k: int = Field(default=15, ge=1, le=100)
     impares: int | None = Field(
-        default=None, ge=0, le=6, validation_alias=AliasChoices("impares", "impares_puros")
+        default=None, ge=0, le=3, validation_alias=AliasChoices("impares", "impares_puros")
     )
+    primos: int | None = Field(default=None, ge=0, le=3)
     excluir_salvos: bool = True
     regra_opcional: RegraOpcional | None = None
 
@@ -150,8 +152,9 @@ class PedidoSimulacao(BaseModel):
     seed: int | None = None
     regra_opcional: RegraOpcional | None = None
     impares: int | None = Field(
-        default=None, ge=0, le=6, validation_alias=AliasChoices("impares", "impares_puros")
+        default=None, ge=0, le=3, validation_alias=AliasChoices("impares", "impares_puros")
     )
+    primos: int | None = Field(default=None, ge=0, le=3)
     # Monte Carlo por ano: sorteia com o peso das frequências daquele ano
     ano: int | None = Field(default=None, ge=1996, le=2100)
 
@@ -318,7 +321,8 @@ def criar_app(
     @app.post("/api/validate")
     def validar(pedido: Dezenas) -> dict[str, Any]:
         v = _regras_ou_422(
-            motor.validar, pedido.dezenas, pedido.impares, pedido.regra_opcional
+            motor.validar, pedido.dezenas, pedido.impares, pedido.regra_opcional,
+            pedido.primos
         )
         saida: dict[str, Any] = {
             "ok": v.ok,
@@ -341,6 +345,7 @@ def criar_app(
             pedido.pool,
             top_k=pedido.top_k,
             impares=pedido.impares,
+            primos=pedido.primos,
             excluir_salvos=pedido.excluir_salvos,
             regra_opcional=pedido.regra_opcional,
         )
@@ -363,6 +368,7 @@ def criar_app(
             seed=pedido.seed,
             regra_opcional=pedido.regra_opcional,
             impares=pedido.impares,
+            primos=pedido.primos,
             pesos=pesos,
         )
         return {**_serializar_busca(r, motor, amostral=True), "ano": pedido.ano}
@@ -374,6 +380,7 @@ def criar_app(
             pedido.pool,
             top_k=pedido.top_k,
             impares=pedido.impares,
+            primos=pedido.primos,
             regra_opcional=pedido.regra_opcional,
         )
         return {

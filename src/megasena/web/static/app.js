@@ -12,7 +12,8 @@ const estado = {
   frequencia: null,      // { ano, sorteios, ... } que define ▲ top 10 / ▼ bottom 10
   selecionadas: new Set(),
   regraOpcional: 'impares', // null = só as regras pétreas
-  imparesExato: 3,       // usado só quando regraOpcional === 'impares'
+  imparesExato: 3,       // regra 10; null = livre
+  primosExato: null,     // regra 10; null = livre
   ultimaAnalise: null,
   ultimaBusca: null,
   status: null,
@@ -436,7 +437,11 @@ async function salvarJogoAtual() {
 // Pétreas sempre valem; da lista opcional, no máximo uma vai para a API.
 function paramsRegras() {
   const p = { regra_opcional: estado.regraOpcional };
-  if (estado.regraOpcional === 'impares') p.impares = estado.imparesExato;
+  if (estado.regraOpcional === 'impares') {
+    if (estado.imparesExato !== null) p.impares = estado.imparesExato;
+    if (estado.primosExato !== null) p.primos = estado.primosExato;
+    if (p.impares === undefined && p.primos === undefined) p.regra_opcional = null;
+  }
   return p;
 }
 
@@ -1199,11 +1204,14 @@ function ligarEventos() {
 
   $('#i-pool').addEventListener('input', atualizarDicaPool);
 
-  $('#seg-impares').addEventListener('click', evento => {
-    const botao = evento.target.closest('button');
-    if (!botao) return;
-    $$('#seg-impares button').forEach(b => b.setAttribute('aria-pressed', String(b === botao)));
-    estado.imparesExato = Number(botao.dataset.valor);
+  // Regra 10: ímpares e primos, cada um "livre" ou de 0 a 3.
+  [['#seg-impares', 'imparesExato'], ['#seg-primos', 'primosExato']].forEach(([sel, chave]) => {
+    $(sel).addEventListener('click', evento => {
+      const botao = evento.target.closest('button');
+      if (!botao) return;
+      $$(sel + ' button').forEach(b => b.setAttribute('aria-pressed', String(b === botao)));
+      estado[chave] = botao.dataset.valor === '' ? null : Number(botao.dataset.valor);
+    });
   });
 
   $('#s-regra').addEventListener('change', evento => {

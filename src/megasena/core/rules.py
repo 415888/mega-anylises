@@ -67,15 +67,16 @@ class RuleSet:
 
     # --- filtro opcional (usado por Combinações / Auxílio)
     impares_exato: int | None = None
+    primos_exato: int | None = None
 
-    def com_impares(self, valor: int | None) -> "RuleSet":
+    def com_impares(self, valor: int | None, primos: int | None = None) -> "RuleSet":
         """Cópia do ruleset com o filtro exato de ímpares (todas, primos incluídos)."""
         from dataclasses import replace
 
-        return replace(self, impares_exato=valor)
+        return replace(self, impares_exato=valor, primos_exato=primos)
 
     def com_opcional(
-        self, regra: str | None, impares: int | None = None
+        self, regra: str | None, impares: int | None = None, primos: int | None = None
     ) -> "RuleSet":
         """Regras pétreas + no máximo UMA regra opcional.
 
@@ -91,8 +92,10 @@ class RuleSet:
                 f"regra opcional desconhecida: {regra!r} "
                 f"(use uma de: {', '.join(REGRAS_OPCIONAIS)})"
             )
-        if regra == "impares" and impares is None:
-            raise ValueError("a regra 'impares' precisa do número de ímpares (0 a 6)")
+        if regra == "impares" and impares is None and primos is None:
+            raise ValueError(
+                "a regra 'impares' precisa do número de ímpares e/ou de primos (0 a 3)"
+            )
         mudancas: dict[str, Any] = {}
         if regra != "virada":
             mudancas.update(virada_min=0, virada_max=DEZENAS_POR_JOGO)
@@ -108,6 +111,7 @@ class RuleSet:
         if regra != "score":
             mudancas.update(score_regional_minimo=0.0)
         mudancas["impares_exato"] = impares if regra == "impares" else None
+        mudancas["primos_exato"] = primos if regra == "impares" else None
         return replace(self, **mudancas)
 
     def to_dict(self) -> dict[str, Any]:
@@ -140,6 +144,7 @@ class RuleSet:
             "padroes_validos": [list(p) for p in sorted(self.padroes_validos)],
             "peso_regiao": self.peso_regiao,
             "impares_exato": self.impares_exato,
+            "primos_exato": self.primos_exato,
             # tabelas geométricas + pesos: evitam reimplementação de fórmulas
             "linha": [LINHA[n] for n in range(N_MIN, N_MAX + 1)],
             "coluna": [COLUNA[n] for n in range(N_MIN, N_MAX + 1)],
@@ -177,7 +182,7 @@ REGRAS_OPCIONAIS: dict[str, str] = {
     "12m": "6 · 12 meses (1+ de 'Mais 12m' e 1+ de 'Menos 12m')",
     "freq": "7 · FREQ (1+ das mais/menos frequentes do ano corrente)",
     "colunas": "8 · Colunas (até 2 por coluna, 1 ou 2 colunas com par)",
-    "impares": "10 · Ímpares (exatamente N)",
+    "impares": "10 · Ímpares e primos (quantidade exata)",
     "score": "12 · Score regional mínimo",
 }
 
@@ -343,6 +348,13 @@ def validar(nums: Sequence[int], rs: RuleSet = RULESET_PADRAO) -> Validacao:
             False,
             f"Regra 10: precisa ter EXATAMENTE {rs.impares_exato} dezenas ímpares "
             f"(tem {n_impares}; primos ímpares contam).",
+            padrao=padrao,
+            codigo=Motivo.IMPARES_EXATO,
+        )
+    if rs.primos_exato is not None and padrao[2] != rs.primos_exato:
+        return Validacao(
+            False,
+            f"Regra 10: precisa ter EXATAMENTE {rs.primos_exato} primos (tem {padrao[2]}).",
             padrao=padrao,
             codigo=Motivo.IMPARES_EXATO,
         )

@@ -165,7 +165,7 @@ def test_jogo_aprovado_tem_padrao_permitido():
 # ---------------------------------------------------------------------------
 # Regra 10: quantidade exata de ímpares (primos ímpares contam)
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("alvo", [2, 3, 4])
+@pytest.mark.parametrize("alvo", [2, 3])
 def test_filtro_impares_e_respeitado(pool, alvo):
     rs = RULESET_PADRAO.com_impares(alvo)
     encontrou = False
@@ -192,10 +192,26 @@ def test_impares_contam_os_primos(pool):
     assert v.codigo == Motivo.IMPARES_EXATO
 
 
+@pytest.mark.parametrize("alvo", [1, 2, 3])
+def test_filtro_primos_e_respeitado(pool, alvo):
+    rs = RULESET_PADRAO.com_impares(None, primos=alvo)
+    aprovados = [c for c in itertools.combinations(pool, 6) if validar(c, rs).ok]
+    assert aprovados, f"nenhum jogo com {alvo} primos"
+    assert all(sum(1 for n in c if n in PRIMOS) == alvo for c in aprovados)
+
+
+def test_filtro_impares_e_primos_juntos(pool):
+    rs = RULESET_PADRAO.com_impares(3, primos=2)
+    for c in itertools.combinations(pool, 6):
+        if validar(c, rs).ok:
+            assert sum(1 for n in c if n % 2 == 1) == 3
+            assert sum(1 for n in c if n in PRIMOS) == 2
+
+
 def test_filtro_impares_e_subconjunto_do_livre(pool):
     livre = {c for c in itertools.combinations(pool, 6) if validar(c).ok}
     uniao = set()
-    for alvo in range(7):
+    for alvo in range(4):
         rs = RULESET_PADRAO.com_impares(alvo)
         uniao |= {c for c in itertools.combinations(pool, 6) if validar(c, rs).ok}
     assert uniao <= livre
