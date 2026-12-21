@@ -29,7 +29,7 @@
   const R = {
     ordem: ORDENS.qmaternion.slice(), lados: 6, faces: 'metade', fora: 'trocar',
     rot: { 32: 1, 1: 0, 16: 0, 2: 0, 8: 1, 4: 0 },
-    angulo: {}, ocupado: false, info: null, jogo: [],
+    angulo: {}, ocupado: false, info: null, jogo: [], porBin: null, interferem: [], rodada: 0,
   };
 
   const mod = (a, n) => ((a % n) + n) % n;
@@ -37,7 +37,15 @@
   const faceSob = w => mod(-(R.rot[w] || 0), R.lados);
   const visivel = w => temPeso(faceSob(w)) ? w : 0;
   const total = () => R.ordem.reduce((s, w) => s + visivel(w), 0);
-  const final = t => (t >= 1 && t <= 60) ? t : (R.fora === 'trocar' && t in TROCA ? TROCA[t] : null);
+  const PESOS = [32, 1, 16, 2, 8, 4];             // X1..X6: a ordem das colunas do BIN
+  const binDe = t => PESOS.map(w => (Math.floor(t / w) % 2)).join('');
+  // a dezena sai da tabela qmaternion_bin do banco (via /api/roleta); sem ela, da conta
+  const linhaDo = t => R.porBin ? R.porBin.get(binDe(t)) : null;
+  const final = t => {
+    const l = linhaDo(t);
+    if (l) return l.valida ? l.valor : (R.fora === 'trocar' ? l.troca_para : null);
+    return (t >= 1 && t <= 60) ? t : (R.fora === 'trocar' && t in TROCA ? TROCA[t] : null);
+  };
   const dezenasDo = w => Array.from({ length: 60 }, (_, i) => i + 1).filter(n => n & w);
 
   function poligono(r, n, a0) {
@@ -92,6 +100,12 @@
     $('#roleta-conta').textContent =
       R.ordem.map((w, i) => `${NOME[w]}=${partes[i] ? 1 : 0}`).join(' ') + '  →  ' +
       (partes.filter(Boolean).join(' + ') || '0') + ' = ' + t;
+    const b = binDe(t), l = linhaDo(t);
+    $('#roleta-bin').textContent = b;
+    $('#roleta-bin-fonte').textContent = l
+      ? `linha ${l.valor} da tabela BIN ${R.info?.fonte_tabela === 'banco' ? 'do banco' : '(calculada)'}`
+      : 'tabela BIN ainda não carregada';
+    marcarLinha(t);
     $('#roleta-aviso').textContent = (t >= 1 && t <= 60) ? 'Dezena válida.'
       : f != null ? `Caiu em ${t}, fora da Mega-Sena: pela regra de troca, ${t} vira ${f}.`
       : `Fora da Mega-Sena (${t}): gire de novo.`;
@@ -142,21 +156,70 @@
   }
 
   function mostrarJogo() {
+    const marcadas = new Set(R.interferem);
     $('#roleta-bolas').innerHTML = R.jogo.slice().sort((a, b) => a - b)
-      .map(n => `<span class="bola ${typeof classeDezena === 'function' ? classeDezena(n) : ''}">${dd(n)}</span>`).join('');
+      .map(n => `<span class="bola ${typeof classeDezena === 'function' ? classeDezena(n) : ''}${marcadas.has(n) ? ' interfere' : ''}"
+        ${marcadas.has(n) ? 'title="interfere nas regras da cartela"' : ''}>${dd(n)}</span>`).join('');
     $('#roleta-levar').style.display = R.jogo.length === 6 ? '' : 'none';
   }
 
-  function sortearJogo() {
-    if (R.ocupado) return;
-    R.jogo = []; mostrarJogo();
+  function limparRegras() {
+    R.interferem = []; R.rodada = 0;
+    $('#roleta-regras').innerHTML = '';
+    $('#roleta-refazer').style.display = 'none';
+  }
+
+  // completa o jogo até 6 dezenas diferentes, girando a roleta uma vez por dezena
+  function completar(fim) {
     const proximo = () => girar(d => {
       if (d != null && !R.jogo.includes(d)) R.jogo.push(d);
       mostrarJogo();
       if (R.jogo.length < 6) setTimeout(proximo, calmo ? 0 : 250);
-      else $('#roleta-aviso').textContent = 'Jogo completo: 6 dezenas diferentes.';
+      else fim();
     });
     proximo();
+  }
+
+  function sortearJogo() {
+    if (R.ocupado) return;
+    R.jogo = []; limparRegras(); mostrarJogo();
+    completar(() => aplicarRegras());
+  }
+
+  // Regras da cartela (as mesmas da aba Jogar): aprova ou aponta as dezenas que interferem
+  async function aplicarRegras(automatico = false) {
+    R.rodada += 1;
+    const params = typeof paramsRegras === 'function' ? paramsRegras() : {};
+    let r;
+    try {
+      r = await api('/roleta/validar', { method: 'POST', body: JSON.stringify({ dezenas: R.jogo, ...params }) });
+    } catch (e) { $('#roleta-regras').textContent = 'Não consegui aplicar as regras.'; return; }
+    R.interferem = r.ok ? [] : r.interferem;
+    mostrarJogo();
+    const rodada = `Rodada ${R.rodada}`;
+    if (r.ok) {
+      $('#roleta-aviso').textContent = 'Jogo completo: 6 dezenas diferentes.';
+      $('#roleta-regras').innerHTML = `<div class="aviso ok"><strong>${rodada}: aprovado pelas regras da cartela.</strong></div>`;
+      $('#roleta-refazer').style.display = 'none';
+      return;
+    }
+    const lista = R.interferem.slice().sort((a, b) => a - b).map(dd).join(', ');
+    const n = R.interferem.length;
+    $('#roleta-regras').innerHTML = `<div class="aviso erro"><strong>${rodada}: reprovado.</strong> ${escapar(r.motivo)}<br>
+      ${n === 1 ? 'A dezena que interfere é' : 'As dezenas que interferem são'} <strong>${lista}</strong>
+      (marcada${n === 1 ? '' : 's'} em vermelho). Gire a roleta de novo para trocá-la${n === 1 ? '' : 's'}.</div>`;
+    $('#roleta-regirar').textContent = n === 1 ? 'Girar de novo a dezena marcada' : `Girar de novo as ${n} marcadas`;
+    $('#roleta-refazer').style.display = '';
+    if (automatico && R.rodada < 50) setTimeout(() => regirar(true), calmo ? 0 : 500);
+  }
+
+  function regirar(automatico = false) {
+    if (R.ocupado || !R.interferem.length) return;
+    const sair = new Set(R.interferem);
+    R.jogo = R.jogo.filter(n => !sair.has(n));
+    R.interferem = []; mostrarJogo();
+    $('#roleta-refazer').style.display = 'none';
+    completar(() => aplicarRegras(automatico));
   }
 
   /* ------------------------------------------------------------ ordem */
@@ -175,7 +238,27 @@
     } catch (e) {
       R.info = null;
     }
+    R.porBin = R.info ? new Map(R.info.tabela.map(l => [l.bin, l])) : null;
+    renderTabela();
+    leitura();
     textoHonestidade();
+  }
+
+  function renderTabela() {
+    const i = R.info;
+    if (!i) { $('#roleta-tabela').innerHTML = ''; return; }
+    $('#roleta-tabela-fonte').textContent = i.fonte_tabela === 'banco'
+      ? 'Lida da tabela qmaternion_bin do banco data/megasena.db.'
+      : 'O banco ainda não tem a tabela; rode python run.py db status para criá-la. Por ora ela é calculada.';
+    $('#roleta-tabela').innerHTML = i.tabela.map(l => `
+      <div class="bin-linha${l.valida ? '' : ' fantasma'}" data-valor="${l.valor}">
+        <b>${dd(l.valor)}</b><code>${escapar(l.bin)}</code>
+        <span>${l.valida ? '' : `→ ${dd(l.troca_para)}`}</span></div>`).join('');
+    marcarLinha(total());
+  }
+
+  function marcarLinha(t) {
+    $$('#roleta-tabela .bin-linha').forEach(el => el.classList.toggle('atual', +el.dataset.valor === t));
   }
 
   function textoHonestidade() {
@@ -259,7 +342,9 @@
   /* ---------------------------------------------------------- eventos */
   function ligar() {
     if (!$('#p-roleta')) return;
-    $('#roleta-girar').addEventListener('click', () => { R.jogo = []; mostrarJogo(); girar(); });
+    $('#roleta-girar').addEventListener('click', () => { R.jogo = []; limparRegras(); mostrarJogo(); girar(); });
+    $('#roleta-regirar').addEventListener('click', () => regirar(false));
+    $('#roleta-ate-aprovar').addEventListener('click', () => regirar(true));
     $('#roleta-jogo').addEventListener('click', sortearJogo);
     $('#roleta-para-jogar').addEventListener('click', () => {
       estado.selecionadas = new Set(R.jogo);

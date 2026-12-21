@@ -641,7 +641,34 @@ def criar_app(
             "chance_bit": float(roleta.chance_bit(lados, faces)),
             "distribuicao": [float(dist[n]) for n in range(1, roleta.N + 1)],
             "uniforme": all(v == dist[1] for v in dist.values()),
+            **_tabela_bin(),
         }
+
+    @app.post("/api/roleta/validar")
+    def roleta_validar(pedido: Dezenas) -> dict[str, Any]:
+        """Aplica as regras da cartela ao jogo da roleta e aponta as dezenas
+        que interferem, para a roleta girar de novo só essas."""
+        from ..core.rules import validar as validar_regras
+
+        rs = _regras_ou_422(motor.regras, pedido.impares, pedido.regra_opcional, pedido.primos)
+        checar = lambda j: validar_regras(j, rs)  # noqa: E731
+        v = checar(pedido.dezenas)
+        return {
+            "dezenas": pedido.dezenas,
+            "ok": v.ok,
+            "motivo": v.motivo,
+            "codigo": int(v.codigo),
+            "interferem": roleta.interferem(pedido.dezenas, checar),
+        }
+
+    def _tabela_bin() -> dict[str, Any]:
+        """Tabela BIN 0..63 lida do banco (qmaternion_bin) ou, sem ela, calculada."""
+        from ..db import ler_tabela_bin
+
+        tabela = ler_tabela_bin(config.ARQUIVO_DB)
+        if tabela is not None:
+            return {"tabela": tabela, "fonte_tabela": "banco"}
+        return {"tabela": roleta.tabela_bin(), "fonte_tabela": "calculada"}
 
     @app.get("/api/ultimo-concurso")
     def ultimo_concurso() -> dict[str, Any]:

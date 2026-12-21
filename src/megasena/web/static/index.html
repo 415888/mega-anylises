@@ -322,9 +322,15 @@
             <button class="botao botao-neutro" id="roleta-jogo">Sortear jogo</button>
           </div>
         </div>
+        <div class="roleta-bin">BIN (X1..X6) <code id="roleta-bin">––––––</code> <span class="dica" id="roleta-bin-fonte"></span></div>
         <div class="roleta-conta" id="roleta-conta"></div>
         <p class="dica" id="roleta-aviso"></p>
         <div class="roleta-bolas" id="roleta-bolas"></div>
+        <div class="roleta-regras" id="roleta-regras" aria-live="polite"></div>
+        <div class="linha-botoes" id="roleta-refazer" style="display:none;margin-top:10px">
+          <button class="botao botao-primario" id="roleta-regirar">Girar de novo as marcadas</button>
+          <button class="botao" id="roleta-ate-aprovar">Repetir até aprovar</button>
+        </div>
         <div class="linha-botoes" id="roleta-levar" style="display:none;margin-top:10px">
           <button class="botao botao-verde" id="roleta-para-jogar">Levar o jogo para a aba Jogar</button>
         </div>
@@ -377,6 +383,14 @@
       <div class="roleta-eixo"><span>1</span><span>30</span><span>60</span></div>
       <p class="dica" id="roleta-mc-saida"></p>
     </div>
+  </div>
+
+  <div class="cartao" style="margin-top:22px">
+    <h2 class="cartao-titulo">Tabela BIN (Deixis ad Oculus)</h2>
+    <p class="cartao-sub">Cada valor de 0 a 63 com os bits na ordem X1..X6: 1 = 010000, 2 = 000100, 23 = 011101.
+      A roleta lê o BIN sob o ponteiro e busca a dezena aqui. Os fantasmas 0, 61, 62 e 63 mostram para onde vão na regra de troca.
+      <span id="roleta-tabela-fonte"></span></p>
+    <div class="bin-tabela" id="roleta-tabela"></div>
   </div>
 </section>
 

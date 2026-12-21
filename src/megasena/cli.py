@@ -761,11 +761,37 @@ def cmd_roleta(args) -> int:
     except ValueError as exc:
         print(f"[erro] {exc}", file=sys.stderr)
         return 1
+    if args.tabela:
+        from .db import ler_tabela_bin
+
+        tabela = ler_tabela_bin(args.banco or config.ARQUIVO_DB)
+        fonte = "banco (qmaternion_bin)"
+        if tabela is None:
+            tabela, fonte = roleta.tabela_bin(), "calculada (o banco ainda não tem a tabela)"
+        print(f"\nTABELA BIN DO QMATERNION  (ordem X1..X6 = pesos 32 1 16 2 8 4; fonte: {fonte})")
+        for linha in tabela:
+            extra = "" if linha["valida"] else f"  fantasma -> troca para {linha['troca_para']:02d}"
+            print(f"  {linha['valor']:02d}  {linha['bin']}  ({linha['cartoes']} cartões){extra}")
+        return 0
     rng = random.Random(args.seed)
     print(f"\nROLETA QMATERNION  ({args.lados} lados, peso em {args.faces} das faces, "
           f"fora da faixa: {args.fora})")
     print("  Q = 32·X1 + 1·X2 + 16·X3 + 2·X4 + 8·X5 + 4·X6")
-    if args.jogo:
+    if args.jogo and args.regras:
+        from .core.rules import RULESET_PETREAS, validar
+
+        r = roleta.sortear_jogo_valido(rng, lambda j: validar(j, RULESET_PETREAS),
+                                       args.lados, args.faces, args.fora)
+        print("  jogo com as regras pétreas da cartela (gira de novo só as que interferem):")
+        for i, rod in enumerate(r["rodadas"], 1):
+            dez = " ".join(f"{d:02d}" for d in rod["jogo"])
+            if rod["ok"]:
+                print(f"    rodada {i}: {dez}  aprovado")
+            else:
+                culp = " ".join(f"{d:02d}" for d in rod["interferem"])
+                print(f"    rodada {i}: {dez}  reprovado ({rod['motivo']})  girar de novo: {culp}")
+        print("  jogo: " + " ".join(f"{d:02d}" for d in r["jogo"]))
+    elif args.jogo:
         jogo = roleta.sortear_jogo(rng, 6, args.lados, args.faces, args.fora)
         print("  jogo: " + " ".join(f"{d:02d}" for d in jogo))
     for _ in range(args.giros):
@@ -914,12 +940,17 @@ def construir_parser() -> argparse.ArgumentParser:
     ro = sub.add_parser("roleta", help="Roleta Qmaternion: polígonos sobrepostos (cartões X1-X6)")
     ro.add_argument("--giros", type=int, default=1, help="quantos giros mostrar (padrão 1)")
     ro.add_argument("--jogo", action="store_true", help="sorteia um jogo de 6 dezenas na roleta")
+    ro.add_argument("--regras", action="store_true",
+                    help="com --jogo: aplica as regras pétreas e gira de novo as dezenas que interferem")
     ro.add_argument("--lados", type=int, default=6, help="lados do polígono: 4, 6, 8, 10 ou 12")
     ro.add_argument("--faces", choices=("metade", "uma"), default="metade",
                     help="peso em metade das faces (honesta) ou em uma só")
     ro.add_argument("--fora", choices=("girar", "trocar"), default="girar",
                     help="0 e 61-63: girar de novo ou trocar (0->1, 61->2, 62->3, 63->4)")
     ro.add_argument("--seed", type=int, default=None)
+    ro.add_argument("--tabela", action="store_true",
+                    help="mostra a tabela BIN (0 a 63) gravada no banco")
+    ro.add_argument("--banco", default=None, help="caminho do banco SQLite")
     ro.set_defaults(func=cmd_roleta)
 
     i = sub.add_parser("importar", help="importa sorteios de uma planilha .xlsx")

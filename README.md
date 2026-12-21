@@ -151,6 +151,17 @@ da Matemática Prandiano. O ponteiro lê uma face de cada camada e a soma vai de
 | peso em metade das faces + **trocar** (0→1, 61→2, 62→3, 63→4) | nenhum giro perdido, mas 1, 2, 3 e 4 saem com 2/64, o dobro das outras |
 | peso em **uma** face só (como as placas do vídeo) | muito viciada: dezenas com poucos bits dominam |
 
+A roleta lê o **BIN** sob o ponteiro (bits na ordem X1..X6: 1 = `010000`, 2 = `000100`,
+23 = `011101`) e busca a dezena na tabela `qmaternion_bin` do banco, que guarda os valores de
+0 a 63, marca os fantasmas (0, 61, 62, 63) e para onde cada um vai na regra de troca. As
+visões `v_qmaternion_cartao` (os seis cartões) e `v_dezena_bin` (cada dezena sorteada com o
+seu BIN) saem da mesma tabela:
+
+```bash
+python run.py roleta --tabela
+python run.py db sql "SELECT bin, COUNT(*) FROM v_dezena_bin GROUP BY bin ORDER BY 2 DESC LIMIT 5"
+```
+
 A chance exata de cada configuração vem de `megasena.roleta.distribuicao` e da rota
 `GET /api/roleta?lados=6&faces=metade&fora=girar`; a aba compara com um Monte Carlo.
 

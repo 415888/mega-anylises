@@ -47,6 +47,32 @@ def _checar(lados: int, faces: str, fora: str) -> None:
         raise ValueError(f"fora deve ser um de {FORA}")
 
 
+def bin_de(valor: int) -> str:
+    """Notação BIN de 0..63 na ordem X1..X6 (ex.: 1 → '010000', 2 → '000100')."""
+    if not 0 <= valor <= 63:
+        raise ValueError("o valor vai de 0 a 63")
+    return "".join(str((valor // w) % 2) for w in PESOS)
+
+
+def valor_de(bits: str) -> int:
+    """Inverso de :func:`bin_de`: '011101' → 23."""
+    if len(bits) != len(PESOS) or set(bits) - {"0", "1"}:
+        raise ValueError("o BIN tem 6 dígitos 0/1, na ordem X1..X6")
+    return sum(w for w, b in zip(PESOS, bits) if b == "1")
+
+
+def tabela_bin() -> list[dict]:
+    """A mesma tabela que o banco guarda em `qmaternion_bin`, calculada aqui."""
+    linhas = []
+    for v in range(64):
+        b = bin_de(v)
+        linhas.append({
+            "valor": v, "bin": b, **{f"x{i + 1}": int(c) for i, c in enumerate(b)},
+            "cartoes": b.count("1"), "valida": int(1 <= v <= N), "troca_para": TROCA.get(v),
+        })
+    return linhas
+
+
 def faces_com_peso(lados: int = 6, faces: str = "metade") -> list[bool]:
     """Quais faces de uma camada mostram o peso (as outras são furos).
 
@@ -120,3 +146,56 @@ def sortear_jogo(rng: random.Random, k: int = 6, lados: int = 6, faces: str = "m
     while len(jogo) < k:
         jogo.add(sortear_dezena(rng, lados, faces, fora)[0])
     return sorted(jogo)
+
+
+# ---------------------------------------------------------------------------
+# Regras da cartela sobre o jogo da roleta
+# ---------------------------------------------------------------------------
+def interferem(jogo, validar) -> list[int]:
+    """Dezenas do jogo que causam a reprovação pelas regras da cartela.
+
+    ``validar`` recebe 6 dezenas e devolve uma ``Validacao`` (as mesmas regras
+    da aba Jogar). Uma dezena interfere quando trocá-la por alguma outra tira o
+    jogo da regra que o reprovou sem cair numa regra anterior: o novo jogo é
+    aprovado ou só reprova numa regra avaliada depois (os códigos de
+    ``core.reasons.Motivo`` seguem a ordem de avaliação). Se nenhuma troca de
+    uma dezena só resolve, todas interferem.
+    """
+    jogo = sorted(jogo)
+    v = validar(jogo)
+    if v.ok:
+        return []
+    culpadas = []
+    for n in jogo:
+        resto = [m for m in jogo if m != n]
+        for x in range(1, N + 1):
+            if x in jogo:
+                continue
+            w = validar(sorted(resto + [x]))
+            if w.ok or int(w.codigo) > int(v.codigo):
+                culpadas.append(n)
+                break
+    return culpadas or jogo
+
+
+def sortear_jogo_valido(rng: random.Random, validar, lados: int = 6, faces: str = "metade",
+                        fora: str = "girar", max_rodadas: int = 200) -> dict:
+    """Gira 6 dezenas, aplica as regras e gira de novo só as que interferem.
+
+    Repete até o jogo ser aprovado (ou até ``max_rodadas``). Devolve o jogo
+    final e cada rodada com o motivo da reprovação e as dezenas trocadas.
+    """
+    jogo = sortear_jogo(rng, 6, lados, faces, fora)
+    rodadas = []
+    for _ in range(max_rodadas):
+        v = validar(jogo)
+        fora_do_jogo = [] if v.ok else interferem(jogo, validar)
+        rodadas.append({"jogo": list(jogo), "ok": v.ok, "motivo": v.motivo,
+                        "codigo": int(v.codigo), "interferem": fora_do_jogo})
+        if v.ok:
+            break
+        novo = set(jogo) - set(fora_do_jogo)
+        while len(novo) < 6:
+            novo.add(sortear_dezena(rng, lados, faces, fora)[0])
+        jogo = sorted(novo)
+    return {"jogo": rodadas[-1]["jogo"], "ok": rodadas[-1]["ok"], "rodadas": rodadas}
