@@ -17,6 +17,10 @@ output/
 # A planilha em data/planilhas/ é a fonte da verdade e VAI para o repositório.
 data/historico_oficial.json
 
+# Caderno pessoal dos jogos feitos (aba Caderno): não vai para o Git.
+# Faça backup pela própria aba (Exportar CSV).
+data/caderno.db
+
 # Editores
 .idea/
 *.swp

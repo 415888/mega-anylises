@@ -4,6 +4,17 @@ Todas as mudanças relevantes do projeto. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Interface web
+- Nova aba **Caderno**: anota os jogos feitos e pagos por mês e ano, com tipo de concurso
+  (comum ou Mega da Virada), confere cada jogo com o resultado (inclusive apostas de 7 a 20
+  dezenas), soma gasto, prêmios e saldo por mês e ano e compara as faixas com o acaso.
+  Exporta e importa CSV.
+
+### Dados
+- Caderno em `data/caderno.db`, separado do banco de concursos e fora do Git.
+
 ## [2.1.0] — 2026-12-21
 
 Primeira versão fechada depois da base 2.0.0. Junta os PRs #1 a #29.

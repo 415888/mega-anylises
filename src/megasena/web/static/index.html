@@ -43,6 +43,7 @@
     <button class="aba" role="tab" data-painel="p-analise"   aria-selected="false">Análise</button>
     <button class="aba" role="tab" data-painel="p-roleta"    aria-selected="false">Roleta</button>
     <button class="aba" role="tab" data-painel="p-salvos"    aria-selected="false">Salvos</button>
+    <button class="aba" role="tab" data-painel="p-caderno"   aria-selected="false">Caderno</button>
     <button class="aba" role="tab" data-painel="p-dados"     aria-selected="false">Dados &amp; motores</button>
   </nav>
 </header>
@@ -305,6 +306,104 @@
     <h2 class="cartao-titulo">Jogos salvos</h2>
     <p class="cartao-sub" id="txt-salvos">Carregando…</p>
     <div id="res-salvos"></div>
+  </div>
+</section>
+
+<!-- ============================================================== CADERNO -->
+<section class="painel" id="p-caderno" role="tabpanel" hidden>
+  <div class="grade grade-2">
+
+    <div class="cartao">
+      <h2 class="cartao-titulo" id="cad-form-titulo">Anotar jogo feito</h2>
+      <p class="cartao-sub">
+        Os jogos que você pagou de verdade, mês a mês. Com o número do concurso, o
+        caderno confere sozinho com o resultado do banco.
+      </p>
+
+      <form id="cad-form" autocomplete="off">
+        <div class="cad-linha">
+          <div class="campo">
+            <label for="cad-ano">Ano</label>
+            <select id="cad-ano"></select>
+          </div>
+          <div class="campo">
+            <label for="cad-mes">Mês</label>
+            <select id="cad-mes"></select>
+          </div>
+        </div>
+
+        <div class="campo">
+          <label>Tipo de concurso</label>
+          <div class="segmentado" id="cad-tipo" role="group">
+            <button type="button" data-valor="comum" aria-pressed="true">Comum</button>
+            <button type="button" data-valor="virada" aria-pressed="false">Mega da Virada</button>
+          </div>
+        </div>
+
+        <div class="campo">
+          <label for="cad-concurso">Concurso</label>
+          <div class="cad-linha">
+            <select id="cad-concurso" aria-label="Concurso do mês"></select>
+            <input type="number" id="cad-concurso-num" min="1" placeholder="nº" aria-label="Número do concurso">
+          </div>
+          <p class="dica" id="cad-dica-concurso">Opcional. Sem concurso, o jogo entra só nos gastos do mês.</p>
+        </div>
+
+        <div class="campo">
+          <label for="cad-dezenas">Dezenas apostadas (6 a 20)</label>
+          <input type="text" id="cad-dezenas" placeholder="04 15 23 31 42 58">
+          <p class="dica" id="cad-dica-dezenas">Separe por espaço ou vírgula.
+            <button type="button" class="botao-sutil" id="cad-da-cartela">usar as dezenas da cartela</button></p>
+        </div>
+
+        <div class="cad-linha">
+          <div class="campo">
+            <label for="cad-valor">Valor pago (R$)</label>
+            <input type="text" id="cad-valor" inputmode="decimal" placeholder="calculado">
+          </div>
+          <div class="campo">
+            <label for="cad-premio">Prêmio recebido (R$)</label>
+            <input type="text" id="cad-premio" inputmode="decimal" placeholder="pelo rateio">
+          </div>
+        </div>
+        <p class="dica" style="margin-top:-6px">Em branco, o valor sai do preço da aposta na época
+          × combinações, e o prêmio sai do rateio oficial do concurso.</p>
+
+        <div class="campo">
+          <label for="cad-obs">Anotação</label>
+          <textarea id="cad-obs" rows="2" maxlength="500" placeholder="ex.: bolão do trabalho, teimosinha, lotérica…"></textarea>
+        </div>
+
+        <div class="linha-botoes">
+          <button type="submit" class="botao botao-primario" id="cad-salvar">Salvar no caderno</button>
+          <button type="button" class="botao botao-neutro" id="cad-cancelar" hidden>Cancelar edição</button>
+        </div>
+      </form>
+
+      <h3 class="secao-titulo">Backup e planilha</h3>
+      <p class="dica">Os jogos ficam em <code>data/caderno.db</code>, fora do Git: atualizar o banco
+        de concursos não apaga nada. Exporte de vez em quando. Para lançar muitos jogos de
+        uma vez, importe um CSV com as colunas
+        <code>ano;mes;tipo;concurso;dezenas;valor_pago;premio;observacao</code>.</p>
+      <div class="linha-botoes">
+        <a class="botao botao-neutro" href="/api/caderno/exportar.csv" download>Exportar CSV</a>
+        <label class="botao botao-neutro" for="cad-arquivo">Importar CSV</label>
+        <input type="file" id="cad-arquivo" accept=".csv,text/csv" class="oculto-visual">
+      </div>
+    </div>
+
+    <div class="cartao">
+      <div class="cad-cabecalho">
+        <h2 class="cartao-titulo">Caderno</h2>
+        <select id="cad-filtro-ano" aria-label="Filtrar por ano">
+          <option value="">Todos os anos</option>
+        </select>
+      </div>
+      <p class="cartao-sub" id="cad-sub">Carregando…</p>
+      <div id="cad-resumo"></div>
+      <div id="cad-jogos"></div>
+    </div>
+
   </div>
 </section>
 

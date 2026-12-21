@@ -180,6 +180,32 @@ class PedidoJaSorteado(BaseModel):
         return sorted(set(v))
 
 
+class PedidoJogoFeito(BaseModel):
+    """Um jogo do caderno: o que você apostou e pagou num concurso."""
+
+    ano: int = Field(ge=1996, le=2100)
+    mes: int = Field(ge=1, le=12)
+    tipo: Literal["comum", "virada"] = "comum"
+    concurso: int | None = Field(default=None, gt=0)
+    dezenas: list[int] = Field(min_length=6, max_length=20)
+    valor_pago: float | None = Field(default=None, ge=0)
+    premio: float | None = Field(default=None, ge=0)
+    observacao: str | None = Field(default=None, max_length=500)
+
+    @field_validator("dezenas")
+    @classmethod
+    def _validar(cls, v: list[int]) -> list[int]:
+        if len(set(v)) != len(v):
+            raise ValueError("dezenas repetidas")
+        if any(n < N_MIN or n > N_MAX for n in v):
+            raise ValueError(f"dezenas fora de {N_MIN}..{N_MAX}")
+        return sorted(v)
+
+
+class PedidoImportarCaderno(BaseModel):
+    csv: str = Field(min_length=1, max_length=2_000_000)
+
+
 class PedidoImportacao(BaseModel):
     arquivo: str | None = None
 
@@ -683,6 +709,72 @@ def criar_app(
         from ..db import buscar_ja_sorteados
 
         return buscar_ja_sorteados(config.ARQUIVO_DB, pedido.dezenas)
+
+    # -- caderno dos jogos feitos ---------------------------------------
+    def _caderno():
+        from ..db.caderno import Caderno
+
+        return Caderno(config.ARQUIVO_CADERNO, config.ARQUIVO_DB)
+
+    def _jogo_feito(pedido: PedidoJogoFeito):
+        from ..db.caderno import JogoFeito
+
+        try:
+            return JogoFeito(**pedido.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/api/caderno")
+    def caderno(ano: int | None = None) -> dict[str, Any]:
+        """Jogos feitos, conferidos com os concursos do banco, e resumo por mês e ano."""
+        with _caderno() as cad:
+            dados = cad.conferir(ano)
+        dados["arquivo"] = config.ARQUIVO_CADERNO.name
+        return dados
+
+    @app.get("/api/caderno/concursos")
+    def caderno_concursos(ano: int, mes: int) -> dict[str, Any]:
+        """Concursos do banco num mês, para escolher no formulário do caderno."""
+        from ..db.caderno import concursos_do_mes
+
+        return {"concursos": concursos_do_mes(config.ARQUIVO_DB, ano, mes)}
+
+    @app.post("/api/caderno")
+    def caderno_adicionar(pedido: PedidoJogoFeito) -> dict[str, Any]:
+        jogo = _jogo_feito(pedido)
+        with _caderno() as cad:
+            return {"id": cad.adicionar(jogo)}
+
+    @app.put("/api/caderno/{jogo_id}")
+    def caderno_atualizar(jogo_id: int, pedido: PedidoJogoFeito) -> dict[str, Any]:
+        jogo = _jogo_feito(pedido)
+        with _caderno() as cad:
+            if not cad.atualizar(jogo_id, jogo):
+                raise HTTPException(status_code=404, detail=f"jogo {jogo_id} não está no caderno")
+        return {"id": jogo_id}
+
+    @app.delete("/api/caderno/{jogo_id}")
+    def caderno_remover(jogo_id: int) -> dict[str, Any]:
+        with _caderno() as cad:
+            if not cad.remover(jogo_id):
+                raise HTTPException(status_code=404, detail=f"jogo {jogo_id} não está no caderno")
+        return {"removido": jogo_id}
+
+    @app.get("/api/caderno/exportar.csv")
+    def caderno_exportar() -> Response:
+        with _caderno() as cad:
+            texto = cad.exportar_csv()
+        # BOM para o Excel abrir os acentos certos
+        return Response("\ufeff" + texto, media_type="text/csv; charset=utf-8", headers={
+            "Content-Disposition": 'attachment; filename="caderno_megasena.csv"'})
+
+    @app.post("/api/caderno/importar")
+    def caderno_importar(pedido: PedidoImportarCaderno) -> dict[str, Any]:
+        with _caderno() as cad:
+            try:
+                return cad.importar_csv(pedido.csv)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     # -- importação ------------------------------------------------------
     @app.post("/api/importar")

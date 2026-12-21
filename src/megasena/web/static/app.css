@@ -751,3 +751,33 @@ td.num { font-family: var(--mono); text-align: right; white-space: nowrap; }
    ===================================================================== */
 .roleta-abrir { margin: 0 0 8px; text-align: right; font-size: 14px; }
 .roleta-quadro { display: block; width: 100%; min-height: 900px; border: 0; border-radius: var(--r-md); background: #0b3a2c; }
+
+/* =====================================================================
+   Caderno dos jogos feitos
+   ===================================================================== */
+.cad-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cad-linha .campo { margin-bottom: 12px; }
+.cad-linha select, .cad-linha input, #p-caderno .campo select { width: 100%; }
+#p-caderno textarea {
+  width: 100%; resize: vertical;
+  font-family: inherit; font-size: 14px; color: var(--tinta);
+  background: var(--papel-alto);
+  border: 1px solid var(--borda-forte); border-radius: var(--r-sm);
+  padding: 8px 10px;
+}
+#p-caderno label.botao { cursor: pointer; }
+.cad-cabecalho { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cad-mes-titulo { margin: 18px 0 8px; font-size: 14px; font-weight: 600; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.cad-mes-titulo .cad-mes-total { font-weight: 400; font-size: 12px; color: var(--tinta-suave); }
+/* dezena que o concurso sorteou: anel escuro; as demais ficam apagadas */
+.bola.acerto { outline: 3px solid var(--tinta); outline-offset: 1px; }
+.cad-saldo-neg { color: #9c1616; }
+.cad-saldo-pos { color: #3d6b12; }
+.cad-acoes { white-space: nowrap; }
+.cad-acoes button { font-size: 14px; }
+.cad-obs { font-size: 12px; color: var(--tinta-suave); margin-top: 3px; }
+#p-caderno .dica { font-size: 12px; color: var(--tinta-suave); }
+#p-caderno code { overflow-wrap: anywhere; }
+.selo.virada { background: var(--ambar-fraco); color: #8a6200; margin-top: 3px; }
+.selo.premio { background: var(--verde-fraco); color: #3d6b12; margin-top: 3px; }
+#p-caderno [hidden] { display: none !important; }

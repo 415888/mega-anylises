@@ -28,6 +28,10 @@ PLANILHA_PRINCIPAL = "SQL-MEGASENA.xlsx"
 # Banco SQL (SQLite) com todos os concursos oficiais — planilha + API da Caixa.
 ARQUIVO_DB = Path(os.environ.get("MEGASENA_DB", DATA_DIR / "megasena.db"))
 
+# Caderno dos jogos que você fez e pagou. Arquivo próprio e fora do Git:
+# atualizar o megasena.db (ou baixar uma versão nova do projeto) não o apaga.
+ARQUIVO_CADERNO = Path(os.environ.get("MEGASENA_CADERNO", DATA_DIR / "caderno.db"))
+
 CPP_SOURCE = NATIVE_DIR / "cpp" / "megasena_kernel.cpp"
 CPP_BINARY = BUILD_DIR / ("megasena_kernel.exe" if os.name == "nt" else "megasena_kernel")
 

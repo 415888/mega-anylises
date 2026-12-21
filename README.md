@@ -58,6 +58,7 @@ Seis abas, todas ligadas ao mesmo motor:
 | **Análise** | testes de hipótese, gráfico de frequências, extremos e padrões |
 | **Roleta** | Roleta Qmaternion: os cartões X1..X6 como polígonos sobrepostos na ordem que você escolher, girando como roleta (a soma dos pesos sob o ponteiro é a dezena), adivinhador do número pensado, sorteio de jogo e Monte Carlo que mostra quando a roleta é honesta |
 | **Salvos** | seus jogos gravados; clique numa linha para recarregá-la na matriz |
+| **Caderno** | os jogos que você realmente fez e pagou, por mês e ano, concurso comum ou Mega da Virada; confere cada jogo com o resultado, mostra gasto, prêmios e saldo por mês e ano, e compara as quadras/quinas/senas com o que o acaso previa |
 | **Dados & motores** | importação da planilha e estado de cada linguagem |
 
 O seletor de motor no topo troca entre Python, C++ e Julia em tempo real —
@@ -135,6 +136,31 @@ Caixa e a diferença fica em `divergencia`. Depois de `importar` ou `atualizar`,
 
 > A API da Caixa costuma recusar acessos de fora do Brasil (servidores em nuvem e CI
 > recebem HTTP 403). Rode `db atualizar` no seu computador.
+
+---
+
+## Caderno dos jogos feitos
+
+A aba **Caderno** é o bloco de notas das apostas pagas. Cada jogo leva ano, mês,
+tipo (comum ou Mega da Virada), o número do concurso (opcional), as dezenas
+(6 a 20), o valor pago, o prêmio recebido e uma anotação livre.
+
+- **Onde fica.** Em `data/caderno.db`, um SQLite separado do `megasena.db` e fora do
+  Git (`MEGASENA_CADERNO` troca o caminho). O banco de concursos só é lido: atualizar
+  a Caixa, reimportar a planilha ou baixar uma versão nova do projeto não apaga o
+  caderno. Faça backup pelo botão **Exportar CSV**.
+- **Conferência.** Com o número do concurso, o caderno cruza as dezenas com o
+  resultado. Uma aposta de n dezenas com k acertos cobre C(n,6) apostas simples, das
+  quais C(k,6) são senas, C(k,5)·(n−k) quinas e C(k,4)·C(n−k,2) quadras. Sem o
+  concurso no banco ainda, o jogo fica "aguardando resultado".
+- **Valores.** Em branco, o valor pago sai do preço da aposta na época
+  (`preco_aposta`) × C(n,6) e o prêmio sai do rateio oficial do concurso.
+- **Contra o acaso.** O resumo compara as faixas que você acertou com as esperadas
+  para o mesmo número de apostas simples (p_quadra = 1/2.332, p_quina = 1/154.518,
+  p_sena = 1/50.063.860).
+- **Histórico em lote.** Importe um CSV (`;` ou `,`) com as colunas
+  `ano;mes;tipo;concurso;dezenas;valor_pago;premio;observacao`. Só `ano`, `mes` e
+  `dezenas` são obrigatórias; se uma linha tiver erro, nada é importado.
 
 ---
 
