@@ -1,0 +1,122 @@
+"""Roleta Qmaternion — os cartões do estudo como polígonos sobrepostos.
+
+Cada cartão Xi vira uma camada: um polígono regular de L lados, todos
+concêntricos e empilhados na ordem que o usuário escolher. Cada face da
+camada mostra o peso ci do cartão ou é um furo. O ponteiro lê uma face de
+cada camada, e a soma dos pesos visíveis é
+
+    Q = 32·X1 + 1·X2 + 16·X3 + 2·X4 + 8·X5 + 4·X6
+
+ou seja, um número de 0 a 63. A Mega-Sena vai de 1 a 60, então sobram
+quatro resultados "fantasmas" (0, 61, 62 e 63). Há duas regras para eles:
+
+* ``"girar"`` — gira de novo. Com o peso em metade das faces de cada camada,
+  cada bit sai com chance 1/2, as 64 combinações são equiprováveis e cada
+  dezena fica com chance exata de 1/60 (roleta honesta).
+* ``"trocar"`` — 0→1, 61→2, 62→3, 63→4. Nenhum giro se perde, mas as dezenas
+  1 a 4 passam a ter duas combinações cada: saem com chance 2/64, o dobro
+  das outras (1/64). A roleta fica viciada, e o Monte Carlo mostra isso.
+
+Com o peso em só uma face (como as placas do vídeo do Museu da Matemática),
+cada bit sai com chance 1/L e dezenas com poucos bits (1, 2, 4, 8...)
+dominam. A distribuição exata de cada configuração está em
+:func:`distribuicao`.
+"""
+
+from __future__ import annotations
+
+import random
+from fractions import Fraction
+from itertools import product
+
+PESOS = (32, 1, 16, 2, 8, 4)  # c1..c6, na ordem do estudo Qmaternion
+NOMES = {32: "X1", 1: "X2", 16: "X3", 2: "X4", 8: "X5", 4: "X6"}
+TROCA = {0: 1, 61: 2, 62: 3, 63: 4}
+LADOS = (4, 6, 8, 10, 12)
+FACES = ("metade", "uma")
+FORA = ("girar", "trocar")
+N = 60
+
+
+def _checar(lados: int, faces: str, fora: str) -> None:
+    if lados not in LADOS:
+        raise ValueError(f"lados deve ser um de {LADOS}")
+    if faces not in FACES:
+        raise ValueError(f"faces deve ser um de {FACES}")
+    if fora not in FORA:
+        raise ValueError(f"fora deve ser um de {FORA}")
+
+
+def faces_com_peso(lados: int = 6, faces: str = "metade") -> list[bool]:
+    """Quais faces de uma camada mostram o peso (as outras são furos).
+
+    "metade" alterna peso e furo, começando pela face 0; "uma" põe o peso só
+    na face 0, como as placas do vídeo.
+    """
+    _checar(lados, faces, "girar")
+    return [k % 2 == 0 if faces == "metade" else k == 0 for k in range(lados)]
+
+
+def resolver(total: int, fora: str = "girar") -> int | None:
+    """Dezena final de um giro; None quando a regra manda girar de novo."""
+    if 1 <= total <= N:
+        return total
+    if fora == "trocar" and total in TROCA:
+        return TROCA[total]
+    return None
+
+
+def chance_bit(lados: int = 6, faces: str = "metade") -> Fraction:
+    """Chance de uma camada parar com o peso sob o ponteiro."""
+    f = faces_com_peso(lados, faces)
+    return Fraction(sum(f), len(f))
+
+
+def distribuicao(lados: int = 6, faces: str = "metade", fora: str = "girar") -> dict[int, Fraction]:
+    """Probabilidade exata de cada dezena 1..60, já descontados os giros repetidos."""
+    _checar(lados, faces, fora)
+    p = chance_bit(lados, faces)
+    massa: dict[int, Fraction] = {n: Fraction(0) for n in range(1, N + 1)}
+    for bits in product((0, 1), repeat=len(PESOS)):
+        total = sum(w * b for w, b in zip(PESOS, bits))
+        uns = sum(bits)
+        pr = p**uns * (1 - p) ** (len(PESOS) - uns)
+        d = resolver(total, fora)
+        if d is not None:
+            massa[d] += pr
+    soma = sum(massa.values())
+    return {n: m / soma for n, m in massa.items()}
+
+
+def uniforme(lados: int = 6, faces: str = "metade", fora: str = "girar") -> bool:
+    """True se todas as dezenas saem com chance exata de 1/60."""
+    return all(v == Fraction(1, N) for v in distribuicao(lados, faces, fora).values())
+
+
+def girar(rng: random.Random, lados: int = 6, faces: str = "metade") -> dict:
+    """Um giro: a face sob o ponteiro em cada camada e a soma Q (0..63)."""
+    f = faces_com_peso(lados, faces)
+    paradas = {w: rng.randrange(lados) for w in PESOS}
+    visiveis = {w: (w if f[k] else 0) for w, k in paradas.items()}
+    return {"faces": paradas, "visiveis": visiveis, "total": sum(visiveis.values())}
+
+
+def sortear_dezena(rng: random.Random, lados: int = 6, faces: str = "metade",
+                   fora: str = "girar") -> tuple[int, int]:
+    """Gira até sair uma dezena; devolve (dezena, giros usados)."""
+    _checar(lados, faces, fora)
+    giros = 0
+    while True:
+        giros += 1
+        d = resolver(girar(rng, lados, faces)["total"], fora)
+        if d is not None:
+            return d, giros
+
+
+def sortear_jogo(rng: random.Random, k: int = 6, lados: int = 6, faces: str = "metade",
+                 fora: str = "girar") -> list[int]:
+    """k dezenas diferentes, giradas uma a uma (repetidas são descartadas)."""
+    jogo: set[int] = set()
+    while len(jogo) < k:
+        jogo.add(sortear_dezena(rng, lados, faces, fora)[0])
+    return sorted(jogo)

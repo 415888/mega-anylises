@@ -33,7 +33,7 @@ nem instalar o pacote.
    Add Interpreter > Add Local Interpreter > Select existing* e aponte para
    `.venv\Scripts\python.exe`.
 4. As configurações de execução já vêm prontas no seletor ao lado do botão ▶:
-   **1 - App web (5 abas)**, **2 - Atualizar sorteios (Caixa)**, **3 - Importar planilhas**,
+   **1 - App web (6 abas)**, **2 - Atualizar sorteios (Caixa)**, **3 - Importar planilhas**,
    **4 - Status do banco**, **5 - Doctor**, **6 - Simular 1 milhão de jogos** e
    **7 - Benchmark dos motores**.
 
@@ -49,13 +49,14 @@ Depois rode **5 - Doctor** para conferir.
 
 ### O front-end
 
-Cinco abas, todas ligadas ao mesmo motor:
+Seis abas, todas ligadas ao mesmo motor:
 
 | Aba | O que faz |
 |---|---|
 | **Jogar** | matriz 6×10 clicável, validação de um jogo com o motivo exato da reprovação, probabilidades exatas e alerta de jogo já sorteado (a sequência pisca na cartela e mostra concurso, data e ano; numa quadra já sorteada só uma das duas dezenas que faltam pode entrar, com a frequência delas no mês e no ano) |
 | **Buscar** | enumeração de combinações, Monte Carlo e diagnóstico de conjunto travado |
 | **Análise** | testes de hipótese, gráfico de frequências, extremos e padrões |
+| **Roleta** | Roleta Qmaternion: os cartões X1..X6 como polígonos sobrepostos na ordem que você escolher, girando como roleta (a soma dos pesos sob o ponteiro é a dezena), adivinhador do número pensado, sorteio de jogo e Monte Carlo que mostra quando a roleta é honesta |
 | **Salvos** | seus jogos gravados; clique numa linha para recarregá-la na matriz |
 | **Dados & motores** | importação da planilha e estado de cada linguagem |
 
@@ -77,6 +78,7 @@ python run.py simulate -n 1000000 --top 10
 python run.py analyze --arquivo data/historico_oficial.json --graficos
 python run.py benchmark           # compara os backends no mesmo problema
 python run.py probs               # tabela de probabilidades exatas
+python run.py roleta --jogo       # Roleta Qmaternion: gira os cartões e sorteia um jogo
 ```
 
 Opções globais: `--backend {auto,python,cpp,julia}` e `--dados CAMINHO`.
@@ -133,6 +135,30 @@ Caixa e a diferença fica em `divergencia`. Depois de `importar` ou `atualizar`,
 
 > A API da Caixa costuma recusar acessos de fora do Brasil (servidores em nuvem e CI
 > recebem HTTP 403). Rode `db atualizar` no seu computador.
+
+---
+
+## Roleta Qmaternion
+
+Os seis cartões do estudo Qmaternion (Q = 32·X1 + 1·X2 + 16·X3 + 2·X4 + 8·X5 + 4·X6)
+viram camadas de uma roleta: polígonos concêntricos, na ordem escolhida, com o peso do
+cartão em algumas faces e furos nas outras. Inspirada na máquina "Hekságonos" do Museu
+da Matemática Prandiano. O ponteiro lê uma face de cada camada e a soma vai de 0 a 63.
+
+| Configuração | Resultado |
+|---|---|
+| peso em **metade** das faces + **girar de novo** em 0 e 61–63 | honesta: cada dezena tem chance exata de 1/60 |
+| peso em metade das faces + **trocar** (0→1, 61→2, 62→3, 63→4) | nenhum giro perdido, mas 1, 2, 3 e 4 saem com 2/64, o dobro das outras |
+| peso em **uma** face só (como as placas do vídeo) | muito viciada: dezenas com poucos bits dominam |
+
+A chance exata de cada configuração vem de `megasena.roleta.distribuicao` e da rota
+`GET /api/roleta?lados=6&faces=metade&fora=girar`; a aba compara com um Monte Carlo.
+
+```bash
+python run.py roleta --giros 5                 # cinco giros, com a soma de cada um
+python run.py roleta --jogo --fora trocar      # sorteia um jogo usando a regra de troca
+python run.py roleta --faces uma --giros 0     # só a chance exata: mostra o vício
+```
 
 ---
 

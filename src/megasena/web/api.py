@@ -36,6 +36,7 @@ from ..core.importers import (
 from ..core.models import ResultadoBusca
 from ..core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
 from ..engine import MegaSenaEngine
+from .. import roleta
 
 ESTATICOS = Path(__file__).resolve().parent / "static"
 
@@ -618,6 +619,28 @@ def criar_app(
                 {"jogos": n, "probabilidade": probabilidade_com_jogos(n)}
                 for n in (1, 10, 100, 1_000, 10_000, 100_000, 1_000_000)
             ],
+        }
+
+    @app.get("/api/roleta")
+    def roleta_qmaternion(lados: int = 6, faces: str = "metade",
+                          fora: str = "girar") -> dict[str, Any]:
+        """Cartões da Roleta Qmaternion e a chance exata de cada dezena."""
+        try:
+            dist = roleta.distribuicao(lados, faces, fora)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "pesos": list(roleta.PESOS),
+            "cartoes": [
+                {"nome": roleta.NOMES[w], "peso": w,
+                 "dezenas": [n for n in range(1, roleta.N + 1) if n & w]}
+                for w in roleta.PESOS
+            ],
+            "troca": {str(k): v for k, v in roleta.TROCA.items()},
+            "lados": lados, "faces": faces, "fora": fora,
+            "chance_bit": float(roleta.chance_bit(lados, faces)),
+            "distribuicao": [float(dist[n]) for n in range(1, roleta.N + 1)],
+            "uniforme": all(v == dist[1] for v in dist.values()),
         }
 
     @app.get("/api/ultimo-concurso")

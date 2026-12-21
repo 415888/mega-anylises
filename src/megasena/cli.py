@@ -751,6 +751,36 @@ def cmd_inferencia_qmaternion(args) -> int:
     return 0
 
 
+def cmd_roleta(args) -> int:
+    import random
+
+    from . import roleta
+
+    try:
+        dist = roleta.distribuicao(args.lados, args.faces, args.fora)
+    except ValueError as exc:
+        print(f"[erro] {exc}", file=sys.stderr)
+        return 1
+    rng = random.Random(args.seed)
+    print(f"\nROLETA QMATERNION  ({args.lados} lados, peso em {args.faces} das faces, "
+          f"fora da faixa: {args.fora})")
+    print("  Q = 32·X1 + 1·X2 + 16·X3 + 2·X4 + 8·X5 + 4·X6")
+    if args.jogo:
+        jogo = roleta.sortear_jogo(rng, 6, args.lados, args.faces, args.fora)
+        print("  jogo: " + " ".join(f"{d:02d}" for d in jogo))
+    for _ in range(args.giros):
+        g = roleta.girar(rng, args.lados, args.faces)
+        d = roleta.resolver(g["total"], args.fora)
+        soma = " + ".join(str(v) for v in g["visiveis"].values() if v) or "0"
+        saida = f"{d:02d}" if d is not None else "gira de novo"
+        print(f"  giro: {soma} = {g['total']:>2}  ->  {saida}")
+    mx = max(dist, key=dist.get)
+    mn = min(dist, key=dist.get)
+    print(f"\n  chance exata: {'uniforme, 1/60 cada' if roleta.uniforme(args.lados, args.faces, args.fora) else 'VICIADA'}"
+          f"  (maior {mx:02d} = {float(dist[mx]):.4%}, menor {mn:02d} = {float(dist[mn]):.4%})")
+    return 0
+
+
 def cmd_inferencia_bayes(args) -> int:
     import json
 
@@ -880,6 +910,17 @@ def construir_parser() -> argparse.ArgumentParser:
     sub.add_parser("gui", help="interface Tkinter (desktop)").set_defaults(func=cmd_gui)
     sub.add_parser("doctor", help="mostra o status da toolchain").set_defaults(func=cmd_doctor)
     sub.add_parser("probs", help="tabela de probabilidades exatas").set_defaults(func=cmd_probs)
+
+    ro = sub.add_parser("roleta", help="Roleta Qmaternion: polígonos sobrepostos (cartões X1-X6)")
+    ro.add_argument("--giros", type=int, default=1, help="quantos giros mostrar (padrão 1)")
+    ro.add_argument("--jogo", action="store_true", help="sorteia um jogo de 6 dezenas na roleta")
+    ro.add_argument("--lados", type=int, default=6, help="lados do polígono: 4, 6, 8, 10 ou 12")
+    ro.add_argument("--faces", choices=("metade", "uma"), default="metade",
+                    help="peso em metade das faces (honesta) ou em uma só")
+    ro.add_argument("--fora", choices=("girar", "trocar"), default="girar",
+                    help="0 e 61-63: girar de novo ou trocar (0->1, 61->2, 62->3, 63->4)")
+    ro.add_argument("--seed", type=int, default=None)
+    ro.set_defaults(func=cmd_roleta)
 
     i = sub.add_parser("importar", help="importa sorteios de uma planilha .xlsx")
     i.add_argument("arquivo", nargs="?", help="caminho do .xlsx (padrão: primeiro de data/planilhas)")
