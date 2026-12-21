@@ -27,6 +27,7 @@ impressa por `python run.py inferencia hipoteses`.
 | 4 | **Estratégia × acaso** | `inferencia estrategias`: backtest sem olhar o futuro (quentes, frias, atrasadas, quentes recentes, repetir o anterior) contra carteiras aleatórias, com p exato, p MC e Holm; `04_estrategias.R` | **feito** |
 | 5 | **Qmaternion** | `inferencia qmaternion`: cartões X1–X6 (contagem e paridade de Walsh) contra a hipergeométrica, p exato + p MC + Holm; adivinhador dos cartões; `05_qmaternion.R` | **feito** |
 | 6 | **Simulador e interface** | IC de Wilson (e exato) no lugar do Wald em todos os motores; `/api/inferencia`; painel "Contra o acaso" na aba Análise | **feito** |
+| 7 | **Bayes com MCMC** | `inferencia bayes` e `/api/bayes`: posteriori Dirichlet de cada dezena (priori fixa exata + hierárquica por MCMC), fator de Bayes honesto × viciado, MCMC de jogos sob as regras com R̂ e tamanho efetivo; bloco "Bayes com MCMC" no cartão "Contra o acaso" | **feito** |
 
 ## Etapa 1 — como rodar
 
@@ -247,6 +248,47 @@ estatística"**: escolha 200, 500 ou 2.000 históricos simulados e clique em
 mostra o resumo, a tabela de testes (p aproximado, p MC, p Holm), as dezenas fora
 do intervalo, o bootstrap, as estratégias e os cartões do Qmaternion.
 
+## Etapa 7 — Bayes com MCMC
+
+```bash
+python run.py inferencia bayes                       # pétreas
+python run.py inferencia bayes --impares 3 --primos 2 # + regra 10
+python run.py inferencia bayes --json
+```
+
+Na interface: aba **Análise**, cartão "Contra o acaso", bloco **Bayes com MCMC**.
+
+1. **Probabilidade de cada dezena.** As 6·n dezenas sorteadas viram contagens
+   c₁..c₆₀ com verossimilhança multinomial. Duas prioris Dirichlet:
+   * *fixa* Dir(1): posteriori exata Dir(1 + c); a marginal de cada dezena é
+     Beta(1 + cᵢ, 59 + N). Serve de conferência.
+   * *hierárquica*: θ ~ Dir(κ/60), com log₁₀ κ uniforme em [1, 7]. O MCMC
+     (Metropolis em log κ, 4 cadeias, θ integrado pela Dirichlet-multinomial)
+     amostra κ; para cada κ, θ | κ, c ~ Dir(κ/60 + c) é sorteado exatamente.
+     A posteriori "aprende" o quanto as dezenas podem diferir e encolhe as
+     estimativas na direção de 1/60.
+
+   A dezena 26 (a menos sorteada) é destacada: com a priori fixa o intervalo
+   de 95% **não** inclui 1/60; com a hierárquica, inclui. Como são 60
+   intervalos, umas 3 dezenas ficam fora só por acaso — a verificação
+   preditiva simula Mega-Senas honestas e diz se 6 fora (ou uma dezena com
+   só 250 saídas) é raro. Leitura: sinal fraco para investigar, não previsão.
+
+2. **Fator de Bayes.** BF₀₁ = p(c | honesto) / p(c | viciado), exato
+   (conjugado) para vários α e por quadratura em κ para o hierárquico. Vício
+   grosseiro é descartado com folga; vício sutil fica inconclusivo.
+
+3. **Jogos sob as regras.** Metropolis uniforme no conjunto de jogos válidos
+   (pétreas, incluindo o padrão ímpar/par/primo, e opcionalmente a regra 10),
+   com proposta "troca 1 ou 2 dezenas". Trocar 2 é necessário: com 3 ímpares e
+   2 primos, chegar a um jogo com o primo 2 exige mudar duas dezenas juntas.
+   A amostragem por rejeição confere os padrões e estima quantos jogos são
+   válidos, sem enumerar os 50.063.860.
+
+Diagnósticos: split-R̂ (< 1,01) e tamanho efetivo multicadeia com a sequência
+inicial positiva de Geyer (≥ 400), para κ, θ₂₆, θ máximo/mínimo, soma,
+ímpares e primos.
+
 ## Extra — Monte Carlo por ano (aba Buscar)
 
 Na seção Monte Carlo da aba Buscar, o campo **Peso das dezenas** troca o
@@ -283,3 +325,10 @@ do Qmaternion estão dentro do acaso. A exceção é a frequência das dezenas
 pela 26 (fria) e pela 10 (quente). Nenhuma estratégia baseada no passado acertou
 mais que carteiras aleatórias depois da correção por múltiplos testes. O desvio é
 estatisticamente detectável, mas não vira vantagem para quem joga.
+
+A análise bayesiana (etapa 7) conta a mesma história por outro caminho: com a
+priori fixa, o intervalo de 95% da 26 (1,19%–1,52%) não inclui 1/60 = 1,67%, e 6
+dezenas ficam fora contra ~2,5 esperadas (p ≈ 0,05); com a priori hierárquica, que
+aprende a dispersão, todas incluem 1/60. O fator de Bayes descarta com folga
+qualquer vício grosseiro (α ≤ 100: BF₀₁ > 10³,⁹) e fica inconclusivo contra o
+vício sutil com κ desconhecido (log₁₀ BF₀₁ ≈ −0,2).

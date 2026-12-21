@@ -8,6 +8,8 @@ Organizado pelas etapas do roadmap (docs/ROADMAP-INFERENCIA.md):
 3. ``montecarlo`` — p-valores por simulação, IC de Wilson/Clopper-Pearson, bootstrap.
 4. ``estrategias`` — backtest de estratégias contra carteiras aleatórias.
 5. ``qmaternion`` — cartões X1..X6 do estudo Qmaternion contra o acaso.
+7. ``bayes``      — posteriori Dirichlet por dezena (MCMC), fator de Bayes
+   honesto × viciado e jogos amostrados por MCMC sob as regras.
 
 As etapas seguintes (testes de aleatoriedade, p-valores por Monte Carlo,
 validação de estratégias) entram como módulos novos deste pacote.
