@@ -89,13 +89,18 @@ A API fica documentada em `http://127.0.0.1:8000/api/docs`.
 
 ---
 
-## Servidor (app no celular)
+## App no celular (PWA)
 
-O mesmo app pode rodar num servidor na nuvem, aberto a quem tiver o endereço, para
-ser instalado no celular como PWA. Há um `Dockerfile`, um `docker-compose.yml` com
-HTTPS automático (Caddy) e variáveis que só valem no servidor (`MEGASENA_PUBLICO`,
-`MEGASENA_PRODUCAO`, limites das rotas pesadas). Sem elas, o app local continua igual.
-Passo a passo em [docs/SERVIDOR.md](docs/SERVIDOR.md).
+Uma versão nova, feita para o celular, com as telas do design v1 (Jogar, Buscar, Análise,
+Caderno, Roleta de 6 a 12 lados, Salvos e Dados). O site antigo continua igual.
+
+- **No PC**: `python run.py web` e abra `http://127.0.0.1:8000/app/`.
+- **Na internet, sem custo**: `python run.py pwa construir` monta um site estático em
+  `dist-pwa/` para a Cloudflare Pages. O celular roda o mesmo código Python com o Pyodide,
+  funciona sem internet depois da primeira vez, e Caderno e Salvos ficam no aparelho.
+
+Passo a passo em [docs/PWA.md](docs/PWA.md). Para rodar a API num servidor próprio
+(Docker, HTTPS), veja [docs/SERVIDOR.md](docs/SERVIDOR.md).
 
 ---
 

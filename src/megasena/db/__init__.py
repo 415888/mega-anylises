@@ -7,7 +7,7 @@
 """
 
 from .store import (BancoSorteios, Premio, RegistroConcurso, ResultadoGravacao,
-                    buscar_ja_sorteados, ler_frequencia_ano, ler_tabela_bin, ler_ultimo_sorteio, registros_da_planilha, registros_do_resultado)
+                    buscar_ja_sorteados, ler_frequencia_ano, ler_resultado, ler_resumo_banco, ler_tabela_bin, ler_ultimo_sorteio, registros_da_planilha, registros_do_resultado)
 
 __all__ = [
     "BancoSorteios",
@@ -16,6 +16,8 @@ __all__ = [
     "ResultadoGravacao",
     "buscar_ja_sorteados",
     "ler_frequencia_ano",
+    "ler_resultado",
+    "ler_resumo_banco",
     "ler_tabela_bin",
     "ler_ultimo_sorteio",
     "registros_da_planilha",

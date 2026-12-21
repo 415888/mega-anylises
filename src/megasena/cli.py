@@ -242,6 +242,19 @@ def cmd_db_exportar(args) -> int:
     return 0
 
 
+def cmd_pwa_construir(args) -> int:
+    from .pwa_construir import main as construir
+
+    argv = ["--saida", args.saida] if args.saida else []
+    if args.banco:
+        argv += ["--banco", args.banco]
+    if args.pyodide_de:
+        argv += ["--pyodide-de", args.pyodide_de]
+    if args.sem_pyodide:
+        argv.append("--sem-pyodide")
+    return construir(argv)
+
+
 def cmd_doctor(_args) -> int:
     from .backends import listar_status
 
@@ -987,6 +1000,15 @@ def construir_parser() -> argparse.ArgumentParser:
     de = dbs.add_parser("exportar", help="banco -> historico_oficial.json")
     de.add_argument("--saida")
     de.set_defaults(func=cmd_db_exportar)
+
+    pw = sub.add_parser("pwa", help="app do celular como site estático (Cloudflare Pages)")
+    pws = pw.add_subparsers(dest="pwa_comando", required=True)
+    pc = pws.add_parser("construir", help="monta dist-pwa/ com as telas, o banco e o Pyodide")
+    pc.add_argument("--saida", help="pasta do site (padrão: dist-pwa/)")
+    pc.add_argument("--banco", help="banco de concursos (padrão: data/megasena.db)")
+    pc.add_argument("--pyodide-de", help="pasta com o Pyodide já baixado")
+    pc.add_argument("--sem-pyodide", action="store_true", help="só as telas, sem o motor")
+    pc.set_defaults(func=cmd_pwa_construir)
 
     b = sub.add_parser("build", help="compila o kernel C++")
     b.add_argument("--force", action="store_true", help="recompila mesmo se atualizado")

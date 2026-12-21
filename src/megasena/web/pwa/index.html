@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mega-Sena</title>
+<meta name="description" content="Análise e simulação da Mega-Sena com matemática aplicada. Sorteios são aleatórios: nada aqui prevê o próximo resultado.">
+<meta name="theme-color" content="#0F4F3E">
+<meta name="color-scheme" content="light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mega-Sena">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+<link rel="preload" href="fontes/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fontes/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <div class="marca"><div class="selo" aria-hidden="true">MS</div><h1>Mega-Sena</h1></div>
+    <button type="button" class="motor-tag" id="motor-tag" aria-live="polite">motor: …</button>
+  </header>
+  <main id="tela" tabindex="-1"><p class="carregando" role="status">Abrindo…</p></main>
+</div>
+
+<nav class="nav" aria-label="Seções">
+  <div class="nav-in">
+    <a href="#/jogar" data-aba="jogar"><span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Jogar</a>
+    <a href="#/buscar" data-aba="buscar"><span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span>Buscar</a>
+    <a href="#/analise" data-aba="analise"><span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16v-5M11 16V5M16 16v-8M21 16v-3"/></svg></span>Análise</a>
+    <a href="#/caderno" data-aba="caderno"><span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h11a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1z"/><path d="M9 8h6M9 12h6"/></svg></span>Caderno</a>
+    <button type="button" id="abrir-mais" data-aba="mais" aria-haspopup="dialog"><span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></span>Mais</button>
+  </div>
+</nav>
+
+<div class="veu" id="mais" hidden>
+  <div class="folha" role="dialog" aria-modal="true" aria-labelledby="mais-titulo">
+    <div class="linha"><h2 class="h2" id="mais-titulo">Mais ferramentas</h2>
+      <button type="button" class="ic" id="fechar-mais" aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="atalhos">
+      <a href="#/roleta"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="3"/></svg>Roleta</a>
+      <a href="#/salvos"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Salvos</a>
+      <a href="#/dados"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Dados &amp; motores</a>
+    </div>
+    <p class="sub">Sorteios independentes: nenhuma análise prevê o próximo resultado. Chance de sena: 1 em 50.063.860 por bilhete.</p>
+  </div>
+</div>
+<noscript><p style="padding:16px">Este app precisa de JavaScript ligado.</p></noscript>
+</body>
+</html>

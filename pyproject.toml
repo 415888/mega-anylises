@@ -26,7 +26,7 @@ megasena = "megasena.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-megasena = ["web/static/*", "db/schema.sql"]
+megasena = ["web/static/*", "web/pwa/*", "web/pwa/icones/*", "web/pwa/telas/*", "web/pwa/fontes/*", "db/schema.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

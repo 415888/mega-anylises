@@ -15,7 +15,7 @@ from typing import Any, Literal
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 from pydantic import AliasChoices, BaseModel, Field, field_validator
@@ -46,6 +46,8 @@ from .producao import (
 )
 
 ESTATICOS = Path(__file__).resolve().parent / "static"
+# App no celular (PWA): versão separada, em /app. O site em / não muda.
+PWA = Path(__file__).resolve().parent / "pwa"
 
 # ---------------------------------------------------------------------------
 # Cache do front-end
@@ -107,6 +109,18 @@ class EstaticosVersionados(StaticFiles):
             resposta.headers["Cache-Control"] = CACHE_IMUTAVEL
         else:
             resposta.headers["Cache-Control"] = CACHE_SEMPRE_REVALIDAR
+        return resposta
+
+
+class EstaticosPWA(StaticFiles):
+    """Arquivos do PWA. Quem guarda o app no aparelho é o service worker, então
+    o navegador sempre revalida (ETag) e o `sw.js` nunca fica velho."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200) -> Response:
+        resposta = super().file_response(full_path, stat_result, scope, status_code)
+        resposta.headers["Cache-Control"] = CACHE_SEMPRE_REVALIDAR
+        if str(full_path).endswith(".webmanifest"):
+            resposta.headers["Content-Type"] = "application/manifest+json"
         return resposta
 
 
@@ -207,6 +221,12 @@ class PedidoJogoFeito(BaseModel):
         if any(n < N_MIN or n > N_MAX for n in v):
             raise ValueError(f"dezenas fora de {N_MIN}..{N_MAX}")
         return sorted(v)
+
+
+class PedidoConferir(BaseModel):
+    """Jogos do Caderno guardado no aparelho, enviados só para conferir."""
+
+    jogos: list[PedidoJogoFeito] = Field(max_length=2000)
 
 
 class PedidoImportarCaderno(BaseModel):
@@ -403,7 +423,8 @@ def criar_app(
         if v.ok:
             saida["score_analise"] = motor.pontuar(pedido.dezenas, v.score_regional)
             saida["perfil"] = motor.perfil(pedido.dezenas)
-            saida["salvo"] = motor.repo.contem(pedido.dezenas)
+            if not cfg.publico:   # no app público os Salvos ficam no aparelho
+                saida["salvo"] = motor.repo.contem(pedido.dezenas)
         return saida
 
     @app.post("/api/combine")
@@ -756,6 +777,38 @@ def criar_app(
 
         return buscar_ja_sorteados(config.ARQUIVO_DB, pedido.dezenas)
 
+    # -- leitura do banco para o app no celular ---------------------------
+    @app.get("/api/resultado")
+    def resultado(numero: int | None = None) -> dict[str, Any]:
+        """Um concurso com o rateio (o mais recente, sem `numero`)."""
+        from ..db import ler_resultado
+
+        r = ler_resultado(config.ARQUIVO_DB, numero)
+        if r is None:
+            raise HTTPException(404, "concurso não encontrado no banco")
+        return r
+
+    @app.get("/api/banco")
+    def banco_resumo() -> dict[str, Any]:
+        """Tamanho do banco de concursos, para a tela de Dados."""
+        from ..db import ler_resumo_banco
+
+        return {"banco": ler_resumo_banco(config.ARQUIVO_DB)}
+
+    @app.get("/api/concursos-do-mes")
+    def concursos_mes(ano: int, mes: int) -> dict[str, Any]:
+        """Concursos de um mês (o mesmo de /api/caderno/concursos, aberto no modo público)."""
+        from ..db.caderno import concursos_do_mes
+
+        return {"concursos": concursos_do_mes(config.ARQUIVO_DB, ano, mes)}
+
+    @app.post("/api/conferir")
+    def conferir(pedido: PedidoConferir) -> dict[str, Any]:
+        """Confere jogos enviados pelo aparelho, sem gravar nada no servidor."""
+        from ..db.caderno import conferir_jogos
+
+        return conferir_jogos([_jogo_feito(j) for j in pedido.jogos], config.ARQUIVO_DB)
+
     # -- caderno dos jogos feitos ---------------------------------------
     def _caderno():
         from ..db.caderno import Caderno
@@ -903,5 +956,13 @@ def criar_app(
 
     if ESTATICOS.exists():
         app.mount("/static", EstaticosVersionados(directory=ESTATICOS), name="static")
+
+    # -- app no celular (PWA), versão separada do site acima ---------------
+    @app.get("/app", include_in_schema=False)
+    def app_sem_barra() -> Response:
+        return RedirectResponse("/app/", status_code=308)
+
+    if PWA.exists():
+        app.mount("/app", EstaticosPWA(directory=PWA, html=True), name="pwa")
 
     return app

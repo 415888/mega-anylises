@@ -1,0 +1,115 @@
+# App no celular (PWA) na Cloudflare Pages
+
+O app do celular é um **site estático**: não há servidor rodando. As telas, o banco de
+concursos e o próprio código Python do projeto vão juntos para a Cloudflare Pages, e o
+celular calcula sozinho com o [Pyodide](https://pyodide.org) (Python para WebAssembly).
+
+- Sem conta e sem login: quem recebe o link abre, instala e usa.
+- Caderno e Salvos ficam **só no aparelho** de cada pessoa (navegador), com backup em
+  CSV e JSON. Nada pessoal vai para a nuvem.
+- Depois da primeira abertura, funciona **sem internet** (service worker).
+- O site antigo (`python run.py web`, em `/`) continua igual. Ele também serve o app novo
+  em `http://127.0.0.1:8000/app/`, usando o servidor local em vez do Pyodide.
+
+## Como funciona
+
+```
+telas (src/megasena/web/pwa)            motor.js
+  Jogar, Buscar, Análise, Caderno,  ──▶   motor.get('/api/...')
+  Roleta, Salvos, Dados                   motor.post('/api/...')
+                                             │
+                     ┌───────────────────────┴───────────────────────┐
+           servidor local (run.py web)                  aparelho (Cloudflare Pages)
+           fetch('/api/...')                            motor-worker.js: Pyodide roda
+                                                        criar_app() e chama a rota pela
+                                                        interface ASGI, sem rede
+```
+
+As duas pontas usam o **mesmo** `criar_app()` de `src/megasena/web/api.py`, então as regras,
+a simulação e os testes estatísticos dão o mesmo resultado no PC e no celular. Para forçar
+o motor do aparelho num PC, abra o endereço com `?motor=aparelho`.
+
+O worker roda o app em modo público (`ConfigServidor(publico=True)`): as rotas de Caderno
+e Salvos do servidor ficam fechadas, porque esses dados ficam no aparelho, e a simulação
+vai até 500.000 jogos.
+
+### Tamanho e tempo
+
+| O quê | Tamanho |
+|---|---|
+| Telas, fontes, ícones | ~0,3 MB |
+| Código Python (`motor/megasena.zip`) | ~0,14 MB |
+| Banco de concursos + histórico | ~1,5 MB |
+| Pyodide 314.0.8 + NumPy, FastAPI, Pydantic, SciPy | ~31 MB |
+
+Medido no Chromium de um PC (4 núcleos): o motor fica pronto em ~5 s na primeira vez,
+simular 100.000 jogos leva ~11 s, o teste contra o acaso com 300 históricos ~17 s e o
+Bayes ~5 s. Num celular espere de 2 a 4 vezes mais. O SciPy carrega por trás: só as
+análises esperam por ele.
+
+## Montar o site
+
+```bash
+python run.py pwa construir          # gera dist-pwa/
+python -m http.server -d dist-pwa 8080   # testar: http://localhost:8080
+```
+
+O comando só usa a biblioteca padrão do Python. Ele:
+
+1. copia as telas de `src/megasena/web/pwa/`;
+2. empacota `src/megasena` (sem a GUI e o site antigo) em `motor/megasena.zip`;
+3. copia `data/megasena.db` e gera `historico_oficial.json` a partir dele. **Os seus
+   jogos salvos (`jogos_megasena.json`) e o caderno (`caderno.db`) não vão para o site**;
+4. baixa o núcleo do Pyodide do npm e os pacotes do CDN jsDelivr, confere cada um pelo
+   sha256 do `pyodide-lock.json` e guarda em `~/.cache/megasena-pwa/` para a próxima vez;
+5. escreve `motor/versao.json`, a versão no `sw.js` e o `_headers` da Cloudflare
+   (cache longo no Pyodide, `no-cache` no `sw.js` e no `index.html`, CSP sem nada de fora).
+
+## Publicar na Cloudflare Pages (uma vez)
+
+Feito pelo painel, sem chave nem token no repositório:
+
+1. Crie uma conta grátis em <https://dash.cloudflare.com/sign-up> (não pede cartão).
+2. No painel: **Workers & Pages → Create → Pages → Connect to Git**. Autorize o GitHub e
+   escolha o repositório `mega-anylises`.
+3. Configure o build:
+   - **Production branch**: `main`
+   - **Framework preset**: None
+   - **Build command**: `python run.py pwa construir`
+   - **Build output directory**: `dist-pwa`
+4. **Save and Deploy**. O endereço fica `https://<nome-do-projeto>.pages.dev`.
+
+Cada push na `main` publica de novo sozinho. Pull requests ganham um endereço de prévia.
+Um domínio próprio é opcional (**Custom domains** no projeto).
+
+### Instalar no celular
+
+- **Android (Chrome)**: abrir o link → menu ⋮ → **Instalar app**.
+- **iPhone (Safari)**: abrir o link → Compartilhar → **Adicionar à Tela de Início**.
+- Loja de apps (opcional): o [PWABuilder](https://www.pwabuilder.com) lê o endereço
+  `.pages.dev` e gera o pacote para a Play Store.
+
+## Sorteios novos
+
+A API da Caixa só responde a acessos do Brasil, e o build da Cloudflare roda fora dele.
+Então o banco é atualizado no PC e vai pelo Git:
+
+```bash
+python run.py db atualizar
+git add data/megasena.db && git commit -m "Sorteios até o concurso N" && git push
+```
+
+O push publica o site com o banco novo. Quem já tem o app recebe a versão nova na próxima
+vez que abrir com internet.
+
+## Arquivos
+
+| Arquivo | Papel |
+|---|---|
+| `src/megasena/web/pwa/index.html`, `app.css`, `app.js` | casca, barra de baixo e folha "Mais" |
+| `src/megasena/web/pwa/telas/*.js` | uma tela por arquivo |
+| `src/megasena/web/pwa/motor.js` | escolhe servidor ou aparelho; as telas só falam com ele |
+| `src/megasena/web/pwa/motor-worker.js` | Pyodide + ponte ASGI para o `criar_app()` |
+| `src/megasena/web/pwa/local.js` | Caderno, Salvos e backups no aparelho |
+| `src/megasena/web/pwa/sw.js` | cache para abrir sem internet |
+| `src/megasena/pwa_construir.py` | `run.py pwa construir` |

@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Mega-Sena: análise e simulação",
+  "short_name": "Mega-Sena",
+  "description": "Cartela, buscas, roleta e testes contra o acaso da Mega-Sena. Os cálculos rodam no próprio aparelho, sem conta.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "./#/jogar",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#EDF3EF",
+  "theme_color": "#0F4F3E",
+  "categories": ["utilities", "education"],
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icones/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Roleta", "url": "./#/roleta", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Caderno", "url": "./#/caderno", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] }
+  ]
+}
