@@ -18,7 +18,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 
 from .. import config
 from ..analysis import MegaSenaAnalyzer, probabilidade_com_jogos, tabela_probabilidades
@@ -112,7 +112,9 @@ RegraOpcional = Literal["virada", "12m", "freq", "colunas", "impares", "score"]
 class Dezenas(BaseModel):
     dezenas: list[int] = Field(min_length=6, max_length=6)
     regra_opcional: RegraOpcional | None = None
-    impares_puros: int | None = Field(default=None, ge=0, le=3)
+    impares: int | None = Field(
+        default=None, ge=0, le=6, validation_alias=AliasChoices("impares", "impares_puros")
+    )
 
     @field_validator("dezenas")
     @classmethod
@@ -127,7 +129,9 @@ class Dezenas(BaseModel):
 class PedidoPool(BaseModel):
     pool: list[int] = Field(min_length=6, max_length=20)
     top_k: int = Field(default=15, ge=1, le=100)
-    impares_puros: int | None = Field(default=None, ge=0, le=3)
+    impares: int | None = Field(
+        default=None, ge=0, le=6, validation_alias=AliasChoices("impares", "impares_puros")
+    )
     excluir_salvos: bool = True
     regra_opcional: RegraOpcional | None = None
 
@@ -145,7 +149,9 @@ class PedidoSimulacao(BaseModel):
     top_k: int = Field(default=10, ge=1, le=100)
     seed: int | None = None
     regra_opcional: RegraOpcional | None = None
-    impares_puros: int | None = Field(default=None, ge=0, le=3)
+    impares: int | None = Field(
+        default=None, ge=0, le=6, validation_alias=AliasChoices("impares", "impares_puros")
+    )
     # Monte Carlo por ano: sorteia com o peso das frequências daquele ano
     ano: int | None = Field(default=None, ge=1996, le=2100)
 
@@ -312,7 +318,7 @@ def criar_app(
     @app.post("/api/validate")
     def validar(pedido: Dezenas) -> dict[str, Any]:
         v = _regras_ou_422(
-            motor.validar, pedido.dezenas, pedido.impares_puros, pedido.regra_opcional
+            motor.validar, pedido.dezenas, pedido.impares, pedido.regra_opcional
         )
         saida: dict[str, Any] = {
             "ok": v.ok,
@@ -334,7 +340,7 @@ def criar_app(
             motor.combinacoes,
             pedido.pool,
             top_k=pedido.top_k,
-            impares_puros=pedido.impares_puros,
+            impares=pedido.impares,
             excluir_salvos=pedido.excluir_salvos,
             regra_opcional=pedido.regra_opcional,
         )
@@ -356,7 +362,7 @@ def criar_app(
             top_k=pedido.top_k,
             seed=pedido.seed,
             regra_opcional=pedido.regra_opcional,
-            impares_puros=pedido.impares_puros,
+            impares=pedido.impares,
             pesos=pesos,
         )
         return {**_serializar_busca(r, motor, amostral=True), "ano": pedido.ano}
@@ -367,7 +373,7 @@ def criar_app(
             motor.auxiliar,
             pedido.pool,
             top_k=pedido.top_k,
-            impares_puros=pedido.impares_puros,
+            impares=pedido.impares,
             regra_opcional=pedido.regra_opcional,
         )
         return {

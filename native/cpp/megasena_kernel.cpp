@@ -223,7 +223,7 @@ struct Config {
     int virada_min = 1, virada_max = 2;
     int min_mais12 = 1, min_menos12 = 1, min_top10 = 1;
     double score_regional_minimo = 6.5;
-    int impares_puros_exato = -1;  // -1 = desligado
+    int impares_exato = -1;  // -1 = desligado
 
     // padrões válidos codificados como i*100 + p*10 + r
     std::array<bool, 1000> padrao_ok{};
@@ -298,8 +298,8 @@ static Config carregar_config(const mj::Value& root) {
     c.min_top10 = geti("min_top10", c.min_top10);
     c.score_regional_minimo = getd("score_regional_minimo", c.score_regional_minimo);
 
-    if (r.has("impares_puros_exato") && !r.at("impares_puros_exato").is_null()) {
-        c.impares_puros_exato = static_cast<int>(r.at("impares_puros_exato").as_int(-1));
+    if (r.has("impares_exato") && !r.at("impares_exato").is_null()) {
+        c.impares_exato = static_cast<int>(r.at("impares_exato").as_int(-1));
     }
 
     if (r.has("colunas_com_par_permitidas")) {
@@ -348,7 +348,7 @@ enum Motivo {
     LINHA_EXCEDIDA = 5, QUADRANTE_EXCEDIDO = 6, QUADRANTES_VAZIOS = 7,
     VIRADA = 8, MAIS_12M = 9, MENOS_12M = 10, TOP10 = 11, BOTTOM10 = 12,
     COLUNA_EXCEDIDA = 13, COLUNAS_COM_PAR = 14, PADRAO_INVALIDO = 15,
-    IMPARES_PUROS_EXATO = 16, REGIAO_UNICA = 17, REGIAO_CONCENTRADA = 18,
+    IMPARES_EXATO = 16, REGIAO_UNICA = 17, REGIAO_CONCENTRADA = 18,
     SCORE_REGIONAL_BAIXO = 19, DIAGONAL_EXCEDIDA = 20
 };
 
@@ -415,8 +415,10 @@ static int validar(const int* jogo, const Config& c, double& score_reg_out) {
     // padrão (impNP, parNP, primos)
     int imp_np = K - n_primo - n_par_np;
     if (!c.padrao_ok[imp_np * 100 + n_par_np * 10 + n_primo]) return PADRAO_INVALIDO;
-    if (c.impares_puros_exato >= 0 && imp_np != c.impares_puros_exato) {
-        return IMPARES_PUROS_EXATO;
+    int n_impar = 0;  // regra 10: todas as ímpares, primos incluídos
+    for (int i = 0; i < K; ++i) if (jogo[i] % 2 == 1) ++n_impar;
+    if (c.impares_exato >= 0 && n_impar != c.impares_exato) {
+        return IMPARES_EXATO;
     }
 
     // regiões

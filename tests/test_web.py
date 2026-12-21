@@ -197,11 +197,11 @@ def test_validate_rejeita_entrada_malformada(cliente, dezenas):
 def test_combine_retorna_top_ordenado(cliente):
     dados = cliente.post(
         "/api/combine",
-        json={"pool": POOL, "top_k": 10, "impares_puros": 2, "excluir_salvos": False},
+        json={"pool": POOL, "top_k": 10, "impares": 2, "excluir_salvos": False},
     ).json()
 
     assert dados["avaliados"] == 5005      # C(15,6)
-    assert dados["aprovados"] == 1389      # pétreas (com diagonal) + "ímpares puros = 2"
+    assert dados["aprovados"] == 1816      # pétreas (com diagonal) + "ímpares = 2"
     scores = [j["score_analise"] for j in dados["top"]]
     assert scores == sorted(scores, reverse=True)
     assert all("perfil" in j and "salvo" in j for j in dados["top"])
@@ -279,7 +279,7 @@ def test_combine_exclui_salvos(cliente):
     cliente.post("/api/jogos", json={"jogos": [JOGO_VALIDO]})
     dados = cliente.post(
         "/api/combine",
-        json={"pool": POOL, "top_k": 5, "impares_puros": 2, "excluir_salvos": True},
+        json={"pool": POOL, "top_k": 5, "impares_puros": 2, "excluir_salvos": True},  # nome antigo ainda aceito
     ).json()
     assert JOGO_VALIDO not in [j["numeros"] for j in dados["top"]]
 
@@ -636,7 +636,7 @@ def test_regras_lista_petreas_e_opcionais(cliente):
 def test_duas_opcionais_ao_mesmo_tempo_da_422(cliente):
     r = cliente.post(
         "/api/validate",
-        json={"dezenas": JOGO_VALIDO, "regra_opcional": "virada", "impares_puros": 2},
+        json={"dezenas": JOGO_VALIDO, "regra_opcional": "virada", "impares": 2},
     )
     assert r.status_code == 422
 

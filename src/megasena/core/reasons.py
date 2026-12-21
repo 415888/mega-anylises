@@ -29,7 +29,7 @@ class Motivo(IntEnum):
     COLUNA_EXCEDIDA = 13
     COLUNAS_COM_PAR = 14
     PADRAO_INVALIDO = 15
-    IMPARES_PUROS_EXATO = 16
+    IMPARES_EXATO = 16
     REGIAO_UNICA = 17
     REGIAO_CONCENTRADA = 18
     SCORE_REGIONAL_BAIXO = 19
@@ -53,7 +53,7 @@ ROTULO_CURTO: dict[int, str] = {
     Motivo.COLUNA_EXCEDIDA: "coluna excedida",
     Motivo.COLUNAS_COM_PAR: "colunas com 2 dezenas",
     Motivo.PADRAO_INVALIDO: "padrão ímpar/par/primo",
-    Motivo.IMPARES_PUROS_EXATO: "ímpares puros (exato)",
+    Motivo.IMPARES_EXATO: "ímpares (exato)",
     Motivo.REGIAO_UNICA: "região única",
     Motivo.REGIAO_CONCENTRADA: "região concentrada",
     Motivo.SCORE_REGIONAL_BAIXO: "score regional baixo",
