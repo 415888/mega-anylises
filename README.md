@@ -148,6 +148,7 @@ python run.py inferencia testes       # etapa 2: 8 testes de aleatoriedade com H
 python run.py inferencia montecarlo   # etapa 3: p-valores por simulação, IC por dezena, bootstrap
 python run.py inferencia estrategias  # etapa 4: estratégias contra carteiras aleatórias
 python run.py inferencia qmaternion   # etapa 5: cartões X1..X6 do Qmaternion contra o acaso
+python run.py simulate --ano 2025     # Monte Carlo com o peso das frequências de 2025 (não supera o acaso)
 Rscript native/r/inferencia/01_dados.R data/megasena.db
 Rscript native/r/inferencia/02_testes.R data/megasena.db
 Rscript native/r/inferencia/03_montecarlo.R data/megasena.db

@@ -178,7 +178,17 @@ class MegaSenaEngine:
         seed: int | None = None,
         regra_opcional: str | None = None,
         impares_puros: int | None = None,
+        pesos: dict[int, float] | None = None,
     ) -> ResultadoBusca:
+        """`pesos` (dezena -> peso) faz o sorteio ponderado; só o motor Python
+        implementa, então com pesos ele é usado qualquer que seja o motor atual."""
+        if pesos is not None:
+            from .backends.python_backend import PythonBackend
+
+            return PythonBackend().simular(
+                n, top_k=top_k, rs=self.regras(impares_puros, regra_opcional),
+                cfg=self.score_cfg, seed=seed, pesos=pesos,
+            )
         return self.backend.simular(
             n,
             top_k=top_k,

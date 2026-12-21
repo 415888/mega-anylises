@@ -463,8 +463,98 @@ async function combinar() {
 
 async function simular() {
   const n = Math.max(1, Number($('#i-n').value) || 100000);
-  const r = await comCarregamento($('#b-simular'), () => post('/simulate', { n, top_k: 10, ...paramsRegras() }));
-  if (r) { estado.ultimaBusca = r; renderBusca(r, `Monte Carlo de ${fmt(n)} jogos`); }
+  const ano = Number($('#sel-ano-mc').value) || null;
+  const r = await comCarregamento($('#b-simular'),
+    () => post('/simulate', { n, top_k: 10, ...paramsRegras(), ...(ano ? { ano } : {}) }));
+  if (r) {
+    estado.ultimaBusca = r;
+    renderBusca(r, `Monte Carlo de ${fmt(n)} jogos${ano ? ` com o peso de ${ano}` : ''}`);
+  }
+}
+
+/* ------------------------------------------------- Monte Carlo por ano */
+async function carregarAnosMC() {
+  try {
+    const r = await api('/por-ano');
+    const sel = $('#sel-ano-mc');
+    for (const ano of [...r.anos].reverse()) {
+      const op = document.createElement('option');
+      op.value = ano; op.textContent = `${ano}`;
+      sel.appendChild(op);
+    }
+    estado.porAno = r;
+  } catch { /* sem banco: fica só o sorteio uniforme */ }
+}
+
+async function mudarAnoMC() {
+  const ano = Number($('#sel-ano-mc').value) || null;
+  const caixa = $('#res-por-ano');
+  if (!ano) { caixa.innerHTML = ''; return; }
+  caixa.innerHTML = '<div class="dica">Calculando as frequências do ano…</div>';
+  try {
+    renderPorAno(await api(`/por-ano?ano=${ano}`));
+  } catch (erro) {
+    caixa.innerHTML = `<div class="aviso erro">${escapar(erro.message)}</div>`;
+  }
+}
+
+/* Histograma das 60 frequências do ano com a Normal que o acaso produz:
+   Binomial(n, 0,1) ≈ Normal(0,1·n, √(0,09·n)). */
+function svgGaussiana(freqs, ajuste) {
+  const L = 300, A = 110, m = 18;
+  const min = Math.min(...freqs), max = Math.max(...freqs);
+  const lo = Math.min(min, Math.floor(ajuste.media - 3 * ajuste.desvio_acaso));
+  const hi = Math.max(max, Math.ceil(ajuste.media + 3 * ajuste.desvio_acaso));
+  const cont = new Map();
+  freqs.forEach(f => cont.set(f, (cont.get(f) || 0) + 1));
+  const pdf = x => 60 * Math.exp(-0.5 * ((x - ajuste.media) / ajuste.desvio_acaso) ** 2)
+    / (ajuste.desvio_acaso * Math.sqrt(2 * Math.PI));
+  const topo = Math.max(...cont.values(), pdf(ajuste.media)) * 1.1;
+  const X = x => m + (x - lo + 0.5) / (hi - lo + 1) * (L - 2 * m);
+  const Y = y => A - m - y / topo * (A - 2 * m);
+  const larg = (L - 2 * m) / (hi - lo + 1) - 1;
+  const barras = [...cont].map(([f, c]) =>
+    `<rect x="${X(f) - larg / 2}" y="${Y(c)}" width="${larg}" height="${Y(0) - Y(c)}"
+       fill="var(--azul)" opacity=".55"><title>${c} dezena(s) saíram ${f} vezes</title></rect>`).join('');
+  let curva = '';
+  for (let x = lo; x <= hi; x += (hi - lo) / 80) curva += `${curva ? 'L' : 'M'}${X(x).toFixed(1)},${Y(pdf(x)).toFixed(1)}`;
+  return `<svg viewBox="0 0 ${L} ${A}" width="100%" role="img"
+      aria-label="Histograma das frequências do ano com a curva normal do acaso">
+    ${barras}<path d="${curva}" fill="none" stroke="var(--vermelho)" stroke-width="2"/>
+    <line x1="${m}" x2="${L - m}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--borda)"/>
+    <text x="${m}" y="${A - 3}" font-size="10" fill="var(--tinta-suave)">${lo}</text>
+    <text x="${L - m}" y="${A - 3}" font-size="10" text-anchor="end" fill="var(--tinta-suave)">${hi} vezes</text>
+  </svg>`;
+}
+
+function renderPorAno(r) {
+  const aj = r.ajuste, ln = r.linhas, v = r.validacao;
+  const parAno = v.pares.find(p => p.ano_pesos === r.ano);
+  const linhas = ln.linhas.map((l, i) => `<div class="linha-ano">
+      <span class="pos">${i + 1}º</span>
+      <span class="faixa">${l.faixa}</span>
+      <span class="vezes" title="esperado ${fmtDec(l.esperado, 0)} (z ${fmtDec(l.z, 2)})">${fmt(l.vezes)}x</span>
+      <span class="bolas">${l.dezenas.slice(0, 3).map(d =>
+        `<span class="bola sm ${classeDezena(d.dezena)}" title="${d.vezes} vezes">${dd(d.dezena)}</span>`).join('')}</span>
+    </div>`).join('');
+  $('#res-por-ano').innerHTML = `<div class="caixa-ano">
+    <div class="dica"><strong>${r.ano}</strong> · ${fmt(r.concursos)} concursos · cada dezena saiu em média
+      ${fmtDec(aj.media, 1)} vezes</div>
+    ${svgGaussiana(r.frequencias, aj)}
+    <div class="dica">Barras: quantas dezenas saíram tantas vezes. Curva vermelha: o que o acaso produz.
+      Desvio observado ${fmtDec(aj.desvio, 2)} contra ${fmtDec(aj.desvio_acaso, 2)} do acaso
+      ${seloDecisao(aj.p_dispersao < 0.05, 'fora do acaso', 'dentro do acaso')}</div>
+    <h4 class="sub-ano">5 linhas da cartela que mais saíram</h4>
+    ${linhas}
+    <div class="dica">Cada linha espera ${fmtDec(ln.todas[0].esperado, 0)} dezenas no ano.
+      Diferença entre as linhas: p = ${fmtP(ln.p_valor)} ${seloDecisao(ln.p_valor < 0.05)}</div>
+    <div class="aviso">Os pesos de um ano <strong>não</strong> acertam mais no ano seguinte do que o sorteio
+      uniforme: em ${fmt(v.concursos_testados)} concursos o ganho foi de ${fmtDec(v.ganho_por_jogo, 4)}
+      dezena por jogo (p = ${fmtP(v.p_valor)}).${parAno
+        ? ` Os pesos de ${r.ano} em ${parAno.ano_teste}: ${fmtDec(parAno.acertos_esperados, 3)} acertos por jogo contra 0,600 do acaso.`
+        : ''}
+      A forma de sino é justamente o que o acaso gera.</div>
+  </div>`;
 }
 
 async function diagnosticar() {
@@ -1123,6 +1213,7 @@ function ligarEventos() {
 
   $('#b-combinar').addEventListener('click', combinar);
   $('#b-simular').addEventListener('click', simular);
+  $('#sel-ano-mc').addEventListener('change', mudarAnoMC);
   $('#b-diagnosticar').addEventListener('click', diagnosticar);
 
   $('#b-analisar-historico').addEventListener('click', e => analisar('historico', e.currentTarget));
@@ -1177,4 +1268,5 @@ function conferirEstilos() {
   carregarStatus();
   carregarSalvos();
   carregarProbabilidades();
+  carregarAnosMC();
 })();

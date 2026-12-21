@@ -247,6 +247,34 @@ estatística"**: escolha 200, 500 ou 2.000 históricos simulados e clique em
 mostra o resumo, a tabela de testes (p aproximado, p MC, p Holm), as dezenas fora
 do intervalo, o bootstrap, as estratégias e os cartões do Qmaternion.
 
+## Extra — Monte Carlo por ano (aba Buscar)
+
+Na seção Monte Carlo da aba Buscar, o campo **Peso das dezenas** troca o
+sorteio uniforme pelo peso das frequências de um ano (jan a dez). Cada jogo é
+sorteado sem reposição com chance proporcional a `vezes no ano + 1`
+(Efraimidis-Spirakis). Ao escolher o ano, o painel mostra:
+
+- o histograma das 60 frequências com a Normal que o acaso produz,
+  Binomial(n; 0,1) ≈ Normal(0,1·n; √(0,09·n)), e o teste de dispersão
+  (χ² com 59 graus de liberdade) do desvio observado contra o do acaso;
+- as **5 linhas da cartela 10×6** (01–10, 11–20, …, 51–60) que mais saíram no
+  ano, com as 3 dezenas mais sorteadas de cada uma, e um χ² entre as 6 linhas
+  com a variância hipergeométrica (calibrado: rejeita 4,3% a 5% sob H0);
+- a **validação**: os pesos do ano Y acertam mais nos concursos de Y+1 do que o
+  sorteio uniforme? O nulo vem de concursos uniformes simulados no lugar de Y+1.
+
+```bash
+python run.py simulate -n 100000 --ano 2025   # Monte Carlo com o peso de 2025
+curl "http://127.0.0.1:8000/api/por-ano?ano=2025"
+```
+
+Resultado nos 3.099 concursos: em 3.056 concursos testados (todos os pares
+Y→Y+1 de 1996 a 2026) o ganho foi de +0,0015 dezena por jogo sobre os 0,6 do
+acaso, p = 0,109 (1.000 simulações). Os pesos de um ano **não** ajudam no
+seguinte. A forma de sino das frequências é exatamente o que o acaso gera: em
+2024, 2025 e 2026 o desvio observado (3,96; 3,27; 3,76) fica dentro do que o
+acaso produz (p 0,20; 0,34; 0,61).
+
 ## Resumo do roadmap
 
 Nos 3.099 concursos (1996–2026), 7 dos 8 testes de aleatoriedade e os 12 testes
