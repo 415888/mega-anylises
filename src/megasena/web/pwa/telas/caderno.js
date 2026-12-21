@@ -1,5 +1,5 @@
 // Aba Caderno: jogos feitos, guardados no aparelho e conferidos com o banco de concursos.
-import { motor } from '../motor.js';
+import { motor, ultimoResultado } from '../motor.js';
 import { caderno } from '../local.js';
 import { e, pad, fmt, reais, dataBR, bola, avisar, carregando, lerDezenas, baixar, escolherArquivo, MESES } from '../util.js';
 
@@ -9,6 +9,7 @@ const hoje = new Date();
 let ctx, main;
 let filtroAno = 'todos';
 let editandoId = null;
+let pedidoConcursos = 0;
 const form = { ano: hoje.getFullYear(), mes: hoje.getMonth() + 1, tipo: 'comum' };
 
 export async function render(el, app) {
@@ -24,7 +25,13 @@ export async function render(el, app) {
   main.onclick = clique;
   main.onchange = mudanca;
   main.onsubmit = salvar;
+  const daCartela = app.anotar && app.sel.length >= 6;
+  app.anotar = false;
   desenharForm();
+  if (daCartela) {
+    document.getElementById('dz').value = app.sel.map(pad).join(' ');
+    document.getElementById('anotar').scrollIntoView();
+  }
   await conferir();
 }
 
@@ -36,9 +43,13 @@ async function conferir() {
       com o número do concurso, o caderno confere sozinho com o resultado do banco.</p></div>`;
     return;
   }
+  if (!motor.estado().pronto) {
+    el.innerHTML = `<div><h2 class="h2">Seus jogos</h2><p class="sub">${todos.length} ${todos.length === 1 ? 'jogo anotado' : 'jogos anotados'} neste aparelho.</p></div>
+      ${carregando('A conferência aparece quando o motor terminar de carregar.')}`;
+  }
   try {
     const r = await motor.post('/api/conferir', { jogos: caderno.paraConferir(todos) });
-    if (!main.isConnected) return;
+    if (!document.getElementById('resumo')) return;
     r.jogos.forEach((j, i) => { j.idLocal = todos[i].id; });
     desenharResumo(r);
   } catch (err) {
@@ -114,13 +125,31 @@ async function desenharForm(j = null) {
 }
 
 async function carregarConcursos(escolhido) {
-  const sel = document.getElementById('conc');
+  let sel = document.getElementById('conc');
   if (!sel) return;
+  const pedido = ++pedidoConcursos;
+  // O próximo concurso ainda não está no banco, mas é o que se anota antes do sorteio.
+  let proximo = '';
+  try {
+    const u = await ultimoResultado();
+    const noFuturo = form.ano * 12 + form.mes >= Number(u.data.slice(0, 4)) * 12 + Number(u.data.slice(5, 7));
+    if (noFuturo) {
+      const n = u.numero + 1;
+      proximo = `<option value="${n}" ${Number(escolhido) === n ? 'selected' : ''}>${n} · próximo sorteio</option>`;
+    }
+  } catch { /* sem o último concurso, segue sem a opção */ }
+  sel = document.getElementById('conc');
+  if (!sel || pedido !== pedidoConcursos) return;
+  const vazio = '<option value="">Ainda não sei</option>';
+  if (!motor.estado().pronto) sel.innerHTML = vazio + proximo;
   try {
     const r = await motor.get(`/api/concursos-do-mes?ano=${form.ano}&mes=${form.mes}`);
+    if (pedido !== pedidoConcursos || !sel.isConnected) return;
+    escolhido = sel.value || escolhido;   // escolha feita enquanto o motor carregava
     const lista = r.concursos.filter((c) => (form.tipo === 'virada' ? c.virada : true)).reverse();
-    sel.innerHTML = `<option value="">Ainda não sei / sorteio futuro</option>${lista.map((c) => `<option value="${c.numero}" ${Number(escolhido) === c.numero ? 'selected' : ''}>${c.numero} · ${dataBR(c.data).slice(0, 5)}${c.virada ? ' · Virada' : ''}</option>`).join('')}`;
-    if (escolhido && !lista.some((c) => c.numero === Number(escolhido))) {
+    sel.innerHTML = `${vazio}${proximo.replace(' selected', '')}${lista.map((c) => `<option value="${c.numero}" ${Number(escolhido) === c.numero ? 'selected' : ''}>${c.numero} · ${dataBR(c.data).slice(0, 5)}${c.virada ? ' · Virada' : ''}</option>`).join('')}`;
+    if (escolhido) sel.value = String(Number(escolhido));
+    if (escolhido && !sel.value) {
       sel.insertAdjacentHTML('beforeend', `<option value="${Number(escolhido)}" selected>${Number(escolhido)}</option>`);
     }
   } catch { /* fica só "ainda não sei" */ }
@@ -145,9 +174,10 @@ async function salvar(ev) {
   try {
     if (editandoId) { caderno.atualizar(editandoId, jogo); avisar('Jogo atualizado.'); } else { caderno.adicionar(jogo); avisar('Anotado no caderno.'); }
     editandoId = null;
-    await desenharForm();
-    await conferir();
+    desenharForm();
+    const conferencia = conferir();   // mostra o jogo já, mesmo com o motor carregando
     document.getElementById('resumo').scrollIntoView({ behavior: 'smooth' });
+    await conferencia;
   } catch (err) {
     avisar(err.message);
   }

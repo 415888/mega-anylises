@@ -1,7 +1,7 @@
 // Casca do app: rotas por #hash, barra de baixo, folha "Mais" e service worker.
 import { motor } from './motor.js';
 import { cartela } from './local.js';
-import { e } from './util.js';
+import { e, compartilhar } from './util.js';
 
 const TELAS = {
   jogar: () => import('./telas/jogar.js'),
@@ -11,8 +11,9 @@ const TELAS = {
   roleta: () => import('./telas/roleta.js'),
   salvos: () => import('./telas/salvos.js'),
   dados: () => import('./telas/dados.js'),
+  privacidade: () => import('./telas/privacidade.js'),
 };
-const DA_FOLHA = new Set(['roleta', 'salvos', 'dados']);
+const DA_FOLHA = new Set(['roleta', 'salvos', 'dados', 'privacidade']);
 
 /** Estado compartilhado entre telas: a seleção da cartela vira o conjunto do Buscar. */
 export const app = {
@@ -67,13 +68,27 @@ document.getElementById('fechar-mais').addEventListener('click', fecharMais);
 veu.addEventListener('click', (ev) => { if (ev.target === veu) fecharMais(); });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fecharMais(); });
 
+document.getElementById('compartilhar').addEventListener('click', () => compartilhar(
+  'Anote seus jogos da Mega-Sena, confira o resultado e veja quanto gastou, ganhou e o que o acaso daria. Grátis e sem cadastro.'));
+
 // -- etiqueta do motor -----------------------------------------------------
 const tag = document.getElementById('motor-tag');
+const preparo = document.getElementById('preparo');
+const JA_BAIXOU = 'ms.motor.baixado';
+const primeiraVez = (() => { try { return !localStorage.getItem(JA_BAIXOU); } catch { return true; } })();
+preparo.querySelector('p').textContent = primeiraVez
+  ? 'Baixando o motor de cálculo: cerca de 33 MB, só na primeira vez. Você já pode marcar e anotar seus jogos.'
+  : 'Iniciando o motor de cálculo. Você já pode marcar e anotar seus jogos.';
 motor.ouvir((s) => {
   if (s.erro) tag.textContent = 'motor: com erro';
   else if (!s.pronto) tag.textContent = `motor: ${Math.round((s.frac || 0) * 100)}%`;
   else tag.textContent = s.modo === 'servidor' ? 'motor: servidor' : 'motor: aparelho';
   tag.title = s.erro || s.texto || '';
+  preparo.hidden = s.pronto || !!s.erro || s.modo !== 'aparelho';
+  preparo.querySelector('i').style.width = `${Math.round((s.frac || 0) * 100)}%`;
+  if (s.pronto && s.modo === 'aparelho') {
+    try { localStorage.setItem(JA_BAIXOU, '1'); } catch { /* sem armazenamento: o aviso só se repete */ }
+  }
 });
 tag.addEventListener('click', () => app.ir('dados'));
 
@@ -82,7 +97,5 @@ mostrar();
 
 // -- service worker (instalar e abrir sem internet) -------------------------
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* sem SW o app segue funcionando online */ });
-  });
+  navigator.serviceWorker.register('sw.js').catch(() => { /* sem SW o app segue funcionando online */ });
 }

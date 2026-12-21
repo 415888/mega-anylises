@@ -17,6 +17,13 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### App no celular: preparo para divulgação
+- O último concurso aparece antes de o motor carregar (`motor/inicio.json`), e uma faixa mostra o
+  tamanho e o andamento do primeiro download. Dá para marcar e anotar jogos enquanto isso.
+- Caderno: opção **próximo sorteio**, para anotar o concurso antes de ele acontecer.
+- Botões Compartilhar (app e jogo) e Anotar no Caderno; prévia do link com imagem.
+- Tela Privacidade e avisos (18+, sem vínculo com a Caixa).
+
 ### App no celular (PWA)
 - Nova versão do app para celular em `src/megasena/web/pwa/`, com as telas do design v1:
   Jogar (cartela com alertas de sena, quina e quadra já sorteadas), Buscar, Análise,

@@ -21,6 +21,7 @@ Só usa a biblioteca padrão: roda no build da Cloudflare sem instalar nada.
 from __future__ import annotations
 
 import hashlib
+import html
 import io
 import json
 import os
@@ -44,6 +45,8 @@ NPM_PYODIDE = "https://registry.npmjs.org/pyodide/-/pyodide-{v}.tgz"
 CDN_PYODIDE = "https://cdn.jsdelivr.net/pyodide/v{v}/full/{arquivo}"
 NUCLEO_PYODIDE = ("pyodide.js", "pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm",
                   "python_stdlib.zip", "pyodide-lock.json")
+# Endereço público, usado na prévia do link (WhatsApp e redes pedem URL completa).
+URL_PUBLICA = "https://mega-anylises-app.wendler-engineer.workers.dev/"
 PACOTES_INICIO = ("numpy", "fastapi", "pydantic")
 PACOTES_DEPOIS = ("scipy",)
 
@@ -66,6 +69,9 @@ CABECALHOS = """\
   Cache-Control: no-cache
 
 /motor/versao.json
+  Cache-Control: no-cache
+
+/motor/inicio.json
   Cache-Control: no-cache
 
 /pyodide/*
@@ -220,6 +226,15 @@ def construir(saida: Path, banco: Path, pyodide_de: Path | None = None,
 
     log("copiando o banco de concursos…")
     nomes_dados = dados_do_banco(Path(banco), motor / "dados")
+    from .db import ler_resultado
+
+    # O último concurso pronto: a primeira tela não espera o Python carregar.
+    (motor / "inicio.json").write_text(json.dumps(
+        {"resultado": ler_resultado(motor / "dados" / "megasena.db")}, ensure_ascii=False), encoding="utf-8")
+
+    index = saida / "index.html"
+    url = os.environ.get("MEGASENA_PWA_URL", URL_PUBLICA).rstrip("/") + "/"
+    index.write_text(index.read_text(encoding="utf-8").replace("__URL__", html.escape(url)), encoding="utf-8")
 
     inicio: list[str] = list(PACOTES_INICIO)
     depois: list[str] = list(PACOTES_DEPOIS)

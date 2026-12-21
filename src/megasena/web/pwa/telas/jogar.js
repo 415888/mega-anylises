@@ -1,7 +1,7 @@
 // Aba Jogar: próximo sorteio, seu jogo com alertas, cartela 10x6, último resultado.
-import { motor, getMemo } from '../motor.js';
+import { motor, getMemo, ultimoResultado } from '../motor.js';
 import { salvos, soltos } from '../local.js';
-import { e, pad, fmt, reais, reaisCurto, dataBR, tipo, nomeTipo, bola, bolas, avisar, carregando, PRIMOS } from '../util.js';
+import { e, pad, fmt, reais, reaisCurto, dataBR, tipo, nomeTipo, bola, bolas, avisar, carregando, compartilhar, PRIMOS } from '../util.js';
 
 export const titulo = 'Jogar';
 
@@ -38,15 +38,17 @@ export async function render(el, app) {
 
 async function carregarBase() {
   try {
-    const [m, r] = await Promise.all([getMemo('/api/matriz'), getMemo('/api/resultado')]);
-    matriz = new Map(m.dezenas.map((d) => [d.n, d]));
-    ultimo = r;
-    if (!main.isConnected) return;
+    ultimo = await ultimoResultado();
+    if (!document.getElementById('proximo')) return;
     desenharProximo();
     desenharCartela();
     desenharUltimo();
+    const m = await getMemo('/api/matriz');
+    matriz = new Map(m.dezenas.map((d) => [d.n, d]));
+    desenharCartela();
   } catch (err) {
-    document.getElementById('proximo').innerHTML = `<p class="sub">Não consegui ler o banco: ${e(err.message)}</p>`;
+    const el = document.getElementById('proximo');
+    if (el && !ultimo) el.innerHTML = `<p class="sub">Não consegui ler o banco: ${e(err.message)}</p>`;
   }
   try {
     const p = await getMemo('/api/probabilidades');
@@ -123,6 +125,8 @@ function desenharJogo() {
   html += `<div class="grade2">
       <button type="button" class="btn o" data-acao="gerar">Gerar</button>
       <button type="button" class="btn" data-acao="validar" aria-disabled="${podeValidar ? 'false' : 'true'}">Validar e salvar</button>
+      ${sel.length >= 6 ? `<button type="button" class="btn o" data-acao="anotar">Anotar no Caderno</button>
+      <button type="button" class="btn o" data-acao="compartilhar">Compartilhar jogo</button>` : ''}
     </div>`;
   el.innerHTML = html;
 }
@@ -260,7 +264,10 @@ async function clique(ev) {
   else if (acao === 'sugerir') mudarSel(aleatorio(15));
   else if (acao === 'limpar') mudarSel([]);
   else if (acao === 'validar') await validar();
-  else if (acao === 'conferir-ultimo') conferirUltimo();
+  else if (acao === 'anotar') { ctx.anotar = true; ctx.ir('caderno'); }
+  else if (acao === 'compartilhar') {
+    await compartilhar(`Meu jogo da Mega-Sena: ${ctx.sel.map(pad).join(' ')}. Chance de sena por aposta simples: 1 em 50.063.860.`);
+  } else if (acao === 'conferir-ultimo') conferirUltimo();
 }
 
 async function validar() {
@@ -268,7 +275,7 @@ async function validar() {
   if (sel.length !== 6) { avisar('Escolha exatamente 6 dezenas para validar.'); return; }
   if (alerta.completos.length) { avisar('Este jogo já saiu: troque ao menos uma dezena.'); return; }
   const botao = main.querySelector('[data-acao="validar"]');
-  botao.textContent = 'Validando…';
+  botao.textContent = motor.estado().pronto ? 'Validando…' : 'Esperando o motor…';
   try {
     const v = await motor.post('/api/validate', { dezenas: sel });
     if (v.ok) {

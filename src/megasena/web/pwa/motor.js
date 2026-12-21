@@ -34,6 +34,17 @@ async function temServidor() {
   }
 }
 
+/** Na primeira visita, espera o service worker assumir a página: só assim o download
+ *  do motor fica guardado e o app abre sem internet já na segunda vez. */
+async function esperarServiceWorker(limite = 6000) {
+  const sw = navigator.serviceWorker;
+  if (!sw || sw.controller) return;
+  await new Promise((resolve) => {
+    const tm = setTimeout(resolve, limite);
+    sw.addEventListener('controllerchange', () => { clearTimeout(tm); resolve(); }, { once: true });
+  });
+}
+
 function iniciarWorker() {
   return new Promise((resolve, reject) => {
     worker = new Worker(new URL('motor-worker.js', import.meta.url), { type: 'module' });
@@ -63,6 +74,7 @@ const iniciar = (async () => {
     return;
   }
   avisarOuvintes({ modo: 'aparelho', texto: 'Preparando o motor no aparelho…', frac: 0.02 });
+  await esperarServiceWorker();
   await iniciarWorker();
 })();
 iniciar.catch(() => { /* o erro fica em estado.erro e aparece nas telas */ });
@@ -110,6 +122,23 @@ export const motor = {
   /** Recebe o estado (modo, pronto, texto, frac, erro) a cada mudança. */
   ouvir(f) { ouvintes.add(f); f(estado); return () => ouvintes.delete(f); },
 };
+
+/** Último concurso sem esperar o motor: o site publicado traz motor/inicio.json pronto. */
+let rapido = null;
+export function ultimoResultado() {
+  rapido ??= (async () => {
+    if (!estado.pronto) {
+      try {
+        const r = await fetch(new URL('motor/inicio.json', import.meta.url));
+        const j = r.ok ? await r.json() : null;
+        if (j?.resultado?.numero) return j.resultado;
+      } catch { /* sem o arquivo (servidor local): pergunta ao motor */ }
+    }
+    return getMemo('/api/resultado');
+  })();
+  rapido.catch(() => { rapido = null; });
+  return rapido;
+}
 
 // Respostas que só dependem do banco: guardadas enquanto o app está aberto.
 const memo = new Map();

@@ -11,6 +11,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mega-Sena">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="Quanto a Mega-Sena já te custou?">
+<meta property="og:description" content="Anote seus jogos, confira o resultado e compare com o acaso. Grátis, sem cadastro.">
+<meta property="og:url" content="__URL__">
+<meta property="og:image" content="__URL__icones/previa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Caderno do app com gasto, prêmios e saldo dos jogos">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
@@ -23,8 +33,10 @@
 <div class="app">
   <header class="topo">
     <div class="marca"><div class="selo" aria-hidden="true">MS</div><h1>Mega-Sena</h1></div>
-    <button type="button" class="motor-tag" id="motor-tag" aria-live="polite">motor: …</button>
+    <div class="fila"><button type="button" class="motor-tag" id="motor-tag" aria-live="polite">motor: …</button>
+      <button type="button" class="topo-ic" id="compartilhar" aria-label="Compartilhar o app"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button></div>
   </header>
+  <div class="preparo" id="preparo" hidden><p></p><div class="barra"><i style="width:0"></i></div></div>
   <main id="tela" tabindex="-1"><p class="carregando" role="status">Abrindo…</p></main>
 </div>
 
@@ -48,6 +60,7 @@
       <a href="#/dados"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Dados &amp; motores</a>
     </div>
     <p class="sub">Sorteios independentes: nenhuma análise prevê o próximo resultado. Chance de sena: 1 em 50.063.860 por bilhete.</p>
+    <p class="sub">18+. Jogue com responsabilidade. App independente, sem vínculo com a Caixa. <a href="#/privacidade">Privacidade e avisos</a></p>
   </div>
 </div>
 <noscript><p style="padding:16px">Este app precisa de JavaScript ligado.</p></noscript>
