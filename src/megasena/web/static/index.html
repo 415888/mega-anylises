@@ -262,6 +262,33 @@
       <button class="botao botao-primario" id="b-inferencia">Rodar contra o acaso</button>
     </div>
     <div id="res-inferencia" style="margin-top:16px"></div>
+
+    <h3 class="secao-titulo" style="margin-top:26px">Bayes com MCMC</h3>
+    <p class="cartao-sub">Probabilidade de cada dezena com priori Dirichlet (intervalos de credibilidade),
+      fator de Bayes do sorteio honesto contra um viciado e jogos amostrados por MCMC dentro das regras,
+      sem enumerar as 50 milhões de combinações. É validação contra o acaso, <strong>não</strong> previsão.</p>
+    <div class="filtro-periodo">
+      <div class="campo">
+        <label for="sel-bayes-impares">Regra 10: ímpares no jogo</label>
+        <select id="sel-bayes-impares">
+          <option value="" selected>qualquer (só pétreas)</option>
+          <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+          <option value="4">4</option><option value="5">5</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label for="sel-bayes-primos">Regra 10: primos no jogo</label>
+        <select id="sel-bayes-primos">
+          <option value="" selected>qualquer (só pétreas)</option>
+          <option value="0">0</option><option value="1">1</option>
+          <option value="2">2</option><option value="3">3</option>
+        </select>
+      </div>
+    </div>
+    <div class="linha-botoes">
+      <button class="botao botao-primario" id="b-bayes">Rodar análise bayesiana (MCMC)</button>
+    </div>
+    <div id="res-bayes" style="margin-top:16px"></div>
   </div>
 </section>
 

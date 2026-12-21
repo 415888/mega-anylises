@@ -751,6 +751,60 @@ def cmd_inferencia_qmaternion(args) -> int:
     return 0
 
 
+def cmd_inferencia_bayes(args) -> int:
+    import json
+
+    from .inferencia import carregar_amostra, checar_dados
+    from .inferencia.bayes import resumo_bayes
+
+    caminho = args.banco or config.ARQUIVO_DB
+    amostra = carregar_amostra(caminho, de=args.de, ate=args.ate)
+    if not checar_dados(amostra).pronto:
+        print("[erro] a amostra não está pronta; rode `python run.py inferencia dados`.",
+              file=sys.stderr)
+        return 1
+    try:
+        r = resumo_bayes(amostra, seed=args.seed, impares=args.impares, primos=args.primos,
+                         preditiva=args.preditiva)
+    except ValueError as exc:
+        print(f"[erro] {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+
+    p = r["posteriori"]
+    d = p["destaque"]
+    pct = lambda v: f"{100 * v:.3f}%"  # noqa: E731
+    print(f"\nBAYES COM MCMC  ({p['concursos']} concursos, seed {r['seed']})")
+    print(f"  dezena {d['dezena']}: {d['vezes']} vezes, 1/60 = {pct(1 / 60)}")
+    print(f"    priori fixa Dir(1):   {pct(d['ic_fixa'][0])} – {pct(d['ic_fixa'][1])}  "
+          f"{'inclui' if d['contem_fixa'] else 'NÃO inclui'} 1/60")
+    print(f"    priori hierárquica:   {pct(d['ic_hier'][0])} – {pct(d['ic_hier'][1])}  "
+          f"{'inclui' if d['contem_hier'] else 'NÃO inclui'} 1/60")
+    pr = p.get("preditiva")
+    if pr:
+        print(f"  fora do intervalo (fixa): {p['fora_fixa']}  — acaso: {pr['fora_media_acaso']:.1f} "
+              f"(p = {pr['p_fora']:.4f}); menor contagem {pr['menor_contagem']} (p = {pr['p_menor']:.4f})")
+    print("  diagnósticos:")
+    for g in p["diagnosticos"]:
+        print(f"    {g['nome']:<26} R̂ = {g['r_hat']:.3f}  ESS = {g['ess']:>7.0f}")
+    print("\n  fator de Bayes honesto × viciado (log10 BF01; > 0 favorece o honesto):")
+    for b in r["fator_bayes"]["fixos"]:
+        rotulo = f"Dir(α = {b['alfa']:g}):"
+        print(f"    {rotulo:<20} {b['log10_bf01']:>8.2f}  {b['leitura']}")
+    h = r["fator_bayes"]["hierarquico"]
+    print(f"    {'κ desconhecido:':<20} {h['log10_bf01']:>8.2f}  {h['leitura']}")
+    j = r["jogos"]
+    mc, rej = j["mcmc"], j["rejeicao"]
+    print(f"\n  jogos por MCMC: aceitação {100 * mc['aceitacao']:.1f}%, "
+          f"{mc['jogos_distintos']} distintos; ≈ {rej['jogos_validos_estimados']:,.0f} jogos válidos")
+    print(f"  distância MCMC × rejeição nos padrões: {100 * j['distancia_padroes']:.1f}%")
+    for jogo in mc["jogos_finais"]:
+        print("    " + " ".join(f"{n:02d}" for n in jogo))
+    return 0
+
+
 def cmd_inferencia_hipoteses(args) -> int:
     from .inferencia import HIPOTESES, valores_esperados
 
@@ -995,6 +1049,18 @@ def construir_parser() -> argparse.ArgumentParser:
                     help="adivinhador: diga em quais cartões (1..6) está a dezena")
     iq.add_argument("--json", action="store_true", help="saída em JSON")
     iq.set_defaults(func=cmd_inferencia_qmaternion)
+
+    ib = infs.add_parser("bayes", help="etapa 7: posteriori Dirichlet, fator de Bayes e MCMC de jogos")
+    ib.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    ib.add_argument("--de", type=int, help="primeiro concurso da amostra")
+    ib.add_argument("--ate", type=int, help="último concurso da amostra")
+    ib.add_argument("--seed", type=int, default=42, help="semente (reprodutível)")
+    ib.add_argument("--impares", type=int, choices=range(0, 7), help="regra 10: ímpares exatos")
+    ib.add_argument("--primos", type=int, choices=range(0, 4), help="regra 10: primos exatos")
+    ib.add_argument("--preditiva", type=int, default=500,
+                    help="Mega-Senas honestas para a verificação preditiva (padrão 500)")
+    ib.add_argument("--json", action="store_true", help="saída em JSON")
+    ib.set_defaults(func=cmd_inferencia_bayes)
 
     return p
 

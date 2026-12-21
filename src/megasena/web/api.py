@@ -534,6 +534,43 @@ def criar_app(
             raise HTTPException(404, str(exc)) from exc
         return cache_inferencia[chave]
 
+    # -- inferência bayesiana com MCMC (etapa 7) ---------------------------
+    cache_bayes: dict[tuple, dict[str, Any]] = {}
+
+    @app.get("/api/bayes")
+    def bayes(
+        seed: int = 42, impares: int | None = None, primos: int | None = None,
+        preditiva: int = 500,
+    ) -> dict[str, Any]:
+        """Posteriori Dirichlet de cada dezena (MCMC), fator de Bayes honesto ×
+        viciado e jogos amostrados por MCMC sob as regras pétreas (+ regra 10)."""
+        from ..inferencia import carregar_amostra
+        from ..inferencia.bayes import resumo_bayes
+
+        if impares is not None and not 0 <= impares <= 6:
+            raise HTTPException(422, "impares deve estar entre 0 e 6")
+        if primos is not None and not 0 <= primos <= 3:
+            raise HTTPException(422, "primos deve estar entre 0 e 3")
+        if not 0 <= preditiva <= 5000:
+            raise HTTPException(422, "preditiva deve estar entre 0 e 5.000")
+        try:
+            mtime = config.ARQUIVO_DB.stat().st_mtime
+            chave = (str(config.ARQUIVO_DB), mtime, seed, impares, primos, preditiva)
+            if chave not in cache_bayes:
+                amostra = carregar_amostra(config.ARQUIVO_DB)
+                if len(amostra) == 0:
+                    raise HTTPException(404, "o banco não tem sorteios")
+                try:
+                    resultado = resumo_bayes(amostra, seed=seed, impares=impares,
+                                             primos=primos, preditiva=preditiva)
+                except ValueError as exc:
+                    raise HTTPException(422, str(exc)) from exc
+                cache_bayes.clear()
+                cache_bayes[chave] = resultado
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return cache_bayes[chave]
+
     # -- Monte Carlo por ano ----------------------------------------------
     cache_amostra: dict[tuple, Any] = {}
     cache_validacao: dict[tuple, dict[str, Any]] = {}

@@ -941,6 +941,152 @@ function renderInferencia(r) {
       <th class="num">p Holm</th><th>leitura</th></tr></thead><tbody>${linhasQm}</tbody></table></div>`;
 }
 
+/* ===================================== BAYES COM MCMC (etapa 7, inferencia/bayes.py) */
+async function rodarBayes(botao) {
+  const params = new URLSearchParams();
+  const imp = $('#sel-bayes-impares').value, pri = $('#sel-bayes-primos').value;
+  if (imp !== '') params.set('impares', imp);
+  if (pri !== '') params.set('primos', pri);
+  const caixa = $('#res-bayes');
+  caixa.innerHTML = `<div class="vazio"><span class="icone">◔</span>Rodando as cadeias de Markov…</div>`;
+  try {
+    const r = await comCarregamento(botao, () => api(`/bayes?${params}`));
+    if (!r) { caixa.innerHTML = ''; return; }
+    renderBayes(r);
+  } catch (erro) {
+    caixa.innerHTML = `<div class="aviso erro">${escapar(erro.message)}</div>`;
+  }
+}
+
+/* Intervalos de credibilidade de 95% das 60 dezenas, com a linha do acaso (1/60).
+   Traço fino: priori fixa Dir(1). Traço grosso: priori hierárquica (MCMC). */
+function svgIntervalos(post) {
+  const L = 640, A = 190, me = 44, md = 10, mt = 10, mb = 24;
+  const ds = post.dezenas;
+  const lo = Math.min(...ds.map(d => d.ic_fixa[0]), post.p_honesto) * 0.97;
+  const hi = Math.max(...ds.map(d => d.ic_fixa[1]), post.p_honesto) * 1.03;
+  const X = i => me + (i + 0.5) / 60 * (L - me - md);
+  const Y = v => mt + (hi - v) / (hi - lo) * (A - mt - mb);
+  const marcas = [lo, post.p_honesto, hi].map(v => `<text x="${me - 4}" y="${Y(v) + 3}"
+      text-anchor="end">${fmtPct(v, 2)}</text>`).join('');
+  const barras = ds.map((d, i) => {
+    const fora = !d.contem_fixa;
+    const cor = fora ? 'var(--vermelho)' : 'var(--azul)';
+    return `<g><title>${dd(d.dezena)}: ${fmt(d.vezes)} vezes · fixa ${fmtPct(d.ic_fixa[0], 2)}–${fmtPct(d.ic_fixa[1], 2)}
+ · hierárquica ${fmtPct(d.ic_hier[0], 2)}–${fmtPct(d.ic_hier[1], 2)}</title>
+      <line x1="${X(i)}" x2="${X(i)}" y1="${Y(d.ic_fixa[0])}" y2="${Y(d.ic_fixa[1])}" stroke="${cor}" stroke-width="1.2"/>
+      <line x1="${X(i)}" x2="${X(i)}" y1="${Y(d.ic_hier[0])}" y2="${Y(d.ic_hier[1])}" stroke="var(--verde)"
+        stroke-width="4" opacity=".55"/>
+      <circle cx="${X(i)}" cy="${Y(d.media_fixa)}" r="2" fill="${cor}"/></g>`;
+  }).join('');
+  const destaque = new Set(ds.filter(d => !d.contem_fixa).map(d => d.dezena));
+  const perto = n => destaque.has(n - 1) || destaque.has(n + 1);
+  const rotulos = ds.filter(d => destaque.has(d.dezena)
+      || ((d.dezena % 10 === 0 || d.dezena === 1) && !perto(d.dezena)))
+    .map(d => `<text x="${X(d.dezena - 1)}" y="${A - 8}" text-anchor="middle"
+      ${!d.contem_fixa ? 'fill="var(--vermelho)" font-weight="700"' : ''}>${dd(d.dezena)}</text>`).join('');
+  return `<svg class="grafico" viewBox="0 0 ${L} ${A}" role="img"
+      aria-label="Intervalos de credibilidade de 95% das 60 dezenas com a linha do acaso em 1/60">
+    <line x1="${me}" x2="${L - md}" y1="${Y(post.p_honesto)}" y2="${Y(post.p_honesto)}"
+      stroke="var(--vermelho)" stroke-dasharray="4 3"/>
+    ${marcas}${barras}${rotulos}</svg>`;
+}
+
+const fmtBF = l10 => Math.abs(l10) < 3
+  ? fmtDec(10 ** l10, l10 < 0 ? 3 : 1)
+  : `10<sup>${fmtDec(l10, 1)}</sup>`;
+
+const tabelaDiag = diags => `<div class="rolavel"><table><thead><tr><th>Quantidade</th>
+    <th class="num">R̂</th><th class="num">tamanho efetivo</th><th>leitura</th></tr></thead><tbody>
+  ${diags.map(g => `<tr><td>${escapar(g.nome)}</td><td class="num">${g.constante ? '–' : fmtDec(g.r_hat, 3)}</td>
+    <td class="num">${g.constante ? '–' : fmt(Math.round(g.ess))}</td>
+    <td>${g.constante ? '<span class="selo ok">fixo pela regra</span>'
+      : seloDecisao(!g.convergiu, 'rodar mais', 'convergiu')}</td></tr>`).join('')}
+  </tbody></table></div>`;
+
+function renderBayes(r) {
+  const p = r.posteriori, d26 = p.destaque, bf = r.fator_bayes, j = r.jogos;
+  const k = p.kappa, pr = p.preditiva;
+  const um60 = fmtPct(p.p_honesto, 3);
+  const cred = Math.round(p.credibilidade * 100);
+
+  const veredito26 = `<div class="aviso ${d26.contem_hier ? 'ok' : ''}">
+    <strong>Dezena 26:</strong> saiu ${fmt(d26.vezes)} vezes em ${fmt(p.concursos)} concursos
+    (o acaso espera ${fmtDec(p.concursos * 0.1, 0)}). Probabilidade estimada ${fmtPct(d26.media_fixa, 3)} contra ${um60} do acaso.
+    <br>Priori fixa Dir(1): intervalo de ${cred}% ${fmtPct(d26.ic_fixa[0], 3)} – ${fmtPct(d26.ic_fixa[1], 3)}
+    ${seloDecisao(!d26.contem_fixa, 'não inclui 1/60', 'inclui 1/60')}
+    <br>Priori hierárquica (MCMC): ${fmtPct(d26.ic_hier[0], 3)} – ${fmtPct(d26.ic_hier[1], 3)}
+    ${seloDecisao(!d26.contem_hier, 'não inclui 1/60', 'inclui 1/60')}
+    · P(θ<sub>26</sub> &lt; 1/60 | dados) = ${fmtDec(d26.p_abaixo, 3)}</div>`;
+
+  const preditiva = pr ? `<p class="cartao-sub">Com 60 intervalos de ${cred}%, umas
+      ${fmtDec(pr.fora_media_acaso, 1)} dezenas ficam fora só por acaso. Aqui ficaram
+      <strong>${pr.fora_observado}</strong> (${p.fora_fixa.map(dd).join(', ') || 'nenhuma'}):
+      em ${fmt(pr.simulacoes)} Mega-Senas honestas simuladas, p = ${fmtP(pr.p_fora)}.
+      A menor contagem real (${fmt(pr.menor_contagem)}) contra ${fmtDec(pr.menor_media_acaso, 0)} em média no acaso:
+      p = ${fmtP(pr.p_menor)}. ${seloDecisao(pr.p_menor < 0.05 / 2, 'sinal para investigar', 'dentro do acaso')}</p>` : '';
+
+  const linhasBF = bf.fixos.map(b => `<tr><td>Dir(α = ${fmtDec(b.alfa, b.alfa < 1 ? 1 : 0)}), κ = ${fmt(b.kappa)}</td>
+      <td class="num">${fmtDec(b.log10_bf01, 2)}</td><td class="num">${fmtBF(b.log10_bf01)}</td>
+      <td>${escapar(b.leitura)}</td></tr>`).join('')
+    + `<tr><td><strong>κ desconhecido</strong> (log<sub>10</sub> κ uniforme em ${bf.hierarquico.priori_log10_kappa.join('–')})</td>
+      <td class="num">${fmtDec(bf.hierarquico.log10_bf01, 2)}</td><td class="num">${fmtBF(bf.hierarquico.log10_bf01)}</td>
+      <td>${escapar(bf.hierarquico.leitura)}</td></tr>`;
+
+  const mc = j.mcmc, rej = j.rejeicao;
+  const regra = (j.regra_impares ?? null) === null && (j.regra_primos ?? null) === null
+    ? 'regras pétreas (inclui o padrão ímpar/par/primo)'
+    : `pétreas + regra 10 (${j.regra_impares ?? 'qualquer'} ímpares, ${j.regra_primos ?? 'qualquer'} primos)`;
+  const chaves = [...new Set([...Object.keys(mc.padroes), ...Object.keys(rej.padroes)])]
+    .sort((a, b) => (rej.padroes[b] ?? 0) - (rej.padroes[a] ?? 0));
+  const linhasPad = chaves.map(c => `<tr><td>${c.replaceAll('-', ' · ')}</td>
+      <td class="num">${fmtPct(mc.padroes[c] ?? 0, 1)}</td><td class="num">${fmtPct(rej.padroes[c] ?? 0, 1)}</td></tr>`).join('');
+  const jogos = mc.jogos_finais.map(g => `<div class="jogo">${g.map(n =>
+      `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div>`).join('');
+
+  $('#res-bayes').innerHTML = `
+    <p class="cartao-sub">${fmt(p.concursos)} concursos · ${fmt(p.dezenas_sorteadas)} dezenas sorteadas ·
+      ${k.cadeias} cadeias × ${fmt(k.iteracoes)} iterações (+${fmt(k.aquecimento)} de aquecimento) · seed ${r.seed}</p>
+    ${veredito26}
+
+    <h3 class="secao-titulo">Probabilidade de cada dezena (intervalos de ${cred}%)</h3>
+    <p class="cartao-sub">Traço fino: priori fixa Dir(1), exata. Traço verde: priori hierárquica, em que o MCMC
+      aprende o quanto as dezenas podem diferir (κ). Linha tracejada: 1/60 = ${um60}. Em vermelho, intervalo que não inclui 1/60.</p>
+    ${svgIntervalos(p)}
+    ${preditiva}
+    <p class="cartao-sub">Concentração κ (posteriori): mediana ${fmt(Math.round(k.mediana))}, intervalo
+      ${fmt(Math.round(k.ic[0]))} – ${fmt(Math.round(k.ic[1]))}. κ alto = dezenas quase iguais (honesto);
+      nessa mediana, a probabilidade de uma dezena varia tipicamente ±${fmtDec(100 * Math.sqrt(59 / (k.mediana + 1)), 1)}%
+      em torno de 1/60. Aceitação do Metropolis: ${fmtPct(k.aceitacao, 0)}. Na hierárquica,
+      ${p.fora_hier.length ? `${p.fora_hier.length} dezena(s) fora` : 'todas as dezenas incluem 1/60'}.</p>
+    ${tabelaDiag(p.diagnosticos)}
+
+    <h3 class="secao-titulo">Honesto × viciado (fator de Bayes)</h3>
+    <p class="cartao-sub">BF<sub>01</sub> = p(dados | honesto) / p(dados | viciado). Acima de 1 favorece o sorteio honesto.
+      O resultado depende de quão viciado o modelo alternativo supõe (α): um vício grosseiro (α pequeno) é
+      descartado com folga; um vício sutil é difícil de distinguir do acaso com ${fmt(p.concursos)} concursos.</p>
+    <div class="rolavel"><table><thead><tr><th>Modelo viciado</th><th class="num">log<sub>10</sub> BF<sub>01</sub></th>
+      <th class="num">BF<sub>01</sub></th><th>leitura (Jeffreys)</th></tr></thead><tbody>${linhasBF}</tbody></table></div>
+
+    <h3 class="secao-titulo">Jogos amostrados por MCMC sob as regras</h3>
+    <p class="cartao-sub">${escapar(regra)}. Metropolis com troca de 1 ou 2 dezenas: amostra uniforme entre os jogos válidos
+      sem enumerar as ${fmt(j.total_jogos)} combinações. Aceitação ${fmtPct(mc.aceitacao, 1)} ·
+      ${fmt(mc.jogos_distintos)} jogos distintos visitados. Conferência por rejeição: ${fmt(rej.validos)} de
+      ${fmt(rej.sorteados)} jogos ao acaso passam, ≈ ${fmt(Math.round(rej.jogos_validos_estimados))} jogos válidos
+      (${fmt(Math.round(rej.ic_jogos_validos[0]))} – ${fmt(Math.round(rej.ic_jogos_validos[1]))}).
+      Distância entre os padrões das duas amostras: ${fmtPct(j.distancia_padroes, 1)}
+      ${seloDecisao(j.distancia_padroes > 0.05, 'cadeias divergem', 'concordam')}</p>
+    ${tabelaDiag(mc.diagnosticos)}
+    <div class="grade grade-2">
+      <div><div class="rolavel"><table><thead><tr><th>Padrão ímpar · par · primo</th><th class="num">MCMC</th>
+        <th class="num">rejeição</th></tr></thead><tbody>${linhasPad}</tbody></table></div></div>
+      <div><p class="cartao-sub">Último jogo de cada cadeia (soma média ${fmtDec(mc.media_soma, 1)},
+        ${fmtDec(mc.media_impares, 2)} ímpares, ${fmtDec(mc.media_primos, 2)} primos):</p>${jogos}
+        <p class="cartao-sub">Cada jogo válido tem a mesma chance de 1 em ${fmt(j.total_jogos)} no sorteio:
+          as regras escolhem <em>quais</em> jogos fazer, não aumentam a chance de acertar.</p></div>
+    </div>`;
+}
+
 /* Padrões (ímpares sem primo, pares sem primo, primos) no período analisado:
    real × acaso, e quais passariam de 1% — base para uma condição de contorno. */
 function cartaoPadroesGrupos(r) {
@@ -1229,6 +1375,7 @@ function ligarEventos() {
   $('#b-analisar-simulado').addEventListener('click', e => analisar('simulado', e.currentTarget));
   $('#sel-ano-analise').addEventListener('change', mostrarDatas);
   $('#b-inferencia').addEventListener('click', e => rodarInferencia(e.currentTarget));
+  $('#b-bayes').addEventListener('click', e => rodarBayes(e.currentTarget));
 
   $('#b-importar').addEventListener('click', importarPlanilha);
 

@@ -668,3 +668,44 @@ def test_frequencia_das_que_faltam_no_mes_e_no_ano(cliente, tmp_path, monkeypatc
     por_dezena = {d["dezena"]: d for d in freq["dezenas"]}
     assert por_dezena[42] == {"dezena": 42, "mes": 1, "ano": 1, "total": 1}
     assert por_dezena[43] == {"dezena": 43, "mes": 1, "ano": 1, "total": 1}
+
+
+# ---------------------------------------------------------------------------
+# Bayes com MCMC (etapa 7)
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def banco_honesto(tmp_path, monkeypatch):
+    import numpy as np
+
+    from megasena import config
+    from megasena.db import BancoSorteios, RegistroConcurso
+
+    rng = np.random.default_rng(8)
+    caminho = tmp_path / "bayes.db"
+    with BancoSorteios(caminho) as banco:
+        banco.gravar([
+            RegistroConcurso(numero=i, data=f"20{10 + i // 300:02d}-01-01",
+                             dezenas=sorted((rng.choice(60, 6, replace=False) + 1).tolist()),
+                             fonte="teste")
+            for i in range(1, 401)
+        ])
+    monkeypatch.setattr(config, "ARQUIVO_DB", caminho)
+    return caminho
+
+
+def test_bayes_responde_com_as_tres_analises(cliente, banco_honesto):
+    r = cliente.get("/api/bayes?preditiva=20&impares=3&primos=2")
+    assert r.status_code == 200
+    dados = r.json()
+    post = dados["posteriori"]
+    assert post["concursos"] == 400 and len(post["dezenas"]) == 60
+    assert post["destaque"]["dezena"] == 26
+    assert {d["nome"] for d in post["diagnosticos"]} >= {"θ da dezena 26"}
+    assert dados["fator_bayes"]["hierarquico"]["leitura"]
+    assert dados["jogos"]["regra_impares"] == 3
+    assert set(dados["jogos"]["mcmc"]["padroes"]) <= {"1-3-2", "2-2-2"}
+
+
+@pytest.mark.parametrize("consulta", ["impares=7", "primos=4", "impares=0&primos=3"])
+def test_bayes_recusa_regras_invalidas(cliente, banco_honesto, consulta):
+    assert cliente.get(f"/api/bayes?preditiva=0&{consulta}").status_code == 422
