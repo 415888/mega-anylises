@@ -174,3 +174,47 @@ def test_api_roleta_traz_a_tabela_bin(cliente):
     assert por_bin["010000"]["valor"] == 1
     assert por_bin["000100"]["valor"] == 2
     assert por_bin["111111"]["troca_para"] == 4
+
+
+# ---------------------------------------------------------------------------
+# Regras da cartela sobre o jogo da roleta
+# ---------------------------------------------------------------------------
+def _petreas(jogo):
+    from megasena.core.rules import RULESET_PETREAS, validar
+
+    return validar(jogo, RULESET_PETREAS)
+
+
+def test_interferem_aponta_a_sequencia():
+    # 10 11 12 quebram a regra PA; 30, 45 e 58 não têm culpa
+    assert roleta.interferem([10, 11, 12, 30, 45, 58], _petreas) == [10, 11, 12]
+
+
+def test_interferem_vazio_quando_aprovado():
+    jogo = [5, 12, 14, 23, 53, 55]
+    assert _petreas(jogo).ok
+    assert roleta.interferem(jogo, _petreas) == []
+
+
+def test_interferem_todas_quando_uma_troca_nao_basta():
+    # 1..6: tirar uma dezena ainda deixa 3+ seguidas
+    assert roleta.interferem([1, 2, 3, 4, 5, 6], _petreas) == [1, 2, 3, 4, 5, 6]
+
+
+def test_sortear_jogo_valido_termina_aprovado_e_so_troca_as_marcadas():
+    import random
+
+    for seed in range(30):
+        r = roleta.sortear_jogo_valido(random.Random(seed), _petreas)
+        assert r["ok"] and _petreas(r["jogo"]).ok
+        for antes, depois in zip(r["rodadas"], r["rodadas"][1:]):
+            mantidas = set(antes["jogo"]) - set(antes["interferem"])
+            assert mantidas <= set(depois["jogo"])
+
+
+def test_api_roleta_validar(cliente):
+    r = cliente.post("/api/roleta/validar", json={"dezenas": [10, 11, 12, 30, 45, 58]}).json()
+    assert r["ok"] is False and r["interferem"] == [10, 11, 12]
+    r = cliente.post("/api/roleta/validar", json={"dezenas": [5, 12, 14, 23, 53, 55]}).json()
+    assert r["ok"] is True and r["interferem"] == []
+    assert cliente.post("/api/roleta/validar", json={"dezenas": [1, 1, 2, 3, 4, 5]}).status_code == 422

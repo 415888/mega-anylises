@@ -29,7 +29,7 @@
   const R = {
     ordem: ORDENS.qmaternion.slice(), lados: 6, faces: 'metade', fora: 'trocar',
     rot: { 32: 1, 1: 0, 16: 0, 2: 0, 8: 1, 4: 0 },
-    angulo: {}, ocupado: false, info: null, jogo: [], porBin: null,
+    angulo: {}, ocupado: false, info: null, jogo: [], porBin: null, interferem: [], rodada: 0,
   };
 
   const mod = (a, n) => ((a % n) + n) % n;
@@ -156,21 +156,70 @@
   }
 
   function mostrarJogo() {
+    const marcadas = new Set(R.interferem);
     $('#roleta-bolas').innerHTML = R.jogo.slice().sort((a, b) => a - b)
-      .map(n => `<span class="bola ${typeof classeDezena === 'function' ? classeDezena(n) : ''}">${dd(n)}</span>`).join('');
+      .map(n => `<span class="bola ${typeof classeDezena === 'function' ? classeDezena(n) : ''}${marcadas.has(n) ? ' interfere' : ''}"
+        ${marcadas.has(n) ? 'title="interfere nas regras da cartela"' : ''}>${dd(n)}</span>`).join('');
     $('#roleta-levar').style.display = R.jogo.length === 6 ? '' : 'none';
   }
 
-  function sortearJogo() {
-    if (R.ocupado) return;
-    R.jogo = []; mostrarJogo();
+  function limparRegras() {
+    R.interferem = []; R.rodada = 0;
+    $('#roleta-regras').innerHTML = '';
+    $('#roleta-refazer').style.display = 'none';
+  }
+
+  // completa o jogo até 6 dezenas diferentes, girando a roleta uma vez por dezena
+  function completar(fim) {
     const proximo = () => girar(d => {
       if (d != null && !R.jogo.includes(d)) R.jogo.push(d);
       mostrarJogo();
       if (R.jogo.length < 6) setTimeout(proximo, calmo ? 0 : 250);
-      else $('#roleta-aviso').textContent = 'Jogo completo: 6 dezenas diferentes.';
+      else fim();
     });
     proximo();
+  }
+
+  function sortearJogo() {
+    if (R.ocupado) return;
+    R.jogo = []; limparRegras(); mostrarJogo();
+    completar(() => aplicarRegras());
+  }
+
+  // Regras da cartela (as mesmas da aba Jogar): aprova ou aponta as dezenas que interferem
+  async function aplicarRegras(automatico = false) {
+    R.rodada += 1;
+    const params = typeof paramsRegras === 'function' ? paramsRegras() : {};
+    let r;
+    try {
+      r = await api('/roleta/validar', { method: 'POST', body: JSON.stringify({ dezenas: R.jogo, ...params }) });
+    } catch (e) { $('#roleta-regras').textContent = 'Não consegui aplicar as regras.'; return; }
+    R.interferem = r.ok ? [] : r.interferem;
+    mostrarJogo();
+    const rodada = `Rodada ${R.rodada}`;
+    if (r.ok) {
+      $('#roleta-aviso').textContent = 'Jogo completo: 6 dezenas diferentes.';
+      $('#roleta-regras').innerHTML = `<div class="aviso ok"><strong>${rodada}: aprovado pelas regras da cartela.</strong></div>`;
+      $('#roleta-refazer').style.display = 'none';
+      return;
+    }
+    const lista = R.interferem.slice().sort((a, b) => a - b).map(dd).join(', ');
+    const n = R.interferem.length;
+    $('#roleta-regras').innerHTML = `<div class="aviso erro"><strong>${rodada}: reprovado.</strong> ${escapar(r.motivo)}<br>
+      ${n === 1 ? 'A dezena que interfere é' : 'As dezenas que interferem são'} <strong>${lista}</strong>
+      (marcada${n === 1 ? '' : 's'} em vermelho). Gire a roleta de novo para trocá-la${n === 1 ? '' : 's'}.</div>`;
+    $('#roleta-regirar').textContent = n === 1 ? 'Girar de novo a dezena marcada' : `Girar de novo as ${n} marcadas`;
+    $('#roleta-refazer').style.display = '';
+    if (automatico && R.rodada < 50) setTimeout(() => regirar(true), calmo ? 0 : 500);
+  }
+
+  function regirar(automatico = false) {
+    if (R.ocupado || !R.interferem.length) return;
+    const sair = new Set(R.interferem);
+    R.jogo = R.jogo.filter(n => !sair.has(n));
+    R.interferem = []; mostrarJogo();
+    $('#roleta-refazer').style.display = 'none';
+    completar(() => aplicarRegras(automatico));
   }
 
   /* ------------------------------------------------------------ ordem */
@@ -293,7 +342,9 @@
   /* ---------------------------------------------------------- eventos */
   function ligar() {
     if (!$('#p-roleta')) return;
-    $('#roleta-girar').addEventListener('click', () => { R.jogo = []; mostrarJogo(); girar(); });
+    $('#roleta-girar').addEventListener('click', () => { R.jogo = []; limparRegras(); mostrarJogo(); girar(); });
+    $('#roleta-regirar').addEventListener('click', () => regirar(false));
+    $('#roleta-ate-aprovar').addEventListener('click', () => regirar(true));
     $('#roleta-jogo').addEventListener('click', sortearJogo);
     $('#roleta-para-jogar').addEventListener('click', () => {
       estado.selecionadas = new Set(R.jogo);
