@@ -195,12 +195,21 @@ class MegaSenaApp:
         opcoes = tk.Frame(caixa, bg=CORES["fundo"])
         opcoes.grid(row=3, column=1, columnspan=2, padx=6, pady=6, sticky="w")
         self.var_impares = tk.IntVar(value=3)
-        for valor, rotulo in [(-1, "livre")] + [(v, str(v)) for v in range(7)]:
+        for valor, rotulo in [(-1, "livre")] + [(v, str(v)) for v in range(4)]:
             tk.Radiobutton(opcoes, text=rotulo, bg=CORES["fundo"],
                            variable=self.var_impares, value=valor).pack(side="left", padx=8)
 
+        tk.Label(caixa, text="Primos (exato):", bg=CORES["fundo"]).grid(
+            row=4, column=0, padx=6, pady=6, sticky="e")
+        opcoes_p = tk.Frame(caixa, bg=CORES["fundo"])
+        opcoes_p.grid(row=4, column=1, columnspan=2, padx=6, pady=6, sticky="w")
+        self.var_primos = tk.IntVar(value=-1)
+        for valor, rotulo in [(-1, "livre")] + [(v, str(v)) for v in range(4)]:
+            tk.Radiobutton(opcoes_p, text=rotulo, bg=CORES["fundo"],
+                           variable=self.var_primos, value=valor).pack(side="left", padx=8)
+
         botoes = tk.Frame(caixa, bg=CORES["fundo"])
-        botoes.grid(row=4, column=1, columnspan=2, padx=6, pady=8, sticky="w")
+        botoes.grid(row=6, column=1, columnspan=2, padx=6, pady=8, sticky="w")
         tk.Button(botoes, text="Gerar combinações (Top K)", bg="#0b5394", fg="white",
                   font=("Arial", 10, "bold"), command=self.combinar).pack(side="left", padx=4)
         tk.Button(botoes, text="Auxílio: diagnosticar pool", bg="#444444", fg="white",
@@ -208,7 +217,7 @@ class MegaSenaApp:
 
         self.var_sem_pisca = tk.BooleanVar(value=False)
         tk.Checkbutton(caixa, text="Apenas analisar (sem piscar)", bg=CORES["fundo"],
-                       variable=self.var_sem_pisca).grid(row=5, column=1, padx=6, sticky="w")
+                       variable=self.var_sem_pisca).grid(row=7, column=1, padx=6, sticky="w")
 
     def _montar_acoes(self) -> None:
         acoes = tk.LabelFrame(self.root, text="Jogos salvos e análise", bg=CORES["fundo"],
@@ -345,6 +354,10 @@ class MegaSenaApp:
         valor = self.var_impares.get()
         return None if valor < 0 else valor
 
+    def _primos_selecionados(self) -> int | None:
+        valor = self.var_primos.get()
+        return None if valor < 0 else valor
+
     def _alternar_dezena(self, n: int) -> None:
         """Clique na matriz adiciona/remove a dezena do campo de pool."""
         atual = []
@@ -462,7 +475,8 @@ class MegaSenaApp:
 
         imp = self._impares_selecionados()
         self._em_thread(
-            lambda: self.engine.combinacoes(pool, top_k=k, impares=imp),
+            lambda: self.engine.combinacoes(pool, top_k=k, impares=imp,
+                                             primos=self._primos_selecionados()),
             self._exibir_combinacoes,
             f"Enumerando C({len(pool)},6)",
         )
@@ -489,7 +503,8 @@ class MegaSenaApp:
             return
         imp = self._impares_selecionados()
         self._em_thread(
-            lambda: self.engine.auxiliar(pool, top_k=10, impares=imp),
+            lambda: self.engine.auxiliar(pool, top_k=10, impares=imp,
+                                         primos=self._primos_selecionados()),
             self._exibir_diagnostico,
             f"Diagnosticando pool de {len(pool)} dezenas",
         )

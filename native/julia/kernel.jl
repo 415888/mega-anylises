@@ -70,6 +70,7 @@ struct Config
     min_top10::Int
     score_regional_minimo::Float64
     impares_exato::Int          # -1 = desligado
+    primos_exato::Int           # -1 = desligado
     padroes::Set{NTuple{3,Int}}
 
     w_reg::Float64
@@ -104,6 +105,7 @@ function carregar_config(payload::AbstractDict)::Config
     s = payload["score"]
 
     imp = getn(r, "impares_exato", nothing)
+    pri = getn(r, "primos_exato", nothing)
     padroes = Set{NTuple{3,Int}}()
     for p in r["padroes_validos"]
         push!(padroes, (Int(p[1]), Int(p[2]), Int(p[3])))
@@ -131,6 +133,7 @@ function carregar_config(payload::AbstractDict)::Config
         Int(getn(r, "min_top10", 1)),
         Float64(getn(r, "score_regional_minimo", 6.5)),
         imp === nothing ? -1 : Int(imp),
+        pri === nothing ? -1 : Int(pri),
         padroes,
         Float64(getn(s, "w_reg", 1.0)), Float64(getn(s, "w_hist", 0.8)),
         Float64(getn(s, "b_dez", 0.35)), Float64(getn(s, "b_virada", 0.55)),
@@ -194,6 +197,8 @@ function validar(jogo::Vector{Int}, c::Config)
     !((imp_np, n_par_np, n_primo) in c.padroes) && return (PADRAO_INVALIDO, 0.0)
     # regra 10: todas as ímpares, primos incluídos
     (c.impares_exato >= 0 && count(isodd, jogo) != c.impares_exato) &&
+        return (IMPARES_EXATO, 0.0)
+    (c.primos_exato >= 0 && n_primo != c.primos_exato) &&
         return (IMPARES_EXATO, 0.0)
 
     count(>(0), cr) < c.min_regioes && return (REGIAO_UNICA, 0.0)

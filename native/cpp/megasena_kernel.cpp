@@ -224,6 +224,7 @@ struct Config {
     int min_mais12 = 1, min_menos12 = 1, min_top10 = 1;
     double score_regional_minimo = 6.5;
     int impares_exato = -1;  // -1 = desligado
+    int primos_exato = -1;   // -1 = desligado
 
     // padrões válidos codificados como i*100 + p*10 + r
     std::array<bool, 1000> padrao_ok{};
@@ -300,6 +301,9 @@ static Config carregar_config(const mj::Value& root) {
 
     if (r.has("impares_exato") && !r.at("impares_exato").is_null()) {
         c.impares_exato = static_cast<int>(r.at("impares_exato").as_int(-1));
+    }
+    if (r.has("primos_exato") && !r.at("primos_exato").is_null()) {
+        c.primos_exato = static_cast<int>(r.at("primos_exato").as_int(-1));
     }
 
     if (r.has("colunas_com_par_permitidas")) {
@@ -420,6 +424,7 @@ static int validar(const int* jogo, const Config& c, double& score_reg_out) {
     if (c.impares_exato >= 0 && n_impar != c.impares_exato) {
         return IMPARES_EXATO;
     }
+    if (c.primos_exato >= 0 && n_primo != c.primos_exato) return IMPARES_EXATO;
 
     // regiões
     int cr[16] = {0};
