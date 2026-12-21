@@ -171,6 +171,17 @@ python run.py roleta --jogo --fora trocar      # sorteia um jogo usando a regra 
 python run.py roleta --faces uma --giros 0     # só a chance exata: mostra o vício
 ```
 
+Depois de gerar as 6 dezenas, a aba aplica as **mesmas regras da aba Jogar** (pétreas e a
+opcional escolhida) pela rota `POST /api/roleta/validar`. Se o jogo for reprovado, ela marca
+em vermelho as dezenas que interferem: as que, trocadas por outra, tiram o jogo da regra que
+o reprovou. Os botões "Girar de novo as marcadas" e "Repetir até aprovar" giram a roleta só
+para essas dezenas. As regras filtram quais jogos você aceita, mas não mudam a chance de
+acerto: cada combinação continua com 1 em 50.063.860.
+
+```bash
+python run.py roleta --jogo --regras --seed 9  # mostra cada rodada e as dezenas trocadas
+```
+
 ---
 
 ## Inferência estatística (Monte Carlo)
