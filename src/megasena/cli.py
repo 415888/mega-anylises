@@ -620,6 +620,59 @@ def cmd_inferencia_montecarlo(args) -> int:
     return 0
 
 
+def cmd_inferencia_estrategias(args) -> int:
+    import json
+
+    from .inferencia import backtest, carregar_amostra, checar_dados
+    from .inferencia.estrategias import FAIXAS, PMF_ACERTOS
+
+    caminho = args.banco or config.ARQUIVO_DB
+    amostra = carregar_amostra(caminho, de=args.de, ate=args.ate)
+    rel = checar_dados(amostra)
+    if not rel.pronto:
+        print("[erro] a amostra não está pronta; rode `python run.py inferencia dados`.",
+              file=sys.stderr)
+        return 1
+    resultados = backtest(amostra, args.estrategia or None, inicio=args.inicio,
+                          janela=args.janela, b=args.b, seed=args.seed)
+    primeiro = int(amostra.concursos[args.inicio])
+
+    if args.json:
+        print(json.dumps({
+            "amostra": {"total": rel.total, "testados_de": primeiro,
+                        "testados_ate": rel.ultimo_concurso},
+            "inicio": args.inicio, "janela": args.janela, "simulacoes": args.b, "seed": args.seed,
+            "estrategias": [r.como_dict() | {"supera_acaso": r.supera_acaso(args.alfa)}
+                            for r in resultados],
+        }, ensure_ascii=False, indent=2, default=float))
+        return 0
+
+    r0 = resultados[0]
+    print(f"\nETAPA 4 — ESTRATÉGIA × ACASO  (concursos {primeiro} a {rel.ultimo_concurso}: "
+          f"{r0.jogos} jogos por estratégia; janela recente = {args.janela})")
+    print("=" * 92)
+    print(f"  acaso: {r0.esperado:.0f} acertos esperados (0,6 por jogo); "
+          f"{args.b} carteiras aleatórias simuladas")
+    print(f"\n  {'estratégia':<40}{'acertos':>8}{'média':>8}{'p exato':>9}{'p MC':>8}"
+          f"{'p Holm':>8}  supera o acaso?")
+    for r in resultados:
+        print(f"  {r.descricao:<40}{r.acertos:>8}{r.media:>8.4f}{r.p_exato:>9.4f}{r.p_mc:>8.4f}"
+              f"{r.p_holm:>8.4f}  {'SIM' if r.supera_acaso(args.alfa) else 'não'}")
+    print("\n  prêmios (quadra/quina/sena) contra o esperado ao acaso:")
+    for r in resultados:
+        partes = [f"{nome} {r.distribuicao[k]} (esp. {PMF_ACERTOS[k] * r.jogos:.2f})"
+                  for k, nome in FAIXAS.items()]
+        print(f"   {r.codigo:<18} " + "  ".join(partes))
+    piores = [r for r in resultados if r.p_inferior < args.alfa]
+    if piores:
+        print("\n  acertaram MENOS que o acaso (p inferior < α, sem correção): "
+              + ", ".join(f"{r.codigo} ({r.p_inferior:.4f})" for r in piores))
+    print("\n  p exato = chance de uma carteira aleatória acertar tanto ou mais (convolução")
+    print("  da hipergeométrica); p MC = o mesmo por simulação. Holm corrige por testar")
+    print("  várias estratégias. Mudar janela/início até achar p pequeno é p-hacking.")
+    return 0
+
+
 def cmd_inferencia_hipoteses(args) -> int:
     from .inferencia import HIPOTESES, valores_esperados
 
@@ -824,6 +877,25 @@ def construir_parser() -> argparse.ArgumentParser:
     imc.add_argument("--sem-bootstrap", action="store_true", help="pula o bootstrap")
     imc.add_argument("--json", action="store_true", help="saída em JSON")
     imc.set_defaults(func=cmd_inferencia_montecarlo)
+
+    ie = infs.add_parser("estrategias", help="etapa 4: backtest de estratégias contra o acaso")
+    ie.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    ie.add_argument("--de", type=int, help="primeiro concurso da amostra")
+    ie.add_argument("--ate", type=int, help="último concurso da amostra")
+    ie.add_argument("--estrategia", action="append",
+                    choices=["quentes", "frias", "atrasadas", "quentes_recentes",
+                             "repetir_anterior"],
+                    help="testa só esta estratégia (pode repetir)")
+    ie.add_argument("--inicio", type=int, default=100,
+                    help="concursos usados só como histórico antes de começar a jogar (padrão 100)")
+    ie.add_argument("--janela", type=int, default=100,
+                    help="tamanho da janela de 'quentes_recentes' (padrão 100)")
+    ie.add_argument("-b", "--simulacoes", dest="b", type=int, default=2000,
+                    help="carteiras aleatórias simuladas (padrão 2000)")
+    ie.add_argument("--seed", type=int, default=42, help="semente (reprodutível)")
+    ie.add_argument("--alfa", type=float, default=0.05, help="nível de significância")
+    ie.add_argument("--json", action="store_true", help="saída em JSON")
+    ie.set_defaults(func=cmd_inferencia_estrategias)
 
     return p
 

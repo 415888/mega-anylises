@@ -24,7 +24,7 @@ impressa por `python run.py inferencia hipoteses`.
 | 1 | **Dados e hipóteses** | `inferencia dados` (lacunas, resultados inválidos, datas, tamanho mínimo) e `inferencia hipoteses` (H0 e o que o acaso prevê); `01_dados.R` | **feito** |
 | 2 | **Testes de aleatoriedade** | `inferencia testes`: frequências, pares, primos, soma, intervalos (geométrica), repetição do concurso anterior, sequências (runs), dezenas seguidas, com correção de Holm; `02_testes.R` | **feito** |
 | 3 | **Monte Carlo como H0** | `inferencia montecarlo`: p-valores simulados ao lado dos aproximados; IC de Wilson e Clopper-Pearson por dezena (Bonferroni); bootstrap; `03_montecarlo.R` | **feito** |
-| 4 | Estratégia × acaso | backtest (atrasados, quentes, frios...) contra milhares de carteiras aleatórias; correção de Holm/Benjamini-Hochberg | a fazer |
+| 4 | **Estratégia × acaso** | `inferencia estrategias`: backtest sem olhar o futuro (quentes, frias, atrasadas, quentes recentes, repetir o anterior) contra carteiras aleatórias, com p exato, p MC e Holm; `04_estrategias.R` | **feito** |
 | 5 | Qmaternion | distribuição de Q = 32X1 + X2 + 16X3 + 2X4 + 8X5 + 4X6 no histórico contra o acaso | a fazer |
 | 6 | Simulador e interface | melhorias no `simulate` (IC, gráficos, desempenho) e painel na aba Análise | a fazer |
 
@@ -144,3 +144,49 @@ seguidas contém o valor do acaso.
 Conclusão da etapa: o desvio de frequência é real no sentido estatístico (não é
 artefato da aproximação), concentrado no período recente e puxado sobretudo pela
 dezena 26 "fria" e pela 10 "quente". Se isso rende acertos é a pergunta da Etapa 4.
+
+## Etapa 4 — como rodar
+
+```bash
+python run.py inferencia estrategias                         # 5 estratégias, concursos 101 em diante
+python run.py inferencia estrategias --estrategia quentes --inicio 2000
+python run.py inferencia estrategias --janela 100 --json
+Rscript native/r/inferencia/04_estrategias.R data/megasena.db 100 100 2000 42
+```
+
+**Regras do backtest.** O jogo do concurso i usa só os concursos anteriores
+(um teste automatizado troca o "futuro" e confere que os jogos passados não
+mudam). Empates vão para a menor dezena. Os primeiros `--inicio` concursos
+servem só de histórico.
+
+**Distribuição nula exata.** Se os concursos não dependem do passado, os
+acertos de qualquer jogo feito antes do sorteio seguem a hipergeométrica
+(média 0,6). O total de acertos de uma carteira aleatória com M jogos é a
+convolução dessa distribuição M vezes, calculada exatamente. O p exato é a
+chance de uma carteira aleatória acertar tanto ou mais. O p de Monte Carlo
+(B carteiras sorteadas) deve concordar, e concorda. Holm corrige por testar
+cinco estratégias.
+
+Python e R dão os mesmos acertos e o mesmo p exato.
+
+### Resultado (concursos 101 a 3.099, 2.999 jogos por estratégia; acaso: 1.799 acertos)
+
+| Estratégia | Acertos | Média | p exato | p Holm | Supera o acaso? |
+|------------|---------|-------|---------|--------|-----------------|
+| 6 mais sorteadas no histórico | 1.808 | 0,603 | 0,42 | 1 | não |
+| 6 menos sorteadas | 1.709 | 0,570 | 0,99 | 1 | não (acertou menos) |
+| 6 há mais tempo sem sair | 1.740 | 0,580 | 0,94 | 1 | não |
+| 6 mais sorteadas nos últimos 100 | 1.883 | 0,628 | 0,016 | 0,079 | não |
+| As 6 do concurso anterior | 1.743 | 0,581 | 0,93 | 1 | não |
+
+Nenhuma estratégia supera o acaso depois da correção por múltiplos testes.
+"Quentes recentes" chega perto sem correção, mas o resultado é instável: com a
+janela de 30, 50, 100, 200, 300, 500 ou 1.000 concursos (começando no concurso
+1.001) o p vai de 0,02 a 0,90 sem padrão. É o comportamento esperado de ruído, e
+procurar a janela "boa" seria p-hacking. A janela de 100 foi fixada antes de
+olhar o resultado.
+
+"Frias" acertou menos que o acaso (p inferior 0,009 sem correção), coerente com
+o desvio de frequência das Etapas 2 e 3 (a 26 segue "fria"). Mesmo assim, o
+ganho de "quentes" sobre o acaso é de 0,003 acerto por jogo, sem nenhuma quadra
+a mais: o desvio é estatisticamente detectável, mas não vira vantagem prática.

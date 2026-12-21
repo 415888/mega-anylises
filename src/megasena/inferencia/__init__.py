@@ -6,6 +6,7 @@ Organizado pelas etapas do roadmap (docs/ROADMAP-INFERENCIA.md):
    ``hipoteses``  — as hipóteses nulas (H0) de cada teste e o que o acaso prevê.
 2. ``testes``     — bateria de testes de aleatoriedade com correção de Holm.
 3. ``montecarlo`` — p-valores por simulação, IC de Wilson/Clopper-Pearson, bootstrap.
+4. ``estrategias`` — backtest de estratégias contra carteiras aleatórias.
 
 As etapas seguintes (testes de aleatoriedade, p-valores por Monte Carlo,
 validação de estratégias) entram como módulos novos deste pacote.
@@ -13,6 +14,7 @@ validação de estratégias) entram como módulos novos deste pacote.
 
 from .dados import AmostraSorteios, RelatorioDados, carregar_amostra, checar_dados
 from .hipoteses import HIPOTESES, Hipotese, valores_esperados
+from .estrategias import ESTRATEGIAS, backtest
 from .montecarlo import bootstrap_padrao, intervalos_por_dezena, monte_carlo
 from .testes import TESTES, ResultadoTeste, bateria
 
@@ -30,4 +32,6 @@ __all__ = [
     "monte_carlo",
     "intervalos_por_dezena",
     "bootstrap_padrao",
+    "ESTRATEGIAS",
+    "backtest",
 ]
