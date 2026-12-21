@@ -163,25 +163,40 @@ def test_jogo_aprovado_tem_padrao_permitido():
 
 
 # ---------------------------------------------------------------------------
-# Filtro de ímpares puros
+# Regra 10: quantidade exata de ímpares (primos ímpares contam)
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("alvo", [0, 1, 2])
-def test_filtro_impares_puros_e_respeitado(pool, alvo):
-    rs = RULESET_PADRAO.com_impares_puros(alvo)
+@pytest.mark.parametrize("alvo", [2, 3, 4])
+def test_filtro_impares_e_respeitado(pool, alvo):
+    rs = RULESET_PADRAO.com_impares(alvo)
     encontrou = False
     for comb in itertools.combinations(pool, 6):
         v = validar(comb, rs)
         if v.ok:
             encontrou = True
-            assert contar_grupos(comb)[0] == alvo
-    assert encontrou, f"nenhum jogo com {alvo} ímpares puros"
+            assert sum(1 for n in comb if n % 2 == 1) == alvo
+    assert encontrou, f"nenhum jogo com {alvo} ímpares"
+
+
+def test_impares_contam_os_primos(pool):
+    """Primos ímpares (3, 5, 7, 11...) contam como ímpares na regra 10."""
+    from megasena.core.reasons import Motivo
+    for comb in itertools.combinations(pool, 6):
+        if validar(comb).ok and any(n in PRIMOS and n % 2 == 1 for n in comb):
+            break
+    else:
+        pytest.fail("pool sem jogo válido com primo ímpar")
+    total = sum(1 for n in comb if n % 2 == 1)
+    assert total > contar_grupos(comb)[0]          # mais que só os ímpares puros
+    assert validar(comb, RULESET_PADRAO.com_impares(total)).ok
+    v = validar(comb, RULESET_PADRAO.com_impares(contar_grupos(comb)[0]))
+    assert v.codigo == Motivo.IMPARES_EXATO
 
 
 def test_filtro_impares_e_subconjunto_do_livre(pool):
     livre = {c for c in itertools.combinations(pool, 6) if validar(c).ok}
     uniao = set()
-    for alvo in (0, 1, 2):
-        rs = RULESET_PADRAO.com_impares_puros(alvo)
+    for alvo in range(7):
+        rs = RULESET_PADRAO.com_impares(alvo)
         uniao |= {c for c in itertools.combinations(pool, 6) if validar(c, rs).ok}
     assert uniao <= livre
 

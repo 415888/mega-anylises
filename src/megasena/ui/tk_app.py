@@ -190,12 +190,12 @@ class MegaSenaApp:
         self.spin_k.insert(0, "15")
         self.spin_k.grid(row=2, column=1, padx=6, pady=6, sticky="w")
 
-        tk.Label(caixa, text="Ímpares puros (exato):", bg=CORES["fundo"]).grid(
+        tk.Label(caixa, text="Ímpares (exato, primos contam):", bg=CORES["fundo"]).grid(
             row=3, column=0, padx=6, pady=6, sticky="e")
         opcoes = tk.Frame(caixa, bg=CORES["fundo"])
         opcoes.grid(row=3, column=1, columnspan=2, padx=6, pady=6, sticky="w")
-        self.var_impares = tk.IntVar(value=2)
-        for valor, rotulo in [(-1, "livre"), (0, "0"), (1, "1"), (2, "2")]:
+        self.var_impares = tk.IntVar(value=3)
+        for valor, rotulo in [(-1, "livre")] + [(v, str(v)) for v in range(7)]:
             tk.Radiobutton(opcoes, text=rotulo, bg=CORES["fundo"],
                            variable=self.var_impares, value=valor).pack(side="left", padx=8)
 
@@ -462,7 +462,7 @@ class MegaSenaApp:
 
         imp = self._impares_selecionados()
         self._em_thread(
-            lambda: self.engine.combinacoes(pool, top_k=k, impares_puros=imp),
+            lambda: self.engine.combinacoes(pool, top_k=k, impares=imp),
             self._exibir_combinacoes,
             f"Enumerando C({len(pool)},6)",
         )
@@ -489,7 +489,7 @@ class MegaSenaApp:
             return
         imp = self._impares_selecionados()
         self._em_thread(
-            lambda: self.engine.auxiliar(pool, top_k=10, impares_puros=imp),
+            lambda: self.engine.auxiliar(pool, top_k=10, impares=imp),
             self._exibir_diagnostico,
             f"Diagnosticando pool de {len(pool)} dezenas",
         )

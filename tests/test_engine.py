@@ -116,14 +116,14 @@ def test_sugestao_de_conjunto_so_para_a_opcional_ligada(engine_temporario):
 
 def test_sugestao_avisa_impares_inalcancaveis(engine_temporario):
     pool = [2, 3, 5, 7, 11, 13, 17, 19]            # só primos
-    sugestoes = engine_temporario.sugestoes(pool, impares_puros=2)
+    sugestoes = engine_temporario.sugestoes(pool, impares=3)
     assert any("impossível" in s for s in sugestoes)
 
 
 def test_todo_top_k_e_valido(engine_temporario, pool):
-    resultado = engine_temporario.combinacoes(pool, top_k=15, impares_puros=2)
+    resultado = engine_temporario.combinacoes(pool, top_k=15, impares=3)
     for jogo in resultado.top:
-        assert engine_temporario.validar(jogo.numeros, impares_puros=2).ok
+        assert engine_temporario.validar(jogo.numeros, impares=3).ok
 
 
 def test_top_k_ordenado_por_score(engine_temporario, pool):

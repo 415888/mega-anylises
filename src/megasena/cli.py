@@ -360,7 +360,7 @@ def cmd_combine(args) -> int:
         print("[erro] informe de 6 a 20 dezenas.", file=sys.stderr)
         return 1
 
-    r = engine.combinacoes(pool, top_k=args.top, impares_puros=args.impares)
+    r = engine.combinacoes(pool, top_k=args.top, impares=args.impares)
     print(f"\nEnumeração C({len(pool)},6) — backend {r.backend}")
     print(f"  avaliadas ... {r.avaliados:,}".replace(",", "."))
     print(f"  aprovadas ... {r.aprovados:,}".replace(",", "."))
@@ -376,7 +376,7 @@ def cmd_diagnose(args) -> int:
 
     engine = _motor(args)
     pool = sorted({int(n) for n in args.pool})
-    diag = engine.auxiliar(pool, top_k=args.top, impares_puros=args.impares)
+    diag = engine.auxiliar(pool, top_k=args.top, impares=args.impares)
     r = diag.resultado
 
     print(f"\nPool de {len(pool)} dezenas -> {r.avaliados} combinações")
@@ -448,7 +448,7 @@ def cmd_benchmark(args) -> int:
     base_tempo = None
     for nome in backends:
         engine = _motor(args, backend=nome)
-        r = engine.combinacoes(pool, top_k=10, impares_puros=args.impares,
+        r = engine.combinacoes(pool, top_k=10, impares=args.impares,
                                excluir_salvos=False)
         assinatura = (r.aprovados, tuple(j.numeros for j in r.top))
 
@@ -812,7 +812,7 @@ def construir_parser() -> argparse.ArgumentParser:
                    help="auto | python | cpp | julia (padrão: auto)")
     p.add_argument("--regra", choices=["virada", "12m", "freq", "colunas", "score"],
                    default=None,
-                   help="liga UMA regra opcional além das pétreas (para ímpares puros, "
+                   help="liga UMA regra opcional além das pétreas (para ímpares, "
                         "use --impares N em combine/diagnose/benchmark)")
 
     sub = p.add_subparsers(dest="comando")
@@ -886,15 +886,15 @@ def construir_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("combine", help="enumera combinações de um pool")
     c.add_argument("pool", nargs="+", type=int)
     c.add_argument("--top", type=int, default=15)
-    c.add_argument("--impares", type=int, choices=[0, 1, 2, 3], default=None,
-                   help="exige exatamente N ímpares puros")
+    c.add_argument("--impares", type=int, choices=range(7), default=None,
+                   help="exige exatamente N dezenas ímpares (primos ímpares contam)")
     c.add_argument("--salvar", action="store_true")
     c.set_defaults(func=cmd_combine)
 
     d = sub.add_parser("diagnose", help="explica por que um pool não gera jogos")
     d.add_argument("pool", nargs="+", type=int)
     d.add_argument("--top", type=int, default=10)
-    d.add_argument("--impares", type=int, choices=[0, 1, 2, 3], default=None)
+    d.add_argument("--impares", type=int, choices=range(7), default=None)
     d.set_defaults(func=cmd_diagnose)
 
     a = sub.add_parser("analyze", help="análise estatística")
@@ -911,7 +911,7 @@ def construir_parser() -> argparse.ArgumentParser:
 
     bm = sub.add_parser("benchmark", help="compara os backends disponíveis")
     bm.add_argument("pool", nargs="*", type=int)
-    bm.add_argument("--impares", type=int, choices=[0, 1, 2, 3], default=2)
+    bm.add_argument("--impares", type=int, choices=range(7), default=3)
     bm.set_defaults(func=cmd_benchmark)
 
     inf = sub.add_parser("inferencia", help="inferência estatística contra o acaso (roadmap)")

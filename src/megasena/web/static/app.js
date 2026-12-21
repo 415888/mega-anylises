@@ -12,7 +12,7 @@ const estado = {
   frequencia: null,      // { ano, sorteios, ... } que define ▲ top 10 / ▼ bottom 10
   selecionadas: new Set(),
   regraOpcional: 'impares', // null = só as regras pétreas
-  imparesPuros: 2,       // usado só quando regraOpcional === 'impares'
+  imparesExato: 3,       // usado só quando regraOpcional === 'impares'
   ultimaAnalise: null,
   ultimaBusca: null,
   status: null,
@@ -436,7 +436,7 @@ async function salvarJogoAtual() {
 // Pétreas sempre valem; da lista opcional, no máximo uma vai para a API.
 function paramsRegras() {
   const p = { regra_opcional: estado.regraOpcional };
-  if (estado.regraOpcional === 'impares') p.impares_puros = estado.imparesPuros;
+  if (estado.regraOpcional === 'impares') p.impares = estado.imparesExato;
   return p;
 }
 
@@ -1203,7 +1203,7 @@ function ligarEventos() {
     const botao = evento.target.closest('button');
     if (!botao) return;
     $$('#seg-impares button').forEach(b => b.setAttribute('aria-pressed', String(b === botao)));
-    estado.imparesPuros = Number(botao.dataset.valor);
+    estado.imparesExato = Number(botao.dataset.valor);
   });
 
   $('#s-regra').addEventListener('change', evento => {

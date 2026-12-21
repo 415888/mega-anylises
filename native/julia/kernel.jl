@@ -30,7 +30,7 @@ const BOTTOM10 = 12
 const COLUNA_EXCEDIDA = 13
 const COLUNAS_COM_PAR = 14
 const PADRAO_INVALIDO = 15
-const IMPARES_PUROS_EXATO = 16
+const IMPARES_EXATO = 16
 const REGIAO_UNICA = 17
 const REGIAO_CONCENTRADA = 18
 const SCORE_REGIONAL_BAIXO = 19
@@ -69,7 +69,7 @@ struct Config
     min_menos12::Int
     min_top10::Int
     score_regional_minimo::Float64
-    impares_puros_exato::Int          # -1 = desligado
+    impares_exato::Int          # -1 = desligado
     padroes::Set{NTuple{3,Int}}
 
     w_reg::Float64
@@ -99,11 +99,11 @@ end
 
 getn(d, k, dflt) = haskey(d, k) && d[k] !== nothing ? d[k] : dflt
 
-function carregar_config(payload::Dict)::Config
+function carregar_config(payload::AbstractDict)::Config
     r = payload["rules"]
     s = payload["score"]
 
-    imp = getn(r, "impares_puros_exato", nothing)
+    imp = getn(r, "impares_exato", nothing)
     padroes = Set{NTuple{3,Int}}()
     for p in r["padroes_validos"]
         push!(padroes, (Int(p[1]), Int(p[2]), Int(p[3])))
@@ -192,8 +192,9 @@ function validar(jogo::Vector{Int}, c::Config)
 
     imp_np = K - n_primo - n_par_np
     !((imp_np, n_par_np, n_primo) in c.padroes) && return (PADRAO_INVALIDO, 0.0)
-    (c.impares_puros_exato >= 0 && imp_np != c.impares_puros_exato) &&
-        return (IMPARES_PUROS_EXATO, 0.0)
+    # regra 10: todas as ímpares, primos incluídos
+    (c.impares_exato >= 0 && count(isodd, jogo) != c.impares_exato) &&
+        return (IMPARES_EXATO, 0.0)
 
     count(>(0), cr) < c.min_regioes && return (REGIAO_UNICA, 0.0)
     maximum(cr) >= c.max_por_regiao && return (REGIAO_CONCENTRADA, 0.0)
@@ -284,7 +285,7 @@ function montar_resposta(avaliados, aprovados, top::TopK, motivos, vistos, segun
 end
 
 # --- operações -------------------------------------------------------
-function op_simulate(req::Dict, c::Config)
+function op_simulate(req::AbstractDict, c::Config)
     t0 = time()
     n = Int(getn(req, "n", 10000))
     topk = Int(getn(req, "top_k", 10))
@@ -331,7 +332,7 @@ function op_simulate(req::Dict, c::Config)
     return montar_resposta(n, aprovados, top, motivos, vistos, time() - t0, extra)
 end
 
-function op_enumerate(req::Dict, c::Config)
+function op_enumerate(req::AbstractDict, c::Config)
     t0 = time()
     pool = sort(unique(Int.(req["pool"])))
     topk = Int(getn(req, "top_k", 15))

@@ -107,32 +107,32 @@ class MegaSenaEngine:
 
     # -- configuração das regras -------------------------------------------
     def regras(
-        self, impares_puros: int | None = None, regra_opcional: str | None = None
+        self, impares: int | None = None, regra_opcional: str | None = None
     ) -> RuleSet:
         """Pétreas + no máximo uma opcional.
 
-        `impares_puros` sozinho equivale a escolher a opcional "impares" (mantém
-        a API antiga). Pedir outra opcional junto com `impares_puros` é erro,
+        `impares` sozinho equivale a escolher a opcional "impares" (mantém
+        a API antiga). Pedir outra opcional junto com `impares` é erro,
         porque só uma opcional pode valer por vez.
         """
         regra = regra_opcional if regra_opcional is not None else self.regra_opcional
-        if impares_puros is not None:
+        if impares is not None:
             if regra not in (None, "impares"):
                 raise ValueError(
                     "só uma regra opcional por vez: escolha 'impares' ou "
                     f"'{regra}', não as duas"
                 )
             regra = "impares"
-        return self.ruleset.com_opcional(regra, impares_puros)
+        return self.ruleset.com_opcional(regra, impares)
 
     # -- validação de um jogo isolado --------------------------------------
     def validar(
         self,
         nums: Sequence[int],
-        impares_puros: int | None = None,
+        impares: int | None = None,
         regra_opcional: str | None = None,
     ) -> Validacao:
-        return validar(nums, self.regras(impares_puros, regra_opcional))
+        return validar(nums, self.regras(impares, regra_opcional))
 
     def pontuar(self, nums: Sequence[int], score_regional: float) -> float:
         return score_heuristico(nums, score_regional, self.ruleset, self.score_cfg)
@@ -157,12 +157,12 @@ class MegaSenaEngine:
         self,
         pool: Sequence[int],
         top_k: int = 15,
-        impares_puros: int | None = None,
+        impares: int | None = None,
         excluir_salvos: bool = True,
         regra_opcional: str | None = None,
     ) -> ResultadoBusca:
         """Enumera C(len(pool), 6) e devolve o Top-K aprovado."""
-        rs = self.regras(impares_puros, regra_opcional)
+        rs = self.regras(impares, regra_opcional)
         return self.backend.enumerar(
             pool,
             top_k=top_k,
@@ -177,7 +177,7 @@ class MegaSenaEngine:
         top_k: int = 10,
         seed: int | None = None,
         regra_opcional: str | None = None,
-        impares_puros: int | None = None,
+        impares: int | None = None,
         pesos: dict[int, float] | None = None,
     ) -> ResultadoBusca:
         """`pesos` (dezena -> peso) faz o sorteio ponderado; só o motor Python
@@ -186,13 +186,13 @@ class MegaSenaEngine:
             from .backends.python_backend import PythonBackend
 
             return PythonBackend().simular(
-                n, top_k=top_k, rs=self.regras(impares_puros, regra_opcional),
+                n, top_k=top_k, rs=self.regras(impares, regra_opcional),
                 cfg=self.score_cfg, seed=seed, pesos=pesos,
             )
         return self.backend.simular(
             n,
             top_k=top_k,
-            rs=self.regras(impares_puros, regra_opcional),
+            rs=self.regras(impares, regra_opcional),
             cfg=self.score_cfg,
             seed=seed,
         )
@@ -201,12 +201,12 @@ class MegaSenaEngine:
         self,
         pool: Sequence[int],
         top_k: int = 10,
-        impares_puros: int | None = None,
+        impares: int | None = None,
         regra_opcional: str | None = None,
     ) -> Diagnostico:
         """Enumera coletando motivos e explica por que o pool trava."""
         pool = sorted(set(pool))
-        rs = self.regras(impares_puros, regra_opcional)
+        rs = self.regras(impares, regra_opcional)
         resultado = self.backend.enumerar(
             pool, top_k=top_k, rs=rs, cfg=self.score_cfg, coletar_motivos=True
         )
@@ -215,18 +215,18 @@ class MegaSenaEngine:
             pool=list(pool),
             resultado=resultado,
             numeros_inuteis=inuteis,
-            sugestoes=self.sugestoes(pool, impares_puros, regra_opcional),
+            sugestoes=self.sugestoes(pool, impares, regra_opcional),
         )
 
     # -- sugestões ---------------------------------------------------------
     def sugestoes(
         self,
         pool: Sequence[int],
-        impares_puros: int | None = None,
+        impares: int | None = None,
         regra_opcional: str | None = None,
     ) -> list[str]:
         rs = self.ruleset
-        ativa = "impares" if impares_puros is not None else (
+        ativa = "impares" if impares is not None else (
             regra_opcional if regra_opcional is not None else self.regra_opcional
         )
         conj = set(pool)
@@ -264,15 +264,22 @@ class MegaSenaEngine:
                 f"  Disponível: impNP={n_imp}, parNP={n_par}, primos={n_pri}."
             )
 
-        if impares_puros is not None:
+        if impares is not None:
+            n_impares = sum(1 for n in pool if n % 2 == 1)
+            n_pares = len(conj) - n_impares
             out.append(
-                f"• Filtro ativo: o jogo deve ter EXATAMENTE {impares_puros} "
-                "ímpares puros (sem primos)."
+                f"• Filtro ativo: o jogo deve ter EXATAMENTE {impares} "
+                "dezenas ímpares (primos ímpares contam)."
             )
-            if n_imp < impares_puros:
+            if n_impares < impares:
                 out.append(
-                    f"  ⚠ O pool só tem {n_imp} ímpares puros — impossível atingir "
-                    f"{impares_puros}."
+                    f"  ⚠ O pool só tem {n_impares} ímpares — impossível atingir "
+                    f"{impares}."
+                )
+            elif n_pares < 6 - impares:
+                out.append(
+                    f"  ⚠ O pool só tem {n_pares} pares — impossível completar "
+                    f"{6 - impares} pares."
                 )
 
         if not out:

@@ -32,10 +32,10 @@ def referencia():
 
 
 @pytest.mark.parametrize("nome", NATIVOS)
-@pytest.mark.parametrize("impares", [None, 0, 1, 2])
+@pytest.mark.parametrize("impares", [None, 2, 3, 4])
 def test_enumeracao_identica(referencia, pool, nome, impares):
     nativo = carregar(nome)
-    rs = RULESET_PADRAO.com_impares_puros(impares)
+    rs = RULESET_PADRAO.com_impares(impares)
 
     esperado = referencia.enumerar(pool, top_k=12, rs=rs, coletar_motivos=True)
     obtido = nativo.enumerar(pool, top_k=12, rs=rs, coletar_motivos=True)
@@ -85,7 +85,7 @@ def test_jogos_retornados_passam_na_validacao_python(pool, nome):
     from megasena.core import validar
 
     nativo = carregar(nome)
-    rs = RULESET_PADRAO.com_impares_puros(2)
+    rs = RULESET_PADRAO.com_impares(2)
     resultado = nativo.enumerar(pool, top_k=20, rs=rs)
 
     assert resultado.top, "backend nativo não devolveu nenhum jogo"
