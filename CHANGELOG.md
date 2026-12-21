@@ -1,0 +1,56 @@
+# Changelog
+
+Todas as mudanças relevantes do projeto. O formato segue o
+[Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o
+[Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+## [2.1.0] — 2026-12-21
+
+Primeira versão fechada depois da base 2.0.0. Junta os PRs #1 a #29.
+
+### Dados
+- Banco SQLite `data/megasena.db` com concursos, prêmios por faixa e divergências
+  planilha × Caixa; importa `.xlsx`, `.xlsm`, `.csv` e o arquivo oficial da Caixa (#1).
+- Planilha SQL-MEGASENA como base principal; banco até o concurso 3099 (#10).
+- Padrões ímpar/par/primo guardados no banco e por ano (#17, #18).
+- Tabela `qmaternion_bin` (0 a 63 em BIN, ordem X1..X6) e visões
+  `v_qmaternion_cartao` e `v_dezena_bin` (#29).
+
+### Interface web
+- Aba **Jogar** com cartela 10×6 e estatísticas ao vivo (#3); alerta de jogo já sorteado (#11)
+  e de quadra já sorteada (#14); frequência do ano corrente lida do banco (#12).
+- Aba **Análise** filtrada por ano ou período (#8), com padrões por ano (#17).
+- Painel **Contra o acaso**: IC de Wilson no simulador (#23), Monte Carlo por ano (#24) e
+  análise bayesiana com MCMC (#27).
+- Nova aba **Roleta Qmaternion**: os cartões X1..X6 como polígonos sobrepostos, adivinhador do
+  número pensado, sorteio de jogo e Monte Carlo de honestidade (#28). A roleta lê o BIN da
+  tabela do banco (#29) e aplica as regras da cartela ao jogo, girando de novo só as dezenas
+  que interferem (#29).
+- CSS e JS versionados para evitar cartela quebrada por cache (#4, #9).
+
+### Regras de aceitação
+- Regras pétreas sempre ativas e no máximo uma opcional por vez (#7).
+- Aceita as Mega da Virada de 2022 a 2025 (#6); regra pétrea 13 da diagonal (#13).
+- Padrões ímpar/par/primo com mais de 1% dos sorteios (#15).
+- Regra 10: ímpares (com primos) e primos de 0 a 3, com seletor (#25, #26).
+- Teste de combinações atualizado para 130 aprovados (#5).
+
+### Inferência estatística
+- Etapas 1 a 6: checagem dos dados e H0 (#16), testes de aleatoriedade com Holm (#19),
+  Monte Carlo como H0 com IC por dezena e bootstrap (#20), estratégias contra carteiras
+  aleatórias (#21), cartões do Qmaternion contra o acaso (#22) e interface (#23).
+
+### Linha de comando
+- `db importar | atualizar | status | sql`, `inferencia ...` e
+  `roleta [--giros N] [--jogo] [--regras] [--tabela] [--fora girar|trocar] [--faces metade|uma]`.
+
+### Windows / PyCharm
+- `instalar_windows.ps1` cria a `.venv`, instala as dependências e monta o banco;
+  configurações prontas do PyCharm; compatibilidade com SciPy novo (#2).
+
+### Correções
+- Lint: f-string sem placeholder no relatório de inferência da CLI.
+
+## [2.0.0]
+
+Base reestruturada: motores Python (referência), C++, Julia e R; app web, GUI Tkinter e CLI.

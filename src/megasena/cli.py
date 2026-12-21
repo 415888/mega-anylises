@@ -616,7 +616,7 @@ def cmd_inferencia_montecarlo(args) -> int:
     print("  Se p aprox. e p MC concordam, a aproximação clássica é confiável.")
 
     print("\n  INTERVALOS POR DEZENA (Clopper-Pearson, 95% conjunto com Bonferroni)")
-    print(f"  sob H0 cada dezena sai em 10% dos concursos.")
+    print("  sob H0 cada dezena sai em 10% dos concursos.")
     if fora:
         for i in fora:
             print(f"   dezena {i.dezena:02d}: {i.vezes}x, taxa {100 * i.taxa:.2f}% — IC "

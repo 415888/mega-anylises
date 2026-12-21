@@ -13,6 +13,6 @@ AVISO: material educacional. A Mega-Sena tem sorteios independentes; nenhuma
 análise do passado altera a probabilidade de um sorteio futuro.
 """
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 __all__ = ["__version__"]
