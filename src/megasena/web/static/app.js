@@ -1218,6 +1218,325 @@ async function carregarSalvos() {
   });
 }
 
+/* ================================================================ CADERNO */
+// Jogos que você fez e pagou. Ficam em data/caderno.db (fora do Git) e são
+// conferidos com os concursos do megasena.db.
+const MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
+  'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const fmtReal = v => (v === null || v === undefined) ? '—'
+  : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const lerReal = texto => {
+  let t = String(texto ?? '').replace(/R\$/g, '').trim();
+  if (!t) return null;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  const v = Number(t);
+  if (!Number.isFinite(v) || v < 0) throw new Error(`Valor inválido: ${texto}`);
+  return v;
+};
+
+const caderno = { editando: null, tipo: 'comum', dados: null };
+
+function iniciarCaderno() {
+  const hoje = new Date();
+  const anoAtual = hoje.getFullYear();
+  const anos = [];
+  for (let a = anoAtual + 1; a >= 2015; a--) anos.push(a);
+  $('#cad-ano').innerHTML = anos.map(a => `<option value="${a}">${a}</option>`).join('');
+  $('#cad-ano').value = String(anoAtual);
+  $('#cad-mes').innerHTML = MESES_LONGOS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+  $('#cad-mes').value = String(hoje.getMonth() + 1);
+
+  $('#cad-ano').addEventListener('change', () => carregarConcursosDoMes());
+  $('#cad-mes').addEventListener('change', () => carregarConcursosDoMes());
+  $('#cad-tipo').addEventListener('click', evento => {
+    const botao = evento.target.closest('button');
+    if (botao) definirTipoCaderno(botao.dataset.valor, true);
+  });
+  $('#cad-concurso').addEventListener('change', () => {
+    $('#cad-concurso-num').value = $('#cad-concurso').value;
+    atualizarDicaValor();
+  });
+  $('#cad-concurso-num').addEventListener('input', () => {
+    const v = $('#cad-concurso-num').value;
+    $('#cad-concurso').value = [...$('#cad-concurso').options].some(o => o.value === v) ? v : '';
+  });
+  $('#cad-dezenas').addEventListener('input', atualizarDicaValor);
+  $('#cad-da-cartela').addEventListener('click', () => {
+    if (estado.selecionadas.size < 6) { torrada('Marque de 6 a 20 dezenas na cartela da aba Jogar.', 'aviso'); return; }
+    $('#cad-dezenas').value = [...estado.selecionadas].sort((a, b) => a - b).map(dd).join(' ');
+    atualizarDicaValor();
+  });
+  $('#cad-form').addEventListener('submit', evento => { evento.preventDefault(); salvarJogoFeito(); });
+  $('#cad-cancelar').addEventListener('click', limparFormCaderno);
+  $('#cad-filtro-ano').addEventListener('change', carregarCaderno);
+  $('#cad-arquivo').addEventListener('change', importarCsvCaderno);
+
+  carregarConcursosDoMes();
+  carregarCaderno();
+}
+
+function definirTipoCaderno(tipo, doUsuario = false) {
+  caderno.tipo = tipo;
+  $$('#cad-tipo button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.valor === tipo)));
+  // A Mega da Virada é sorteada em 31 de dezembro: pula para dezembro.
+  if (doUsuario && tipo === 'virada' && $('#cad-mes').value !== '12') {
+    $('#cad-mes').value = '12';
+    carregarConcursosDoMes();
+  } else if (doUsuario && tipo === 'virada') {
+    const virada = [...$('#cad-concurso').options].find(o => o.dataset.virada === '1');
+    if (virada) { $('#cad-concurso').value = virada.value; $('#cad-concurso-num').value = virada.value; }
+  }
+}
+
+async function carregarConcursosDoMes(selecionar = null) {
+  const ano = $('#cad-ano').value, mes = $('#cad-mes').value;
+  const r = await api(`/caderno/concursos?ano=${ano}&mes=${mes}`).catch(() => ({ concursos: [] }));
+  const opcoes = r.concursos.map(c =>
+    `<option value="${c.numero}" data-virada="${c.virada ? 1 : 0}">${c.numero} · ${dataBR(c.data)}${c.virada ? ' · Virada' : ''}</option>`);
+  $('#cad-concurso').innerHTML = `<option value="">${r.concursos.length ? 'escolha o concurso…' : 'nenhum concurso no banco neste mês'}</option>` + opcoes.join('');
+  $('#cad-dica-concurso').textContent = r.concursos.length
+    ? `${r.concursos.length} concurso(s) de ${MESES_LONGOS[mes - 1]}/${ano} no banco. Se o seu não está na lista, digite o número ao lado.`
+    : 'Este mês ainda não está no banco: digite o número do concurso (ele é conferido quando o banco for atualizado) ou deixe em branco.';
+  const alvo = selecionar ?? $('#cad-concurso-num').value;
+  if (alvo && r.concursos.some(c => String(c.numero) === String(alvo))) {
+    $('#cad-concurso').value = String(alvo);
+  } else if (!selecionar && caderno.tipo === 'virada') {
+    const virada = r.concursos.find(c => c.virada);
+    if (virada) { $('#cad-concurso').value = String(virada.numero); $('#cad-concurso-num').value = virada.numero; }
+  }
+  atualizarDicaValor();
+}
+
+function lerDezenasCaderno() {
+  const nums = $('#cad-dezenas').value.split(/[\s,;-]+/).filter(Boolean).map(Number);
+  return nums;
+}
+
+function atualizarDicaValor() {
+  const nums = lerDezenasCaderno();
+  const ok = nums.length >= 6 && nums.length <= 20 && nums.every(n => Number.isInteger(n) && n >= 1 && n <= 60)
+    && new Set(nums).size === nums.length;
+  $('#cad-dica-dezenas').firstChild.textContent = !nums.length ? 'Separe por espaço ou vírgula. '
+    : ok ? `${nums.length} dezenas = ${fmt(binomial(nums.length, 6))} aposta(s) simples. `
+      : 'Use de 6 a 20 dezenas diferentes, de 1 a 60. ';
+}
+
+function lerFormCaderno() {
+  const dezenas = lerDezenasCaderno();
+  if (dezenas.some(n => !Number.isInteger(n))) throw new Error('Dezenas devem ser números inteiros.');
+  const concurso = $('#cad-concurso-num').value.trim();
+  return {
+    ano: Number($('#cad-ano').value),
+    mes: Number($('#cad-mes').value),
+    tipo: caderno.tipo,
+    concurso: concurso ? Number(concurso) : null,
+    dezenas,
+    valor_pago: lerReal($('#cad-valor').value),
+    premio: lerReal($('#cad-premio').value),
+    observacao: $('#cad-obs').value.trim() || null,
+  };
+}
+
+async function salvarJogoFeito() {
+  let dados;
+  try { dados = lerFormCaderno(); } catch (erro) { torrada(erro.message, 'erro'); return; }
+  try {
+    if (caderno.editando) {
+      await api(`/caderno/${caderno.editando}`, { method: 'PUT', body: JSON.stringify(dados) });
+      torrada('Jogo atualizado no caderno.');
+    } else {
+      await post('/caderno', dados);
+      torrada(`Jogo anotado em ${MESES_LONGOS[dados.mes - 1]}/${dados.ano}.`);
+    }
+    limparFormCaderno();  // mantém o período para lançar o próximo jogo do mesmo concurso
+    carregarCaderno();
+  } catch (erro) {
+    torrada(erro.message, 'erro');
+  }
+}
+
+function limparFormCaderno() {
+  caderno.editando = null;
+  // limpa só o jogo; ano, mês, tipo e concurso ficam para o próximo lançamento
+  ['#cad-dezenas', '#cad-valor', '#cad-premio', '#cad-obs'].forEach(sel => { $(sel).value = ''; });
+  $('#cad-form-titulo').textContent = 'Anotar jogo feito';
+  $('#cad-salvar').textContent = 'Salvar no caderno';
+  $('#cad-cancelar').hidden = true;
+  atualizarDicaValor();
+}
+
+async function editarJogoFeito(id) {
+  const j = caderno.dados?.jogos.find(x => x.id === id);
+  if (!j) return;
+  caderno.editando = id;
+  $('#cad-ano').value = String(j.ano);
+  $('#cad-mes').value = String(j.mes);
+  definirTipoCaderno(j.tipo);
+  $('#cad-concurso-num').value = j.concurso ?? '';
+  $('#cad-dezenas').value = j.dezenas.map(dd).join(' ');
+  $('#cad-valor').value = j.valor_pago !== null ? fmtDec(j.valor_pago) : '';
+  $('#cad-premio').value = j.premio !== null ? fmtDec(j.premio) : '';
+  $('#cad-obs').value = j.observacao ?? '';
+  $('#cad-form-titulo').textContent = `Editar jogo #${id}`;
+  $('#cad-salvar').textContent = 'Atualizar jogo';
+  $('#cad-cancelar').hidden = false;
+  await carregarConcursosDoMes(j.concurso);
+  $('#cad-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function carregarCaderno() {
+  const ano = $('#cad-filtro-ano').value;
+  const r = await api(`/caderno${ano ? `?ano=${ano}` : ''}`).catch(erro => { torrada(erro.message, 'erro'); return null; });
+  if (!r) return;
+  caderno.dados = r;
+
+  const filtro = $('#cad-filtro-ano');
+  const atual = filtro.value;
+  filtro.innerHTML = '<option value="">Todos os anos</option>'
+    + r.anos.map(a => `<option value="${a}">${a}</option>`).join('');
+  filtro.value = r.anos.map(String).includes(atual) ? atual : '';
+
+  const t = r.total;
+  $('#cad-sub').textContent = t
+    ? `${fmt(t.jogos)} jogo(s)${ano ? ` em ${ano}` : ''}: ${fmt(t.conferido)} conferido(s)`
+      + (t.aguardando ? `, ${fmt(t.aguardando)} aguardando resultado` : '')
+      + (t.sem_concurso ? `, ${fmt(t.sem_concurso)} sem número de concurso` : '') + '.'
+    : 'Nenhum jogo anotado ainda. Use o formulário ao lado, ou importe um CSV.';
+  $('#cad-resumo').innerHTML = t ? renderResumoCaderno(r, Boolean(ano)) : '';
+  $('#cad-jogos').innerHTML = r.jogos.length ? renderJogosCaderno(r) : '';
+
+  $$('#cad-jogos [data-cad-editar]').forEach(b =>
+    b.addEventListener('click', () => editarJogoFeito(Number(b.dataset.cadEditar))));
+  $$('#cad-jogos [data-cad-cartela]').forEach(b => b.addEventListener('click', () => {
+    estado.selecionadas = new Set(b.dataset.cadCartela.split(',').map(Number));
+    renderSelecao();
+    trocarAba('p-jogar');
+    torrada('Jogo do caderno carregado na cartela.');
+  }));
+  $$('#cad-jogos [data-cad-remover]').forEach(b => b.addEventListener('click', async () => {
+    const id = b.dataset.cadRemover;
+    if (!confirm(`Apagar o jogo #${id} do caderno? Esta ação não pode ser desfeita.`)) return;
+    try {
+      await del(`/caderno/${id}`);
+      torrada(`Jogo #${id} apagado do caderno.`);
+      if (String(caderno.editando) === id) limparFormCaderno();
+      carregarCaderno();
+    } catch (erro) { torrada(erro.message, 'erro'); }
+  }));
+}
+
+const classeSaldo = v => v < 0 ? 'cad-saldo-neg' : v > 0 ? 'cad-saldo-pos' : '';
+const fmtEsperado = v => v >= 0.01 ? fmtDec(v, 2) : v > 0 ? `1 em ${fmt(Math.round(1 / v))}` : '0';
+
+function renderResumoCaderno(r, umAno) {
+  const t = r.total;
+  const metricas = `<div class="metricas">
+      <div class="metrica"><div class="rotulo">Jogos</div><div class="valor">${fmt(t.jogos)}</div>
+        <div class="nota">${fmt(t.apostas_simples)} aposta(s) simples${t.virada ? ` · ${fmt(t.virada)} na Virada` : ''}</div></div>
+      <div class="metrica"><div class="rotulo">Gasto</div><div class="valor">${fmtReal(t.gasto)}</div>
+        <div class="nota">${t.sem_valor ? `${fmt(t.sem_valor)} jogo(s) sem valor` : 'pago ou pelo preço da época'}</div></div>
+      <div class="metrica"><div class="rotulo">Prêmios</div><div class="valor">${fmtReal(t.premios)}</div>
+        <div class="nota">informados ou pelo rateio</div></div>
+      <div class="metrica ${t.saldo >= 0 ? 'destaque' : 'alerta'}"><div class="rotulo">Saldo</div>
+        <div class="valor ${classeSaldo(t.saldo)}">${fmtReal(t.saldo)}</div><div class="nota">prêmios − gasto</div></div>
+    </div>`;
+
+  // Contra o acaso: quantas faixas eram de esperar para o mesmo volume de apostas.
+  const acaso = t.conferido ? `<div class="aviso" style="margin-top:14px">
+      <strong>Contra o acaso.</strong> Nos ${fmt(t.conferido)} jogo(s) conferido(s) você teve
+      ${fmt(t.faixas.quadra)} quadra(s), ${fmt(t.faixas.quina)} quina(s) e ${fmt(t.faixas.sena)} sena(s).
+      O acaso previa ${fmtEsperado(t.esperado.quadra)} quadra(s), ${fmtEsperado(t.esperado.quina)} quina(s)
+      e ${fmtEsperado(t.esperado.sena)} sena(s) para o mesmo número de apostas simples.
+    </div>` : '';
+
+  const linhas = (umAno ? r.por_mes : r.por_ano).map(g => `<tr>
+      <td>${umAno ? `${MESES_LONGOS[g.mes - 1]}` : g.ano}</td>
+      <td class="num">${fmt(g.jogos)}${g.virada ? `<div class="cad-obs">${g.virada} na Virada</div>` : ''}</td>
+      <td class="num">${fmtReal(g.gasto)}</td>
+      <td class="num">${fmtReal(g.premios)}</td>
+      <td class="num ${classeSaldo(g.saldo)}">${fmtReal(g.saldo)}</td>
+      <td class="num">${g.max_acertos ?? '—'}</td>
+      <td class="num">${fmt(g.faixas.quadra)} / ${fmt(g.faixas.quina)} / ${fmt(g.faixas.sena)}</td>
+    </tr>`).join('');
+
+  return `${metricas}${acaso}
+    <h3 class="secao-titulo">${umAno ? 'Por mês' : 'Por ano'}</h3>
+    <div class="rolavel"><table>
+      <thead><tr><th>${umAno ? 'Mês' : 'Ano'}</th><th>Jogos</th><th>Gasto</th><th>Prêmios</th><th>Saldo</th>
+        <th title="Mais acertos num jogo">Máx.</th><th title="Apostas simples premiadas: quadra / quina / sena">4 / 5 / 6</th></tr></thead>
+      <tbody>${linhas}</tbody></table></div>`;
+}
+
+function situacaoJogo(j) {
+  if (j.situacao === 'aguardando') return '<span class="selo info">aguardando resultado</span>';
+  if (j.situacao === 'sem_concurso') return '<span class="selo">sem concurso</span>';
+  const k = j.acertos.length;
+  const fx = j.faixas;
+  const partes = [];
+  if (fx.sena) partes.push(`${fx.sena} sena`);
+  if (fx.quina) partes.push(`${fx.quina} quina`);
+  if (fx.quadra) partes.push(`${fx.quadra} quadra`);
+  return `<span class="selo ${partes.length ? 'ok' : ''}">${k} acerto(s)</span>`
+    + (partes.length ? `<div><span class="selo premio">${partes.join(' · ')}</span></div>` : '');
+}
+
+function renderJogosCaderno(r) {
+  const grupos = new Map();
+  r.jogos.forEach(j => {
+    const chave = `${j.ano}-${dd(j.mes)}`;
+    if (!grupos.has(chave)) grupos.set(chave, []);
+    grupos.get(chave).push(j);
+  });
+  const resumoMes = new Map(r.por_mes.map(g => [`${g.ano}-${dd(g.mes)}`, g]));
+
+  return [...grupos.entries()].map(([chave, jogos]) => {
+    const g = resumoMes.get(chave);
+    const [ano, mes] = chave.split('-').map(Number);
+    return `<h3 class="cad-mes-titulo">${MESES_LONGOS[mes - 1]} de ${ano}
+        <span class="cad-mes-total">${fmt(g.jogos)} jogo(s) · gasto ${fmtReal(g.gasto)} · prêmios ${fmtReal(g.premios)}</span></h3>
+      <div class="rolavel"><table>
+        <thead><tr><th>Concurso</th><th>Dezenas</th><th>Resultado</th><th>Valor</th><th>Prêmio</th><th></th></tr></thead>
+        <tbody>${jogos.map(j => {
+          const acertos = new Set(j.acertos);
+          const conferido = j.situacao === 'conferido';
+          const bolas = j.dezenas.map(n => `<span class="bola sm ${conferido && !acertos.has(n) ? 'apagada' : classeDezena(n)}${acertos.has(n) ? ' acerto' : ''}">${dd(n)}</span>`).join('');
+          const concurso = j.concurso
+            ? `${j.concurso}${j.data_sorteio ? `<div class="cad-obs">${dataBR(j.data_sorteio)}</div>` : ''}`
+            : '—';
+          const valor = j.valor_pago !== null ? fmtReal(j.valor_pago)
+            : j.valor_estimado !== null ? `${fmtReal(j.valor_estimado)}<div class="cad-obs">estimado</div>` : '—';
+          const premio = j.premio !== null ? fmtReal(j.premio)
+            : j.premio_estimado ? `${fmtReal(j.premio_estimado)}<div class="cad-obs">pelo rateio</div>` : '—';
+          return `<tr>
+            <td class="num">${concurso}${j.tipo === 'virada' ? '<div><span class="selo virada">Virada</span></div>' : ''}</td>
+            <td><div class="jogo">${bolas}</div>
+              ${j.observacao ? `<div class="cad-obs">${escapar(j.observacao)}</div>` : ''}</td>
+            <td>${situacaoJogo(j)}</td>
+            <td class="num">${valor}</td>
+            <td class="num">${premio}</td>
+            <td class="cad-acoes">
+              <button class="botao-sutil" type="button" data-cad-editar="${j.id}" title="Editar jogo #${j.id}" aria-label="Editar jogo #${j.id}">✎</button>
+              <button class="botao-sutil" type="button" data-cad-cartela="${j.dezenas.join(',')}" title="Levar para a cartela" aria-label="Levar o jogo #${j.id} para a cartela">▦</button>
+              <button class="botao-lixeira" type="button" data-cad-remover="${j.id}" title="Apagar jogo #${j.id}" aria-label="Apagar jogo #${j.id}">🗑</button>
+            </td></tr>`;
+        }).join('')}</tbody></table></div>`;
+  }).join('');
+}
+
+async function importarCsvCaderno(evento) {
+  const arquivo = evento.target.files?.[0];
+  evento.target.value = '';
+  if (!arquivo) return;
+  try {
+    const texto = await arquivo.text();
+    const r = await post('/caderno/importar', { csv: texto });
+    torrada(`${fmt(r.importados)} jogo(s) importado(s) para o caderno.`);
+    carregarCaderno();
+  } catch (erro) {
+    torrada(erro.message, 'erro');
+  }
+}
+
 /* ========================================================== DADOS/MOTORES */
 async function carregarStatus() {
   const s = await api('/status').catch(() => null);
@@ -1422,6 +1741,7 @@ function conferirEstilos() {
   }
   carregarStatus();
   carregarSalvos();
+  iniciarCaderno();
   carregarProbabilidades();
   carregarAnosMC();
 })();
