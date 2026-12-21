@@ -16,6 +16,7 @@ com 59 graus de liberdade (conferido por simulação nos testes).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from math import comb
 from typing import Any, Callable
 
@@ -121,8 +122,20 @@ def _qui_quadrado(
     )
 
 
+@lru_cache(maxsize=1)
+def _distribuicao_soma_cache() -> tuple[tuple[int, ...], tuple[float, ...]]:
+    somas, probs = _calcular_distribuicao_soma()
+    return tuple(somas.tolist()), tuple(probs.tolist())
+
+
 def distribuicao_soma() -> tuple[np.ndarray, np.ndarray]:
-    """Distribuição exata da soma de 6 dezenas distintas de 1..60 (programação dinâmica)."""
+    """Distribuição exata da soma de 6 dezenas distintas de 1..60 (calculada uma vez)."""
+    somas, probs = _distribuicao_soma_cache()
+    return np.array(somas), np.array(probs)
+
+
+def _calcular_distribuicao_soma() -> tuple[np.ndarray, np.ndarray]:
+    """Programação dinâmica: dp[k, s] = nº de conjuntos de k dezenas com soma s."""
     smax = sum(range(N - K + 1, N + 1))
     dp = np.zeros((K + 1, smax + 1), dtype=object)  # inteiros exatos
     dp[0, 0] = 1
@@ -210,11 +223,17 @@ def teste_soma(a: AmostraSorteios, faixas: int = 10) -> ResultadoTeste:
     )
 
 
-def intervalos_entre_aparicoes(a: AmostraSorteios) -> np.ndarray:
-    """Intervalos (em concursos) entre aparições consecutivas de cada dezena."""
+def _presenca(a: AmostraSorteios) -> np.ndarray:
+    """Matriz booleana (n, 61): presente[i, d] = a dezena d saiu no concurso i."""
     n = len(a)
     presente = np.zeros((n, N + 1), dtype=bool)
     presente[np.arange(n)[:, None], a.dezenas] = True
+    return presente
+
+
+def intervalos_entre_aparicoes(a: AmostraSorteios) -> np.ndarray:
+    """Intervalos (em concursos) entre aparições consecutivas de cada dezena."""
+    presente = _presenca(a)
     saida = []
     for d in range(1, N + 1):
         idx = np.flatnonzero(presente[:, d])
@@ -238,11 +257,11 @@ def teste_intervalos(a: AmostraSorteios, maximo: int = 40) -> ResultadoTeste:
 
 
 def teste_repeticao(a: AmostraSorteios) -> ResultadoTeste:
-    d = a.dezenas
     if len(a) < 2:
         return ResultadoTeste("repeticao", "Repetidas do concurso anterior", float("nan"),
                               float("nan"), "qui-quadrado (amostra insuficiente)")
-    iguais = np.array([np.intersect1d(d[i], d[i - 1]).size for i in range(1, len(a))])
+    presente = _presenca(a)
+    iguais = (presente[1:] & presente[:-1]).sum(axis=1)
     contagem = np.bincount(iguais, minlength=K + 1).astype(float)
     media = float(iguais.mean())
     return _qui_quadrado(

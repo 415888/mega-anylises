@@ -253,3 +253,103 @@ def test_cli_inferencia_testes_json(banco_com_lacuna, capsys):
 def test_cli_inferencia_testes_recusa_amostra_pequena(banco_com_lacuna, capsys):
     assert main(["inferencia", "testes", "--banco", str(banco_com_lacuna),
                  "--de", "1", "--ate", "20"]) == 1
+
+
+# =============================================================================
+# Etapa 3 — Monte Carlo, intervalos e bootstrap
+# =============================================================================
+from scipy import stats as _st  # noqa: E402
+
+from megasena.inferencia import montecarlo as mc  # noqa: E402
+
+
+@pytest.mark.parametrize("x,n", [(0, 20), (3, 30), (10, 100), (250, 3099), (50, 50)])
+def test_intervalos_conferem_com_scipy(x, n):
+    ref = _st.binomtest(x, n)
+    w = ref.proportion_ci(0.95, method="wilson")
+    e = ref.proportion_ci(0.95, method="exact")
+    assert mc.intervalo_wilson(x, n) == pytest.approx((w.low, w.high), abs=1e-9)
+    assert mc.intervalo_clopper_pearson(x, n) == pytest.approx((e.low, e.high), abs=1e-9)
+
+
+def _cobertura(metodo, n: int, p: float) -> float:
+    """Cobertura exata: soma P(X = x) para os x cujo intervalo contém p."""
+    xs = np.arange(n + 1)
+    pmf = _st.binom.pmf(xs, n, p)
+    contem = [lo <= p <= hi for lo, hi in (metodo(int(x), n) for x in xs)]
+    return float(pmf[contem].sum())
+
+
+def test_wald_cobre_menos_que_o_prometido_e_wilson_corrige():
+    """Com p = 0,1 (a taxa de uma dezena) e n pequeno, o Wald falha."""
+    wald = _cobertura(mc.intervalo_wald, 30, 0.1)
+    wilson = _cobertura(mc.intervalo_wilson, 30, 0.1)
+    exato = _cobertura(mc.intervalo_clopper_pearson, 30, 0.1)
+    assert wald < 0.90
+    assert wilson > 0.93
+    assert exato >= 0.95
+
+
+def test_p_valor_mc_bate_com_o_aproximado_sob_h0():
+    rng = np.random.default_rng(21)
+    a = _amostra(_matriz_aleatoria(400, rng))
+    r = mc.monte_carlo(a, ["frequencia", "pares"], b=400, seed=3)
+    for x in r:
+        assert abs(x.p_mc - x.teste.p_valor) < 0.08, x.teste.codigo
+        assert x.ic_p_mc[0] <= x.p_mc <= x.ic_p_mc[1] + 1 / 401
+
+
+def test_p_valor_mc_nunca_e_zero_e_pega_vicio():
+    rng = np.random.default_rng(5)
+    m = _matriz_aleatoria(300, rng)
+    ordenada = m[np.argsort(m.sum(axis=1))]
+    r = mc.monte_carlo(_amostra(ordenada), ["sequencias"], b=99, seed=1)[0]
+    assert r.extremos == 0
+    assert r.p_mc == pytest.approx(1 / 100)
+
+
+def test_monte_carlo_reprodutivel_com_seed():
+    rng = np.random.default_rng(2)
+    a = _amostra(_matriz_aleatoria(200, rng))
+    p1 = [r.p_mc for r in mc.monte_carlo(a, b=60, seed=9)]
+    p2 = [r.p_mc for r in mc.monte_carlo(a, b=60, seed=9)]
+    assert p1 == p2
+    assert all(r.p_mc_holm is not None for r in mc.monte_carlo(a, b=20, seed=1))
+
+
+def test_simulacao_respeita_h0():
+    m = mc.simular_matriz(20_000, np.random.default_rng(0))
+    assert all(len(set(l)) == 6 for l in m[:2000])
+    assert (np.diff(m, axis=1) > 0).all()
+    assert m.min() == 1 and m.max() == 60
+    assert m.sum(axis=1).mean() == pytest.approx(183, abs=1.0)
+
+
+def test_intervalo_por_dezena_aponta_dezena_viciada():
+    rng = np.random.default_rng(4)
+    m = _matriz_aleatoria(1500, rng)
+    alvo = np.flatnonzero(~np.any(m == 7, axis=1))[:150]  # +150 aparições da 7
+    m[alvo, 0] = 7
+    m = np.sort(m, axis=1)
+    m = m[[len(set(l)) == 6 for l in m]]
+    fora = [i.dezena for i in mc.intervalos_por_dezena(_amostra(m)) if not i.contem_acaso]
+    assert 7 in fora
+
+
+def test_bootstrap_contem_o_valor_do_acaso_em_dados_honestos():
+    rng = np.random.default_rng(6)
+    res = mc.bootstrap_padrao(_amostra(_matriz_aleatoria(800, rng)), b=300, seed=1)
+    assert len(res) == 3
+    assert all(r.ic[0] < r.observado < r.ic[1] for r in res)
+    assert sum(r.contem_h0 for r in res) >= 2
+
+
+def test_cli_inferencia_montecarlo_json(banco_com_lacuna, capsys):
+    assert main(["inferencia", "montecarlo", "--banco", str(banco_com_lacuna),
+                 "-b", "30", "--teste", "frequencia", "--json"]) == 0
+    saida = json.loads(capsys.readouterr().out)
+    assert saida["simulacoes"] == 30
+    t = saida["testes"][0]
+    assert t["codigo"] == "frequencia" and 1 / 31 <= t["p_mc"] <= 1
+    assert len(saida["intervalos_por_dezena"]) == 60
+    assert len(saida["bootstrap"]) == 3

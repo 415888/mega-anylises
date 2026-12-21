@@ -139,14 +139,16 @@ Caixa e a diferença fica em `divergencia`. Depois de `importar` ou `atualizar`,
 ## Inferência estatística (Monte Carlo)
 
 Roadmap em etapas para testar o histórico contra o acaso e validar estratégias:
-[docs/ROADMAP-INFERENCIA.md](docs/ROADMAP-INFERENCIA.md). Etapas 1 (dados e hipóteses) e 2 (testes):
+[docs/ROADMAP-INFERENCIA.md](docs/ROADMAP-INFERENCIA.md). Etapas 1 (dados e hipóteses), 2 (testes) e 3 (Monte Carlo):
 
 ```bash
 python run.py inferencia dados        # o banco está pronto para os testes?
 python run.py inferencia hipoteses    # H0 de cada teste e o que o acaso prevê
 python run.py inferencia testes       # etapa 2: 8 testes de aleatoriedade com Holm
+python run.py inferencia montecarlo   # etapa 3: p-valores por simulação, IC por dezena, bootstrap
 Rscript native/r/inferencia/01_dados.R data/megasena.db
 Rscript native/r/inferencia/02_testes.R data/megasena.db
+Rscript native/r/inferencia/03_montecarlo.R data/megasena.db
 ```
 
 ## Arquitetura
