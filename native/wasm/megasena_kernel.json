@@ -1,0 +1,16 @@
+{
+  "fonte": "native/cpp/megasena_kernel.cpp",
+  "fonte_sha256": "c45281b27980a4c9bb1ee85ca7a1ae4ee7a073848add9988315ca140f1bb2deb",
+  "wasm_sha256": "0cd2be1e84f431a0599419e28d5f721f4d56304eaf895c60ea0dcae8f7cd72bc",
+  "bytes": 343852,
+  "compilador": "clang version 20.1.8-wasi-sdk (https://github.com/llvm/llvm-project 87f0227cb60147a26a1eeb4fb06e3b505e9c7261)",
+  "opcoes": [
+    "--target=wasm32-wasip1",
+    "-std=c++17",
+    "-O3",
+    "-fno-exceptions",
+    "-flto",
+    "-Wl,--lto-O3",
+    "-Wl,--strip-all"
+  ]
+}

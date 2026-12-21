@@ -255,6 +255,12 @@ def cmd_pwa_construir(args) -> int:
     return construir(argv)
 
 
+def cmd_pwa_wasm(args) -> int:
+    from .wasm_construir import main as compilar_wasm
+
+    return compilar_wasm(["--wasi-sdk", args.wasi_sdk] if args.wasi_sdk else [])
+
+
 def cmd_doctor(_args) -> int:
     from .backends import listar_status
 
@@ -1009,6 +1015,9 @@ def construir_parser() -> argparse.ArgumentParser:
     pc.add_argument("--pyodide-de", help="pasta com o Pyodide já baixado")
     pc.add_argument("--sem-pyodide", action="store_true", help="só as telas, sem o motor")
     pc.set_defaults(func=cmd_pwa_construir)
+    pwz = pws.add_parser("wasm", help="compila o kernel C++ para WebAssembly (motor C++ do celular)")
+    pwz.add_argument("--wasi-sdk", help="pasta de um wasi-sdk já instalado (padrão: baixa)")
+    pwz.set_defaults(func=cmd_pwa_wasm)
 
     b = sub.add_parser("build", help="compila o kernel C++")
     b.add_argument("--force", action="store_true", help="recompila mesmo se atualizado")

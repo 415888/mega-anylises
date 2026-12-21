@@ -37,9 +37,14 @@ export async function render(el) {
     if (!main.isConnected) return;
     const el2 = document.getElementById('motores');
     el2.hidden = false;
+    // No celular o C++ roda em WebAssembly; Julia e R não têm versão para o navegador.
+    const noAparelho = motor.estado().modo === 'aparelho';
+    const rotulo = (m) => m.nome === s.backend_atual ? 'em uso' : m.disponivel ? 'pronto'
+      : noAparelho ? 'só no PC' : 'ausente';
+    const papel = (m) => noAparelho && m.nome === 'cpp' && m.disponivel ? `${m.papel} · WebAssembly` : m.papel;
     el2.innerHTML = `<div><h2 class="h2">Motores de cálculo</h2><p class="sub">Mesmas regras em cada linguagem; os testes de paridade garantem resultados iguais.</p></div>
-      ${s.backends.map((m) => `<div class="lv"><span><b>${e(m.linguagem)}</b> · ${e(m.papel)}</span>
-        <span class="tag" style="background:${m.disponivel ? 'var(--verde)' : '#9AA8A1'}">${m.nome === s.backend_atual ? 'em uso' : m.disponivel ? 'pronto' : 'ausente'}</span></div>`).join('')}`;
+      ${s.backends.map((m) => `<div class="lv"><span><b>${e(m.linguagem)}</b> · ${e(papel(m))}</span>
+        <span class="tag" style="background:${m.disponivel ? 'var(--verde)' : '#9AA8A1'}">${rotulo(m)}</span></div>`).join('')}`;
   } catch { /* opcional */ }
 }
 
@@ -50,7 +55,7 @@ function desenharMotor(s) {
   if (!el) return;
   const onde = s.modo === 'servidor'
     ? 'Os cálculos rodam no servidor local (python run.py web).'
-    : 'Os cálculos rodam neste aparelho, com o mesmo código Python do app no PC (Pyodide). Depois da primeira vez, funciona sem internet.';
+    : 'Os cálculos rodam neste aparelho, com o mesmo código do app no PC: o Python pelo Pyodide e o kernel C++ em WebAssembly. Depois da primeira vez, funciona sem internet.';
   el.innerHTML = `<div><h2 class="h2">Motor de cálculo</h2><p class="sub">${e(onde)}</p></div>
     ${s.pronto ? `<div class="lv"><span>Situação</span><b>pronto${s.versao ? ` · versão ${e(s.versao)}` : ''}</b></div>`
       : s.erro ? `<div class="alerta erro"><b>O motor não iniciou</b><p style="margin:0;font-size:13px">${e(s.erro)}</p></div>`

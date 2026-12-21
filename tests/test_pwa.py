@@ -150,6 +150,8 @@ def test_construir_sem_pyodide(tmp_path):
     assert "__VERSAO__" not in sw and info["versao"] in sw
     versao = json.loads((saida / "motor" / "versao.json").read_text(encoding="utf-8"))
     assert versao["dados"] == ["megasena.db", "historico_oficial.json"]
+    assert versao["kernel_cpp"] == "motor/megasena_kernel.wasm"
+    assert (saida / versao["kernel_cpp"]).read_bytes()[:4] == b"\0asm"
     hist = json.loads((saida / "motor" / "dados" / "historico_oficial.json").read_text(encoding="utf-8"))
     with sqlite3.connect(saida / "motor" / "dados" / "megasena.db") as con:
         assert con.execute("SELECT COUNT(*) FROM concurso").fetchone()[0] == hist["total"] > 0
@@ -160,3 +162,19 @@ def test_construir_sem_pyodide(tmp_path):
 def test_construir_recusa_pasta_perigosa(tmp_path):
     with pytest.raises(pc.ErroConstrucao):
         pc.construir(pc.RAIZ, tmp_path / "x.db", sem_pyodide=True, log=lambda *_: None)
+
+
+def test_kernel_wasm_esta_em_dia_com_a_fonte_cpp():
+    """Quem muda o kernel C++ recompila o WebAssembly: `python run.py pwa wasm`."""
+    from megasena import wasm_construir
+
+    assert wasm_construir.situacao() == "ok", (
+        "native/wasm/megasena_kernel.wasm está velho ou ausente: rode `python run.py pwa wasm`")
+
+
+def test_worker_expoe_o_kernel_cpp_e_usa_backend_auto():
+    js = (PWA / "motor-worker.js").read_text(encoding="utf-8")
+    assert "self.rodarKernelCpp = rodar" in js
+    assert '"MEGASENA_BACKEND": "auto"' in js
+    py = (PWA.parent.parent / "backends" / "wasm_backend.py").read_text(encoding="utf-8")
+    assert '"rodarKernelCpp"' in py   # o nome que o worker expõe é o que o Python procura

@@ -8,6 +8,7 @@ matplotlib>=3.7
 
 # Testes
 pytest>=7.4
+wasmtime>=30  # testes de paridade do kernel C++ em WebAssembly (motor do celular)
 
 # Front-end web (python run.py web)
 fastapi>=0.110

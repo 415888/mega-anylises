@@ -13,13 +13,21 @@ import pytest
 
 from megasena.backends import obter_backend
 from megasena.backends.base import BackendIndisponivel
+from megasena.backends.wasm_backend import CppWasmBackend
 from megasena.core.rules import RULESET_PADRAO
 
-NATIVOS = ["cpp", "julia"]
+# "cpp-wasm" é o mesmo kernel C++ compilado para WebAssembly (o motor C++ do
+# celular), executado aqui pelo wasmtime.
+NATIVOS = ["cpp", "cpp-wasm", "julia"]
 TOLERANCIA = 1e-9
 
 
 def carregar(nome):
+    if nome == "cpp-wasm":
+        backend = CppWasmBackend()
+        if not backend.disponivel():
+            pytest.skip(f"kernel WebAssembly indisponível: {backend.diagnostico()}")
+        return backend
     try:
         return obter_backend(nome)
     except BackendIndisponivel as exc:
