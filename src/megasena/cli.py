@@ -673,6 +673,71 @@ def cmd_inferencia_estrategias(args) -> int:
     return 0
 
 
+def cmd_inferencia_qmaternion(args) -> int:
+    import json
+
+    from .inferencia import carregar_amostra, checar_dados
+    from .inferencia import qmaternion as qm
+    from .inferencia.montecarlo import monte_carlo
+
+    if args.adivinhar:
+        try:
+            n = qm.adivinhar(args.adivinhar)
+        except ValueError as exc:
+            print(f"[erro] {exc}", file=sys.stderr)
+            return 1
+        marcados = ", ".join(f"X{c}" for c in sorted(set(args.adivinhar)))
+        print(f"cartões {marcados} -> dezena {n:02d}  (soma dos menores números de cada cartão)")
+        return 0
+
+    if args.cartoes:
+        print("\nCARTÕES DO QMATERNION  (Q = 32·X1 + 1·X2 + 16·X3 + 2·X4 + 8·X5 + 4·X6)")
+        for i, c in qm.cartoes().items():
+            print(f"  X{i} (peso {qm.PESOS[i - 1]:>2}, {len(c)} dezenas): "
+                  + " ".join(f"{d:02d}" for d in c))
+        print(f"\n  reconstrução de 1..60 nas bases binária e de Walsh-Hadamard: "
+              f"{qm.verificar_reconstrucao()} erro(s)")
+        return 0
+
+    caminho = args.banco or config.ARQUIVO_DB
+    amostra = carregar_amostra(caminho, de=args.de, ate=args.ate)
+    rel = checar_dados(amostra)
+    if not rel.pronto:
+        print("[erro] a amostra não está pronta; rode `python run.py inferencia dados`.",
+              file=sys.stderr)
+        return 1
+    exatos = qm.bateria_qmaternion(amostra)
+    mc = monte_carlo(amostra, b=args.b, seed=args.seed, catalogo=qm.TESTES_QMATERNION)
+    p_mc = {r.teste.codigo: r for r in mc}
+
+    if args.json:
+        print(json.dumps({
+            "amostra": {"total": rel.total, "de": rel.primeiro_concurso,
+                        "ate": rel.ultimo_concurso},
+            "simulacoes": args.b, "seed": args.seed,
+            "tamanho_cartoes": qm.tamanho_cartoes(),
+            "testes": [r.como_dict() | {"p_mc": p_mc[r.codigo].p_mc,
+                                        "p_mc_holm": p_mc[r.codigo].p_mc_holm,
+                                        "rejeita_h0": r.rejeita(args.alfa)} for r in exatos],
+        }, ensure_ascii=False, indent=2, default=float))
+        return 0
+
+    print(f"\nETAPA 5 — QMATERNION × ACASO  ({rel.total} concursos, {rel.primeiro_concurso} a "
+          f"{rel.ultimo_concurso}; {args.b} históricos simulados)")
+    print("=" * 88)
+    print("  Q é uma bijeção (Q = n): os bits de uma dezena repetem o teste de frequência e")
+    print("  'Q do concurso' é a soma. O novo aqui é cada cartão como grupo:")
+    print(f"\n  {'teste':<44}{'p exato':>9}{'p MC':>9}{'p Holm':>9}  decisão (α={args.alfa:g})")
+    for r in exatos:
+        decisao = "REJEITA H0" if r.rejeita(args.alfa) else "não rejeita"
+        print(f"  {r.nome:<44}{r.p_valor:>9.4f}{p_mc[r.codigo].p_mc:>9.4f}{r.p_holm:>9.4f}  {decisao}")
+    print()
+    for r in exatos:
+        print(f"  • {r.nome}: {r.resumo}")
+    print("\n  X2 = ímpares: a contagem dele é o mesmo teste de pares da Etapa 2.")
+    return 0
+
+
 def cmd_inferencia_hipoteses(args) -> int:
     from .inferencia import HIPOTESES, valores_esperados
 
@@ -896,6 +961,20 @@ def construir_parser() -> argparse.ArgumentParser:
     ie.add_argument("--alfa", type=float, default=0.05, help="nível de significância")
     ie.add_argument("--json", action="store_true", help="saída em JSON")
     ie.set_defaults(func=cmd_inferencia_estrategias)
+
+    iq = infs.add_parser("qmaternion", help="etapa 5: cartões X1..X6 do Qmaternion contra o acaso")
+    iq.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    iq.add_argument("--de", type=int, help="primeiro concurso da amostra")
+    iq.add_argument("--ate", type=int, help="último concurso da amostra")
+    iq.add_argument("-b", "--simulacoes", dest="b", type=int, default=2000,
+                    help="históricos simulados (padrão 2000)")
+    iq.add_argument("--seed", type=int, default=42, help="semente (reprodutível)")
+    iq.add_argument("--alfa", type=float, default=0.05, help="nível de significância")
+    iq.add_argument("--cartoes", action="store_true", help="mostra os 6 cartões e sai")
+    iq.add_argument("--adivinhar", type=int, nargs="+", metavar="CARTAO",
+                    help="adivinhador: diga em quais cartões (1..6) está a dezena")
+    iq.add_argument("--json", action="store_true", help="saída em JSON")
+    iq.set_defaults(func=cmd_inferencia_qmaternion)
 
     return p
 

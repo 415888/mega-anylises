@@ -25,7 +25,7 @@ impressa por `python run.py inferencia hipoteses`.
 | 2 | **Testes de aleatoriedade** | `inferencia testes`: frequências, pares, primos, soma, intervalos (geométrica), repetição do concurso anterior, sequências (runs), dezenas seguidas, com correção de Holm; `02_testes.R` | **feito** |
 | 3 | **Monte Carlo como H0** | `inferencia montecarlo`: p-valores simulados ao lado dos aproximados; IC de Wilson e Clopper-Pearson por dezena (Bonferroni); bootstrap; `03_montecarlo.R` | **feito** |
 | 4 | **Estratégia × acaso** | `inferencia estrategias`: backtest sem olhar o futuro (quentes, frias, atrasadas, quentes recentes, repetir o anterior) contra carteiras aleatórias, com p exato, p MC e Holm; `04_estrategias.R` | **feito** |
-| 5 | Qmaternion | distribuição de Q = 32X1 + X2 + 16X3 + 2X4 + 8X5 + 4X6 no histórico contra o acaso | a fazer |
+| 5 | **Qmaternion** | `inferencia qmaternion`: cartões X1–X6 (contagem e paridade de Walsh) contra a hipergeométrica, p exato + p MC + Holm; adivinhador dos cartões; `05_qmaternion.R` | **feito** |
 | 6 | Simulador e interface | melhorias no `simulate` (IC, gráficos, desempenho) e painel na aba Análise | a fazer |
 
 ## Etapa 1 — como rodar
@@ -190,3 +190,37 @@ olhar o resultado.
 o desvio de frequência das Etapas 2 e 3 (a 26 segue "fria"). Mesmo assim, o
 ganho de "quentes" sobre o acaso é de 0,003 acerto por jogo, sem nenhuma quadra
 a mais: o desvio é estatisticamente detectável, mas não vira vantagem prática.
+
+## Etapa 5 — como rodar
+
+```bash
+python run.py inferencia qmaternion                 # 12 testes (6 cartões x contagem/paridade)
+python run.py inferencia qmaternion --cartoes       # mostra os cartões X1..X6
+python run.py inferencia qmaternion --adivinhar 1 2 5   # "adivinhador": cartões -> dezena 41
+Rscript native/r/inferencia/05_qmaternion.R data/megasena.db
+```
+
+**O que o Qmaternion testa de fato.** Q = 32·X1 + X2 + 16·X3 + 2·X4 + 8·X5 + 4·X6
+reconstrói a própria dezena (Q = n, nas bases binária e de Walsh-Hadamard, sem
+erro nas 60). Por ser uma troca de nome, a distribuição dos bits de uma dezena é
+a própria frequência das dezenas (Etapa 2), e "Q do concurso" é a soma (Etapa 2).
+O que é novo é olhar cada cartão como um grupo de ~30 dezenas:
+
+* **Contagem**: quantas das 6 dezenas caem no cartão Xi. Sob H0 segue a
+  Hipergeométrica(60, |Xi|, 6), testada com qui-quadrado.
+* **Paridade de Walsh**: o produto Y1·…·Y6 das 6 dezenas no cartão é +1 quando a
+  contagem é par. Sob H0 isso acontece em ~50% dos concursos (o valor exato vem da
+  hipergeométrica), testado com binomial exato.
+
+X2 (peso 1) é o cartão dos ímpares, então a contagem dele repete o teste de pares.
+
+**Adivinhador.** Quem diz em quais cartões a dezena aparece entrega a soma dos
+menores números desses cartões, que é a própria dezena. É o truque dos cartões
+mágicos e uma demonstração de Q, não uma previsão.
+
+### Resultado (3.099 concursos)
+
+Os 12 testes ficam dentro do acaso: p exato de 0,12 a 0,97, p Holm = 1 em todos,
+e p de Monte Carlo concordando. As médias por cartão vão de 2,85 a 2,98 dezenas
+(acaso: 2,9 ou 3,0) e a paridade fica entre 49,3% e 51,4%. Python e R dão os
+mesmos números.
