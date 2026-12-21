@@ -641,7 +641,17 @@ def criar_app(
             "chance_bit": float(roleta.chance_bit(lados, faces)),
             "distribuicao": [float(dist[n]) for n in range(1, roleta.N + 1)],
             "uniforme": all(v == dist[1] for v in dist.values()),
+            **_tabela_bin(),
         }
+
+    def _tabela_bin() -> dict[str, Any]:
+        """Tabela BIN 0..63 lida do banco (qmaternion_bin) ou, sem ela, calculada."""
+        from ..db import ler_tabela_bin
+
+        tabela = ler_tabela_bin(config.ARQUIVO_DB)
+        if tabela is not None:
+            return {"tabela": tabela, "fonte_tabela": "banco"}
+        return {"tabela": roleta.tabela_bin(), "fonte_tabela": "calculada"}
 
     @app.get("/api/ultimo-concurso")
     def ultimo_concurso() -> dict[str, Any]:

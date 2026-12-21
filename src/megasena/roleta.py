@@ -47,6 +47,32 @@ def _checar(lados: int, faces: str, fora: str) -> None:
         raise ValueError(f"fora deve ser um de {FORA}")
 
 
+def bin_de(valor: int) -> str:
+    """Notação BIN de 0..63 na ordem X1..X6 (ex.: 1 → '010000', 2 → '000100')."""
+    if not 0 <= valor <= 63:
+        raise ValueError("o valor vai de 0 a 63")
+    return "".join(str((valor // w) % 2) for w in PESOS)
+
+
+def valor_de(bits: str) -> int:
+    """Inverso de :func:`bin_de`: '011101' → 23."""
+    if len(bits) != len(PESOS) or set(bits) - {"0", "1"}:
+        raise ValueError("o BIN tem 6 dígitos 0/1, na ordem X1..X6")
+    return sum(w for w, b in zip(PESOS, bits) if b == "1")
+
+
+def tabela_bin() -> list[dict]:
+    """A mesma tabela que o banco guarda em `qmaternion_bin`, calculada aqui."""
+    linhas = []
+    for v in range(64):
+        b = bin_de(v)
+        linhas.append({
+            "valor": v, "bin": b, **{f"x{i + 1}": int(c) for i, c in enumerate(b)},
+            "cartoes": b.count("1"), "valida": int(1 <= v <= N), "troca_para": TROCA.get(v),
+        })
+    return linhas
+
+
 def faces_com_peso(lados: int = 6, faces: str = "metade") -> list[bool]:
     """Quais faces de uma camada mostram o peso (as outras são furos).
 

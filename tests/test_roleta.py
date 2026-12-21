@@ -125,3 +125,52 @@ def test_aba_roleta_no_html(cliente):
     assert 'id="p-roleta"' in html
     assert "/static/roleta.js" in html
     assert cliente.get("/static/roleta.js").status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Tabela BIN no banco
+# ---------------------------------------------------------------------------
+def test_bin_na_ordem_x1_a_x6():
+    assert roleta.bin_de(1) == "010000"
+    assert roleta.bin_de(2) == "000100"
+    assert roleta.bin_de(23) == "011101"
+    assert roleta.bin_de(60) == "101011"
+    assert all(roleta.valor_de(roleta.bin_de(v)) == v for v in range(64))
+    with pytest.raises(ValueError):
+        roleta.valor_de("0102")
+
+
+def test_tabela_bin_do_banco_igual_a_calculada(tmp_path):
+    from megasena.db import BancoSorteios, ler_tabela_bin
+
+    caminho = tmp_path / "s.db"
+    with BancoSorteios(caminho) as banco:
+        _, cartoes = banco.consultar(
+            "SELECT cartao, group_concat(dezena) FROM "
+            "(SELECT * FROM v_qmaternion_cartao ORDER BY cartao, dezena) GROUP BY cartao")
+    tabela = ler_tabela_bin(caminho)
+    assert tabela == roleta.tabela_bin()
+    assert [l["valor"] for l in tabela if not l["valida"]] == [0, 61, 62, 63]
+    assert {l["valor"]: l["troca_para"] for l in tabela if not l["valida"]} == roleta.TROCA
+    from megasena.inferencia import qmaternion as qm
+
+    por_peso = {32: 1, 1: 2, 16: 3, 2: 4, 8: 5, 4: 6}
+    for nome, dezenas in cartoes:
+        peso = roleta.PESOS[int(nome[1]) - 1]
+        assert [int(d) for d in dezenas.split(",")] == list(qm.cartoes()[por_peso[peso]])
+
+
+def test_tabela_bin_sem_banco(tmp_path):
+    from megasena.db import ler_tabela_bin
+
+    assert ler_tabela_bin(tmp_path / "nao-existe.db") is None
+
+
+def test_api_roleta_traz_a_tabela_bin(cliente):
+    r = cliente.get("/api/roleta").json()
+    assert len(r["tabela"]) == 64
+    assert r["fonte_tabela"] in {"banco", "calculada"}
+    por_bin = {l["bin"]: l for l in r["tabela"]}
+    assert por_bin["010000"]["valor"] == 1
+    assert por_bin["000100"]["valor"] == 2
+    assert por_bin["111111"]["troca_para"] == 4

@@ -260,3 +260,52 @@ SELECT ano,
        ROUND(prob_acaso * total, 2)         AS esperado,
        RANK() OVER (PARTITION BY ano ORDER BY qtd DESC) AS posicao_no_ano
 FROM base;
+
+-- ---------------------------------------------------------------------
+-- Qmaternion: cada valor de 0 a 63 em notação BIN (Deixis ad Oculus)
+-- ---------------------------------------------------------------------
+
+-- Q = 32·X1 + 1·X2 + 16·X3 + 2·X4 + 8·X5 + 4·X6. A coluna `bin` escreve os
+-- bits na ordem X1..X6 (ex.: 1 = '010000', 2 = '000100', 23 = '011101').
+-- As 60 dezenas são válidas; 0, 61, 62 e 63 são os "fantasmas" que a
+-- Roleta Qmaternion pode sortear: com a regra de troca viram 1, 2, 3 e 4.
+-- A roleta lê o BIN sob o ponteiro e busca a dezena nesta tabela.
+CREATE TABLE IF NOT EXISTS qmaternion_bin (
+    valor      INTEGER PRIMARY KEY CHECK (valor BETWEEN 0 AND 63),
+    bin        TEXT    NOT NULL UNIQUE CHECK (length(bin) = 6 AND bin NOT GLOB '*[^01]*'),
+    x1 INTEGER NOT NULL CHECK (x1 IN (0, 1)),
+    x2 INTEGER NOT NULL CHECK (x2 IN (0, 1)),
+    x3 INTEGER NOT NULL CHECK (x3 IN (0, 1)),
+    x4 INTEGER NOT NULL CHECK (x4 IN (0, 1)),
+    x5 INTEGER NOT NULL CHECK (x5 IN (0, 1)),
+    x6 INTEGER NOT NULL CHECK (x6 IN (0, 1)),
+    cartoes    INTEGER NOT NULL,                    -- em quantos cartões o valor aparece
+    valida     INTEGER NOT NULL CHECK (valida IN (0, 1)),
+    troca_para INTEGER CHECK (troca_para BETWEEN 1 AND 60),
+    CHECK (32*x1 + x2 + 16*x3 + 2*x4 + 8*x5 + 4*x6 = valor)
+);
+
+INSERT OR IGNORE INTO qmaternion_bin
+    (valor, bin, x1, x2, x3, x4, x5, x6, cartoes, valida, troca_para)
+WITH RECURSIVE v(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM v WHERE n < 63),
+b AS (SELECT n, (n / 32) % 2 AS x1, n % 2 AS x2, (n / 16) % 2 AS x3,
+             (n / 2) % 2 AS x4, (n / 8) % 2 AS x5, (n / 4) % 2 AS x6 FROM v)
+SELECT n, x1 || x2 || x3 || x4 || x5 || x6, x1, x2, x3, x4, x5, x6,
+       x1 + x2 + x3 + x4 + x5 + x6,
+       CASE WHEN n BETWEEN 1 AND 60 THEN 1 ELSE 0 END,
+       CASE n WHEN 0 THEN 1 WHEN 61 THEN 2 WHEN 62 THEN 3 WHEN 63 THEN 4 END
+FROM b;
+
+-- Os seis cartões lidos da tabela: uma linha por (cartão, dezena).
+CREATE VIEW IF NOT EXISTS v_qmaternion_cartao AS
+          SELECT 'X1' AS cartao, 32 AS peso, valor AS dezena FROM qmaternion_bin WHERE valida AND x1
+UNION ALL SELECT 'X2', 1,  valor FROM qmaternion_bin WHERE valida AND x2
+UNION ALL SELECT 'X3', 16, valor FROM qmaternion_bin WHERE valida AND x3
+UNION ALL SELECT 'X4', 2,  valor FROM qmaternion_bin WHERE valida AND x4
+UNION ALL SELECT 'X5', 8,  valor FROM qmaternion_bin WHERE valida AND x5
+UNION ALL SELECT 'X6', 4,  valor FROM qmaternion_bin WHERE valida AND x6;
+
+-- Cada dezena sorteada no histórico com o seu BIN.
+CREATE VIEW IF NOT EXISTS v_dezena_bin AS
+SELECT d.concurso, d.data_sorteio, d.posicao, d.dezena, q.bin, q.cartoes
+FROM v_dezena d JOIN qmaternion_bin q ON q.valor = d.dezena;

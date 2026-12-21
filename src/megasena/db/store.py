@@ -19,7 +19,7 @@ from typing import Any, Iterable, Iterator
 
 from ..core.constants import DEZENAS_POR_JOGO, N_MAX, N_MIN
 
-SCHEMA_VERSAO = "3"
+SCHEMA_VERSAO = "4"
 FONTE_CAIXA = "caixa-api"
 
 
@@ -165,6 +165,30 @@ def ler_ultimo_sorteio(caminho: str | Path) -> dict[str, Any] | None:
     if row is None:
         return None
     return {"numero": row[0], "data": row[1], "dezenas": list(row[2:8])}
+
+
+_SQL_BIN = ("SELECT valor, bin, x1, x2, x3, x4, x5, x6, cartoes, valida, troca_para "
+            "FROM qmaternion_bin ORDER BY valor")
+
+
+def ler_tabela_bin(caminho: str | Path) -> list[dict[str, Any]] | None:
+    """Tabela `qmaternion_bin` (0..63 em notação BIN), somente leitura.
+
+    Devolve None se o arquivo não existir ou ainda não tiver a tabela (banco
+    criado antes da versão 4 do schema: qualquer `python run.py db ...` a cria).
+    """
+    caminho = Path(caminho)
+    if not caminho.exists():
+        return None
+    con = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        linhas = con.execute(_SQL_BIN).fetchall()
+    except sqlite3.OperationalError:
+        return None
+    finally:
+        con.close()
+    campos = ("valor", "bin", "x1", "x2", "x3", "x4", "x5", "x6", "cartoes", "valida", "troca_para")
+    return [dict(zip(campos, linha)) for linha in linhas] or None
 
 
 _SQL_TODOS = "SELECT numero, data_sorteio, d1, d2, d3, d4, d5, d6 FROM concurso ORDER BY numero"

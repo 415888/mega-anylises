@@ -29,7 +29,7 @@
   const R = {
     ordem: ORDENS.qmaternion.slice(), lados: 6, faces: 'metade', fora: 'trocar',
     rot: { 32: 1, 1: 0, 16: 0, 2: 0, 8: 1, 4: 0 },
-    angulo: {}, ocupado: false, info: null, jogo: [],
+    angulo: {}, ocupado: false, info: null, jogo: [], porBin: null,
   };
 
   const mod = (a, n) => ((a % n) + n) % n;
@@ -37,7 +37,15 @@
   const faceSob = w => mod(-(R.rot[w] || 0), R.lados);
   const visivel = w => temPeso(faceSob(w)) ? w : 0;
   const total = () => R.ordem.reduce((s, w) => s + visivel(w), 0);
-  const final = t => (t >= 1 && t <= 60) ? t : (R.fora === 'trocar' && t in TROCA ? TROCA[t] : null);
+  const PESOS = [32, 1, 16, 2, 8, 4];             // X1..X6: a ordem das colunas do BIN
+  const binDe = t => PESOS.map(w => (Math.floor(t / w) % 2)).join('');
+  // a dezena sai da tabela qmaternion_bin do banco (via /api/roleta); sem ela, da conta
+  const linhaDo = t => R.porBin ? R.porBin.get(binDe(t)) : null;
+  const final = t => {
+    const l = linhaDo(t);
+    if (l) return l.valida ? l.valor : (R.fora === 'trocar' ? l.troca_para : null);
+    return (t >= 1 && t <= 60) ? t : (R.fora === 'trocar' && t in TROCA ? TROCA[t] : null);
+  };
   const dezenasDo = w => Array.from({ length: 60 }, (_, i) => i + 1).filter(n => n & w);
 
   function poligono(r, n, a0) {
@@ -92,6 +100,12 @@
     $('#roleta-conta').textContent =
       R.ordem.map((w, i) => `${NOME[w]}=${partes[i] ? 1 : 0}`).join(' ') + '  →  ' +
       (partes.filter(Boolean).join(' + ') || '0') + ' = ' + t;
+    const b = binDe(t), l = linhaDo(t);
+    $('#roleta-bin').textContent = b;
+    $('#roleta-bin-fonte').textContent = l
+      ? `linha ${l.valor} da tabela BIN ${R.info?.fonte_tabela === 'banco' ? 'do banco' : '(calculada)'}`
+      : 'tabela BIN ainda não carregada';
+    marcarLinha(t);
     $('#roleta-aviso').textContent = (t >= 1 && t <= 60) ? 'Dezena válida.'
       : f != null ? `Caiu em ${t}, fora da Mega-Sena: pela regra de troca, ${t} vira ${f}.`
       : `Fora da Mega-Sena (${t}): gire de novo.`;
@@ -175,7 +189,27 @@
     } catch (e) {
       R.info = null;
     }
+    R.porBin = R.info ? new Map(R.info.tabela.map(l => [l.bin, l])) : null;
+    renderTabela();
+    leitura();
     textoHonestidade();
+  }
+
+  function renderTabela() {
+    const i = R.info;
+    if (!i) { $('#roleta-tabela').innerHTML = ''; return; }
+    $('#roleta-tabela-fonte').textContent = i.fonte_tabela === 'banco'
+      ? 'Lida da tabela qmaternion_bin do banco data/megasena.db.'
+      : 'O banco ainda não tem a tabela; rode python run.py db status para criá-la. Por ora ela é calculada.';
+    $('#roleta-tabela').innerHTML = i.tabela.map(l => `
+      <div class="bin-linha${l.valida ? '' : ' fantasma'}" data-valor="${l.valor}">
+        <b>${dd(l.valor)}</b><code>${escapar(l.bin)}</code>
+        <span>${l.valida ? '' : `→ ${dd(l.troca_para)}`}</span></div>`).join('');
+    marcarLinha(total());
+  }
+
+  function marcarLinha(t) {
+    $$('#roleta-tabela .bin-linha').forEach(el => el.classList.toggle('atual', +el.dataset.valor === t));
   }
 
   function textoHonestidade() {
