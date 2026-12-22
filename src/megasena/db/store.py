@@ -181,7 +181,7 @@ def ler_resultado(caminho: str | Path, numero: int | None = None) -> dict[str, A
     con = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=ro", uri=True)
     try:
         sql = ("SELECT numero, data_sorteio, d1, d2, d3, d4, d5, d6, acumulado,"
-               " valor_estimado_proximo, valor_acumulado_proximo, local_sorteio FROM concurso")
+               " valor_estimado_proximo, valor_acumulado_proximo, local_sorteio, fonte FROM concurso")
         if numero is None:
             row = con.execute(sql + " ORDER BY numero DESC LIMIT 1").fetchone()
         else:
@@ -204,6 +204,7 @@ def ler_resultado(caminho: str | Path, numero: int | None = None) -> dict[str, A
         "estimativa_proximo": row[9],
         "acumulado_proximo": row[10],
         "local": row[11],
+        "fonte": row[12],
         "rateio": [{"faixa": nomes.get(f, str(f)), "ganhadores": g, "premio": v}
                    for f, g, v in rateio],
     }

@@ -1436,7 +1436,7 @@ function renderResumoCaderno(r, umAno) {
       <div class="metrica"><div class="rotulo">Gasto</div><div class="valor">${fmtReal(t.gasto)}</div>
         <div class="nota">${t.sem_valor ? `${fmt(t.sem_valor)} jogo(s) sem valor` : 'pago ou pelo preço da época'}</div></div>
       <div class="metrica"><div class="rotulo">Prêmios</div><div class="valor">${fmtReal(t.premios)}</div>
-        <div class="nota">informados ou pelo rateio</div></div>
+        <div class="nota">${t.premio_pendente ? `falta divulgar o de ${fmt(t.premio_pendente)} jogo(s)` : 'informados ou pelo rateio'}</div></div>
       <div class="metrica ${t.saldo >= 0 ? 'destaque' : 'alerta'}"><div class="rotulo">Saldo</div>
         <div class="valor ${classeSaldo(t.saldo)}">${fmtReal(t.saldo)}</div><div class="nota">prêmios − gasto</div></div>
     </div>`;
@@ -1506,6 +1506,7 @@ function renderJogosCaderno(r) {
           const valor = j.valor_pago !== null ? fmtReal(j.valor_pago)
             : j.valor_estimado !== null ? `${fmtReal(j.valor_estimado)}<div class="cad-obs">estimado</div>` : '—';
           const premio = j.premio !== null ? fmtReal(j.premio)
+            : j.premio_pendente ? '<div class="cad-obs">prêmio ainda não divulgado</div>'
             : j.premio_estimado ? `${fmtReal(j.premio_estimado)}<div class="cad-obs">pelo rateio</div>` : '—';
           return `<tr>
             <td class="num">${concurso}${j.tipo === 'virada' ? '<div><span class="selo virada">Virada</span></div>' : ''}</td>
@@ -1538,6 +1539,28 @@ async function importarCsvCaderno(evento) {
 }
 
 /* ========================================================== DADOS/MOTORES */
+/* Resultados novos: quem busca é o servidor (Caixa e, se ela falhar, a reserva).
+   Sem `manual`, ele só consulta se a busca automática estiver ligada (Docker). */
+async function atualizarResultados(manual = false) {
+  let r;
+  try {
+    r = await api('/resultados/atualizar', { method: 'POST', body: JSON.stringify({ manual }) });
+  } catch (erro) {
+    if (manual) torrada(erro.message, 'erro');
+    return;
+  }
+  if (r.gravados.length) {
+    const n = r.gravados.length;
+    torrada(n === 1 ? `Chegou o resultado do concurso ${r.gravados[0]}.` : `Chegaram ${n} resultados novos.`);
+    carregarUltimoConcurso();
+    carregarStatus();
+    if (caderno.dados) carregarCaderno();
+  } else if (manual) {
+    torrada(r.erro ? 'Não consegui buscar agora: a Caixa e a reserva não responderam.' : 'Resultados em dia.',
+      r.erro ? 'erro' : 'ok');
+  }
+}
+
 async function carregarStatus() {
   const s = await api('/status').catch(() => null);
   if (!s) return;
@@ -1630,6 +1653,16 @@ function trocarAba(idPainel) {
 
 /* ================================================================= EVENTOS */
 function ligarEventos() {
+  $('#b-atualizar').addEventListener('click', async evento => {
+    const botao = evento.currentTarget;
+    botao.disabled = true;
+    await atualizarResultados(true);
+    botao.disabled = false;
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') atualizarResultados();
+  });
+
   $$('.aba').forEach(aba => aba.addEventListener('click', () => trocarAba(aba.dataset.painel)));
 
   $('#b-limpar').addEventListener('click', () => {
@@ -1744,6 +1777,7 @@ function conferirEstilos() {
   iniciarCaderno();
   carregarProbabilidades();
   carregarAnosMC();
+  atualizarResultados();
 })();
 
 /* ==================================================== ROLETA (página /roleta) */

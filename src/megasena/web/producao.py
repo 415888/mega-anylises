@@ -86,6 +86,8 @@ class ConfigServidor:
     max_simulacao: int = 0          # 0 = sem limite
     pesadas_simultaneas: int = 0    # 0 = sem fila
     espera_fila: float = 60.0       # segundos esperando uma vaga antes do 503
+    atualizar_sozinho: bool = False  # busca resultados novos quando alguém abre o app
+    aparelho: bool = False          # roda dentro do celular: aceita resultados do navegador
 
     @classmethod
     def do_ambiente(cls) -> "ConfigServidor":
@@ -94,4 +96,5 @@ class ConfigServidor:
             publico=config.PUBLICO,
             max_simulacao=config.MAX_SIMULACAO,
             pesadas_simultaneas=config.PESADAS_SIMULTANEAS,
+            atualizar_sozinho=config.ATUALIZAR_SOZINHO,
         )

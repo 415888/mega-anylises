@@ -83,6 +83,11 @@ PRODUCAO = os.environ.get("MEGASENA_PRODUCAO", "0") == "1"
 # servidor (Caderno, Salvos, importar planilha, trocar o motor). No app
 # público, o Caderno e os Salvos ficam guardados no aparelho de cada pessoa.
 PUBLICO = os.environ.get("MEGASENA_PUBLICO", "0") == "1"
+# 1 = o servidor busca sozinho os resultados novos (Caixa e, se ela falhar, a
+# reserva) quando alguém abre o app. Ligado na imagem Docker, onde o banco fica
+# num volume. No PC fica desligado, porque lá o megasena.db é versionado no Git
+# e mudaria sozinho; o botão "Atualizar agora" continua funcionando.
+ATUALIZAR_SOZINHO = os.environ.get("MEGASENA_ATUALIZAR", "0") == "1"
 # Limites das rotas pesadas. 0 = sem limite (padrão do app local).
 MAX_SIMULACAO = int(os.environ.get("MEGASENA_MAX_SIMULACAO", "0"))
 PESADAS_SIMULTANEAS = int(os.environ.get("MEGASENA_PESADAS_SIMULTANEAS", "0"))

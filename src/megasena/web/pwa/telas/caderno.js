@@ -1,5 +1,6 @@
 // Aba Caderno: jogos feitos, guardados no aparelho e conferidos com o banco de concursos.
 import { motor, ultimoResultado } from '../motor.js';
+import { atualizar as buscarResultados, situacaoBusca } from '../atualizacao.js';
 import { caderno } from '../local.js';
 import { e, pad, fmt, reais, dataBR, bola, avisar, carregando, lerDezenas, baixar, escolherArquivo, MESES } from '../util.js';
 
@@ -25,6 +26,7 @@ export async function render(el, app) {
   main.onclick = clique;
   main.onchange = mudanca;
   main.onsubmit = salvar;
+  window.addEventListener('ms:busca', mostrarBusca);
   const daCartela = app.anotar && app.sel.length >= 6;
   app.anotar = false;
   desenharForm();
@@ -33,6 +35,37 @@ export async function render(el, app) {
     document.getElementById('anotar').scrollIntoView();
   }
   await conferir();
+}
+
+/** Chegou resultado novo: confere de novo sem mexer no formulário. */
+export async function atualizar() {
+  if (!document.getElementById('resumo')) return;
+  await conferir();
+  await carregarConcursos(document.getElementById('conc')?.value);
+}
+
+/** Texto do prêmio de um jogo conferido. */
+function premioDoJogo(j) {
+  if (j.situacao !== 'conferido') return '';
+  if (j.premio != null) return `prêmio ${reais(j.premio)} (anotado por você)`;
+  if (j.premio_pendente) return 'prêmio ainda não divulgado';
+  return j.premio_estimado ? `prêmio ${reais(j.premio_estimado)}` : '';
+}
+
+/** Um prêmio de milhões não cabe no quadro com a letra normal. */
+const longo = (v) => (Math.abs(v ?? 0) >= 1e6 ? 'longo' : '');
+
+function linhaDaBusca() {
+  const s = situacaoBusca();
+  if (s.buscando) return 'Buscando resultados…';
+  if (s.erro) return 'Não consegui buscar resultados agora. Vale o que já está no app.';
+  if (!s.fonte) return '';
+  const hora = s.em?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return `Resultados conferidos às ${hora} ${s.fonte === 'caixa-api' ? 'com a Caixa' : 'com a fonte reserva; a Caixa não respondeu'}.`;
+}
+function mostrarBusca() {
+  const el = document.getElementById('busca');
+  if (el) el.textContent = linhaDaBusca();
 }
 
 async function conferir() {
@@ -74,21 +107,25 @@ function desenharResumo(r) {
     return 'sem concurso: anote o número para conferir';
   };
   document.getElementById('resumo').innerHTML = `
-    <div class="linha"><h2 class="h2">${filtroAno === 'todos' ? 'Todos os anos' : e(filtroAno)}</h2></div>
+    <div class="linha"><div><h2 class="h2">${filtroAno === 'todos' ? 'Todos os anos' : e(filtroAno)}</h2>
+      <p class="sub" id="busca" role="status">${e(linhaDaBusca())}</p></div>
+      <button type="button" class="chip peq" data-acao="atualizar">Atualizar agora</button></div>
     <div class="fila" role="group" aria-label="Filtrar por ano">
       ${[...anos.map(String), 'todos'].map((a) => `<button type="button" class="chip peq" data-ano="${a}" aria-pressed="${filtroAno === a}">${a === 'todos' ? 'Todos' : a}</button>`).join('')}</div>
     <div class="grade3">
       <div class="estat"><p>${reais(tot?.gasto)}</p><small>gasto</small></div>
-      <div class="estat"><p>${reais(tot?.premios)}</p><small>prêmios</small></div>
-      <div class="estat"><p style="color:${saldo < 0 ? '#9A2A1B' : 'var(--verde)'}">${saldo < 0 ? '−' : ''}${reais(Math.abs(saldo))}</p><small>saldo</small></div>
+      <div class="estat"><p class="${longo(tot?.premios)}">${reais(tot?.premios)}</p><small>prêmios</small></div>
+      <div class="estat"><p class="${longo(saldo)}" style="color:${saldo < 0 ? '#9A2A1B' : 'var(--verde)'}">${saldo < 0 ? '−' : ''}${reais(Math.abs(saldo))}</p><small>saldo</small></div>
     </div>
     ${tot ? `<p class="sub">${fmt(tot.apostas_simples)} ${tot.apostas_simples === 1 ? 'aposta simples' : 'apostas simples'}. O acaso esperava ${fmt(tot.esperado.quadra, 4)} quadras e ${fmt(tot.esperado.quina, 6)} quinas; vieram ${tot.faixas.quadra} e ${tot.faixas.quina}.</p>` : ''}
+    ${tot?.premio_pendente ? `<p class="sub"><b>${tot.premio_pendente === 1 ? '1 jogo premiado espera' : `${tot.premio_pendente} jogos premiados esperam`} o valor do prêmio.</b> A Caixa ainda não divulgou, por isso ele não entrou no saldo.</p>` : ''}
     <div class="lista">${jogos.map((j) => `
       <div class="jogo" style="flex-direction:column;align-items:stretch">
         <div class="linha"><b style="font-size:13px">${j.concurso ? `Concurso ${fmt(j.concurso)}` : 'Sem concurso'}${j.data_sorteio ? ` · ${dataBR(j.data_sorteio).slice(0, 5)}` : ''} · ${j.tipo === 'virada' ? 'Virada' : 'Comum'}</b>
           <span class="sub" style="font-size:12px">${MESES[j.mes - 1].slice(0, 3)}/${j.ano}</span></div>
         <div class="bolas esq">${(Array.isArray(j.dezenas) ? j.dezenas : String(j.dezenas).split(' ').map(Number)).map((n) => (j.acertos?.includes(n) ? bola(n, 'pp') : `<span class="bola pp vazia">${pad(n)}</span>`)).join('')}</div>
         <div class="linha"><span class="sub" style="font-size:12px">${e(situacao(j))}</span><b style="font-size:13px">${reais(j.valor)}</b></div>
+        ${premioDoJogo(j) ? `<p class="premio">${e(premioDoJogo(j))}</p>` : ''}
         ${j.observacao ? `<p class="sub" style="font-size:12px">${e(j.observacao)}</p>` : ''}
         <div class="fila"><button type="button" class="chip peq" data-editar="${e(j.idLocal)}">Editar</button>
           <button type="button" class="chip peq" data-excluir="${e(j.idLocal)}">Excluir</button></div>
@@ -163,6 +200,8 @@ const lerValor = (t) => {
   return Number.isNaN(n) ? null : n;
 };
 
+export function sair() { window.removeEventListener('ms:busca', mostrarBusca); }
+
 async function salvar(ev) {
   ev.preventDefault();
   const f = new FormData(ev.target);
@@ -208,7 +247,11 @@ async function clique(ev) {
     return;
   }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
-  if (acao === 'da-cartela') {
+  if (acao === 'atualizar') {
+    const s = await buscarResultados(true);
+    mostrarBusca();
+    avisar(s.erro ? linhaDaBusca() : 'Resultados em dia.');
+  } else if (acao === 'da-cartela') {
     const sel = ctx.sel;
     if (sel.length < 6) avisar('Marque de 6 a 20 dezenas na cartela, em Jogar.');
     else document.getElementById('dz').value = sel.map(pad).join(' ');

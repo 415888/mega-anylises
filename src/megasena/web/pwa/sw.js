@@ -13,6 +13,7 @@ const CACHE_R = `ms-r-${WEBR}`;            // o R (webR): só entra quando a pes
 
 const ARQUIVOS_CASCA = [
   './', 'app.css', 'app.js', 'util.js', 'local.js', 'motor.js', 'motor-worker.js',
+  'resultados.js', 'atualizacao.js',
   'manifest.webmanifest', 'fontes/inter.woff2', 'fontes/space-grotesk.woff2',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/apple-touch-icon.png',
   'telas/jogar.js', 'telas/buscar.js', 'telas/analise.js', 'telas/caderno.js',

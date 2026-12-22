@@ -74,14 +74,20 @@ docker compose up -d --build
 docker compose ps                         # app "healthy" e caddy "running"
 ```
 
-Abra `https://seu.dominio` no celular. Para buscar concursos novos na Caixa a cada 6 h:
+Abra `https://seu.dominio` no celular. Os resultados novos chegam sozinhos: quando alguém
+abre o site, o servidor consulta a Caixa e, se ela recusar o IP da VM, a reserva
+[guto-alves/loterias-api](https://github.com/guto-alves/loterias-api), no máximo uma vez a cada
+3 minutos. O que veio da reserva é confirmado com a Caixa assim que ela responder. Para desligar,
+use `MEGASENA_ATUALIZAR=0` no `.env`; o botão **Atualizar agora** continua valendo.
+
+Para buscar também sem ninguém abrir o site, a cada 6 h:
 
 ```bash
 docker compose --profile atualizacao up -d
 docker compose logs -f atualizador        # 403 = a Caixa recusou o IP da VM
 ```
 
-Se a Caixa recusar a VM, atualize no PC (`python run.py db atualizar`) e copie o banco:
+Se as duas fontes falharem, atualize no PC (`python run.py db atualizar`) e copie o banco:
 `scp data/megasena.db ubuntu@IP:/tmp/` e
 `docker compose cp /tmp/megasena.db app:/dados/megasena.db`.
 

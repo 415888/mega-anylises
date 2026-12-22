@@ -155,8 +155,16 @@ Um domínio próprio é opcional (**Custom domains** no projeto).
 
 ## Sorteios novos
 
-A API da Caixa só responde a acessos do Brasil, e o build da Cloudflare roda fora dele.
-Então o banco é atualizado no PC e vai pelo Git:
+**O app busca sozinho.** Ao abrir, ao voltar para o app e no botão **Atualizar agora** (Caderno e
+Dados), o celular consulta a API da Caixa e, se ela falhar, a reserva
+[guto-alves/loterias-api](https://github.com/guto-alves/loterias-api). O resultado é validado,
+guardado no aparelho (vale sem internet) e gravado no banco do motor. Se a Caixa já publicou as
+dezenas mas não os prêmios, o Caderno mostra "prêmio ainda não divulgado" e busca de novo depois.
+A CSP (`pwa_construir.py`) só libera essas duas conexões externas.
+
+**O banco publicado** continua valendo a pena atualizar de vez em quando, para quem instala o app
+começar com tudo. A API da Caixa só responde a acessos do Brasil, e o build da Cloudflare roda
+fora dele. Então o banco é atualizado no PC e vai pelo Git:
 
 ```bash
 python run.py db atualizar
@@ -172,6 +180,7 @@ vez que abrir com internet.
 |---|---|
 | `src/megasena/web/pwa/index.html`, `app.css`, `app.js` | casca, barra de baixo e folha "Mais" |
 | `src/megasena/web/pwa/telas/*.js` | uma tela por arquivo |
+| `src/megasena/web/pwa/resultados.js`, `atualizacao.js` | buscam, validam e guardam os resultados novos |
 | `src/megasena/web/pwa/motor.js` | escolhe servidor ou aparelho; as telas só falam com ele |
 | `src/megasena/web/pwa/motor-worker.js` | Pyodide + ponte ASGI para o `criar_app()` |
 | `src/megasena/web/pwa/local.js` | Caderno, Salvos e backups no aparelho |

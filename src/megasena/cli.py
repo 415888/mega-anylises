@@ -158,14 +158,25 @@ def cmd_db_importar(args) -> int:
 
 def cmd_db_atualizar(args) -> int:
     from .db.caixa import ClienteCaixa, ErroCaixa, concursos_a_buscar
+    from .db.resultados import ClienteReserva, a_confirmar, aplicar
 
     cliente = ClienteCaixa()
+    da_reserva = False
     with _abrir_banco(args) as banco:
         try:
             ultimo = cliente.ultimo()
         except ErroCaixa as exc:
-            print(f"[erro] {exc}", file=sys.stderr)
-            return 1
+            if args.conferir:   # conferir é só com a fonte oficial
+                print(f"[erro] {exc}", file=sys.stderr)
+                return 1
+            print(f"[aviso] {exc}\n[aviso] usando a reserva guto-alves/loterias-api;"
+                  " a Caixa confere na próxima vez.", file=sys.stderr)
+            cliente, da_reserva = ClienteReserva(), True
+            try:
+                ultimo = cliente.ultimo()
+            except ErroCaixa as exc2:
+                print(f"[erro] {exc2}", file=sys.stderr)
+                return 1
         print(f"Último concurso oficial: {ultimo.numero} ({ultimo.data})")
 
         alvo = min(ultimo.numero, args.ate) if args.ate else ultimo.numero
@@ -173,6 +184,8 @@ def cmd_db_atualizar(args) -> int:
             banco.numeros(), alvo, desde=args.desde, conferir=args.conferir,
             sem_conferencia=banco.concursos_sem_conferencia(),
         )
+        # Recentes sem prêmio divulgado, ou que vieram da reserva: busca de novo.
+        numeros = sorted({*numeros, *(n for n in a_confirmar(banco.caminho) if n <= alvo)})
         if not numeros:
             print("[ok] o banco já está em dia.")
             _exportar_json(banco, args)
@@ -190,7 +203,10 @@ def cmd_db_atualizar(args) -> int:
         if not registros:
             return 1
 
-        _imprimir_gravacao(banco.gravar(registros))
+        if da_reserva:
+            print(f"  gravados ........ {len(aplicar(banco.caminho, registros).gravados)}")
+        else:
+            _imprimir_gravacao(banco.gravar(registros))
         print(f"[ok] banco com {banco.total()} concursos, até o {banco.ultimo_concurso()}")
         _exportar_json(banco, args)
     return 0 if len(registros) == len(numeros) else 1

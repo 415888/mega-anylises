@@ -229,6 +229,36 @@ class PedidoConferir(BaseModel):
     jogos: list[PedidoJogoFeito] = Field(max_length=2000)
 
 
+class PremioDoApp(BaseModel):
+    faixa: int = Field(ge=1, le=3)
+    ganhadores: int = Field(ge=0)
+    premio: float = Field(ge=0)
+
+
+class ResultadoDoApp(BaseModel):
+    """Um resultado que o navegador do celular buscou na Caixa ou na reserva."""
+
+    numero: int = Field(gt=0)
+    data: date
+    dezenas: list[int] = Field(min_length=6, max_length=6)
+    fonte: Literal["caixa-api", "guto-alves"]
+    ordem: list[int] | None = Field(default=None, max_length=6)
+    acumulado: bool | None = None
+    arrecadado: float | None = Field(default=None, ge=0)
+    acumulado_proximo: float | None = Field(default=None, ge=0)
+    estimativa_proximo: float | None = Field(default=None, ge=0)
+    local: str | None = Field(default=None, max_length=200)
+    rateio: list[PremioDoApp] = Field(default_factory=list, max_length=3)
+
+
+class PedidoResultados(BaseModel):
+    resultados: list[ResultadoDoApp] = Field(max_length=200)
+
+
+class PedidoAtualizar(BaseModel):
+    manual: bool = False
+
+
 class PedidoImportarCaderno(BaseModel):
     csv: str = Field(min_length=1, max_length=2_000_000)
 
@@ -787,6 +817,42 @@ def criar_app(
         if r is None:
             raise HTTPException(404, "concurso não encontrado no banco")
         return r
+
+    # -- resultados novos ---------------------------------------------------
+    if cfg.aparelho:
+        # Só dentro do celular: num servidor, esta rota deixaria qualquer
+        # visitante gravar resultados falsos no banco de todos.
+        @app.post("/api/resultados/aplicar")
+        def aplicar_resultados(pedido: PedidoResultados) -> dict[str, Any]:
+            """Grava no banco do aparelho os resultados que o navegador buscou."""
+            from ..db import Premio, RegistroConcurso
+            from ..db.resultados import aplicar
+
+            nomes = {1: "6 acertos", 2: "5 acertos", 3: "4 acertos"}
+            try:
+                registros = [RegistroConcurso(
+                    numero=r.numero, data=r.data.isoformat(), dezenas=r.dezenas, fonte=r.fonte,
+                    ordem_sorteio=r.ordem, acumulado=r.acumulado, valor_arrecadado=r.arrecadado,
+                    valor_acumulado_proximo=r.acumulado_proximo,
+                    valor_estimado_proximo=r.estimativa_proximo, local_sorteio=r.local,
+                    rateio=[Premio(p.faixa, nomes[p.faixa], p.ganhadores, p.premio) for p in r.rateio],
+                ) for r in pedido.resultados]
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            a = aplicar(config.ARQUIVO_DB, registros, config.ARQUIVO_HISTORICO)
+            return {"gravados": a.gravados, "dispensados": a.dispensados, "ultimo": a.ultimo}
+    else:
+        from ..db.resultados import AtualizadorResultados
+
+        app.state.atualizador = AtualizadorResultados(config.ARQUIVO_DB, config.ARQUIVO_HISTORICO)
+
+        @app.post("/api/resultados/atualizar")
+        def atualizar_resultados(pedido: PedidoAtualizar) -> dict[str, Any]:
+            """O servidor busca os concursos que faltam. Sem `manual`, só consulta se a
+            atualização automática estiver ligada (MEGASENA_ATUALIZAR=1, padrão no Docker)."""
+            if not pedido.manual and not cfg.atualizar_sozinho:
+                return {"consultou": False, "gravados": [], "fonte": None, "erro": None}
+            return app.state.atualizador.atualizar(manual=pedido.manual)
 
     @app.get("/api/banco")
     def banco_resumo() -> dict[str, Any]:

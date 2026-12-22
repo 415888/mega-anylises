@@ -1,7 +1,8 @@
 // Casca do app: rotas por #hash, barra de baixo, folha "Mais" e service worker.
 import { motor } from './motor.js';
-import { cartela } from './local.js';
-import { e, compartilhar } from './util.js';
+import { caderno, cartela } from './local.js';
+import { vigiar } from './atualizacao.js';
+import { e, avisar, compartilhar } from './util.js';
 
 const TELAS = {
   jogar: () => import('./telas/jogar.js'),
@@ -94,6 +95,20 @@ tag.addEventListener('click', () => app.ir('dados'));
 
 window.addEventListener('hashchange', mostrar);
 mostrar();
+
+// -- resultados novos ------------------------------------------------------
+const avisados = new Set();
+window.addEventListener('ms:resultados', (ev) => {
+  const novos = ev.detail.numeros.filter((n) => !avisados.has(n));
+  novos.forEach((n) => avisados.add(n));
+  if (novos.length) {
+    const meus = caderno.todos().filter((j) => novos.includes(j.concurso)).length;
+    const oque = novos.length === 1 ? `Chegou o resultado do concurso ${novos[0]}.` : `Chegaram ${novos.length} resultados novos.`;
+    avisar(meus ? `${oque} Veja no Caderno ${meus === 1 ? 'o seu jogo' : `os seus ${meus} jogos`}.` : oque, 5000);
+  }
+  atual?.atualizar?.();
+});
+vigiar();
 
 // -- service worker (instalar e abrir sem internet) -------------------------
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
