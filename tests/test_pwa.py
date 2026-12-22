@@ -123,6 +123,13 @@ def test_versao_nova_recarrega_a_pagina_sem_travar_a_ativacao():
     assert "await reabrirPaginas" not in sw
 
 
+def test_erro_de_tela_abandonada_nao_cobre_a_tela_atual():
+    """Trocar de tela com o motor ainda baixando fazia o erro da anterior apagar a nova."""
+    app = (PWA / "app.js").read_text(encoding="utf-8")
+    trecho = app.split("await mod.render(main, app);")[1].split("main.innerHTML")[0]
+    assert "if (minha !== geracao) return;" in trecho
+
+
 def test_telas_nao_usam_innerhtml_com_texto_cru_de_erro():
     """Mensagens de erro passam por e() antes de ir para o HTML."""
     for arq in (PWA / "telas").glob("*.js"):

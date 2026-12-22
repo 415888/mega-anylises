@@ -58,6 +58,7 @@ async function mostrar() {
   try {
     await mod.render(main, app);
   } catch (err) {
+    if (minha !== geracao) return;   // a pessoa já foi para outra tela: não escreve por cima dela
     main.innerHTML = `<section class="card"><p class="sub">Erro: ${e(err.message)}</p></section>`;
   }
 }

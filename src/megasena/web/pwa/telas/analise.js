@@ -40,7 +40,8 @@ async function carregar() {
     if (!main.isConnected) return;
     desenharFreq(cache.get(chave));
   } catch (err) {
-    document.getElementById('freq').innerHTML = `<h2 class="h2">Frequência</h2><p class="sub">${e(err.message)}</p>`;
+    const el = document.getElementById('freq');
+    if (el) el.innerHTML = `<h2 class="h2">Frequência</h2><p class="sub">${e(err.message)}</p>`;
   }
 }
 
