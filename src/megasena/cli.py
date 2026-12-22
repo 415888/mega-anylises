@@ -252,6 +252,8 @@ def cmd_pwa_construir(args) -> int:
         argv += ["--pyodide-de", args.pyodide_de]
     if args.sem_pyodide:
         argv.append("--sem-pyodide")
+    if args.sem_r:
+        argv.append("--sem-r")
     return construir(argv)
 
 
@@ -1014,6 +1016,7 @@ def construir_parser() -> argparse.ArgumentParser:
     pc.add_argument("--banco", help="banco de concursos (padrão: data/megasena.db)")
     pc.add_argument("--pyodide-de", help="pasta com o Pyodide já baixado")
     pc.add_argument("--sem-pyodide", action="store_true", help="só as telas, sem o motor")
+    pc.add_argument("--sem-r", action="store_true", help="sem o R para o navegador (webR)")
     pc.set_defaults(func=cmd_pwa_construir)
     pwz = pws.add_parser("wasm", help="compila o kernel C++ para WebAssembly (motor C++ do celular)")
     pwz.add_argument("--wasi-sdk", help="pasta de um wasi-sdk já instalado (padrão: baixa)")

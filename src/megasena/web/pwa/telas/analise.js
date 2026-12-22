@@ -16,6 +16,7 @@ export async function render(el) {
     <section class="card" aria-label="Fonte dos dados" id="fonte"></section>
     <section class="card" aria-label="Frequência das dezenas" id="freq">${carregando('Contando as dezenas…')}</section>
     <section class="card" aria-label="Mais atrasadas" id="atraso" hidden></section>
+    <section class="card" aria-label="Conferir com o R" id="conf-r" hidden></section>
     <section class="card" aria-label="Contra o acaso" id="acaso"></section>`;
   main.onclick = clique;
   desenharFonte();
@@ -74,6 +75,69 @@ function desenharFreq(a) {
   el.innerHTML = `<div><h2 class="h2">Mais atrasadas</h2><p class="sub">Concursos desde a última vez que saíram, no período</p></div>
     <div class="grade4">${at.map((x) => `<div class="estat" style="display:flex;flex-direction:column;align-items:center;gap:4px">${bola(x.n, 'pp')}<small>${x.qtd}</small></div>`).join('')}</div>
     <p class="sub">Atraso não aumenta a chance: cada sorteio é independente.</p>`;
+  desenharR(a);
+}
+
+// ---- Conferir com o R -------------------------------------------------------------
+// No aparelho os testes saem do SciPy (Python). O botão roda o mesmo stats_tests.R do
+// PC dentro do navegador (webR) e põe os dois lado a lado: dois motores, mesma resposta.
+let ultimaAnalise = null;
+
+function desenharR(a, conteudo = '') {
+  ultimaAnalise = a;
+  const el = document.getElementById('conf-r');
+  if (a.fonte_testes === 'R') { el.hidden = true; return; }   // no PC com R, já veio do R
+  el.hidden = false;
+  el.innerHTML = `<div><h2 class="h2">Conferir com o R</h2>
+      <p class="sub">Roda os mesmos testes de hipótese no R, dentro do navegador, e compara com o Python.
+      Na primeira vez baixa uns 20 MB; depois funciona sem internet.</p></div>
+    <button type="button" class="btn o largo" data-acao="r">Conferir com o R</button>
+    <div id="res-r">${conteudo}</div>`;
+}
+
+const LINHAS_R = [
+  ['Qui-quadrado (uniforme), p', 'chi2_p'],
+  ['Shapiro-Wilk, p', 'shapiro_p'],
+  ['Kolmogorov-Smirnov, p', 'ks_p'],
+  ['Anderson-Darling, estatística', 'anderson_stat'],
+];
+
+function num(v, casas = 4) {
+  return typeof v === 'number' && Number.isFinite(v) ? fmt(v, casas) : '—';
+}
+
+function htmlR(r, py, segundos) {
+  const linhas = LINHAS_R.map(([nome, pv]) => `<tr><td>${e(nome)}</td>
+    <td class="n">${num(r[pv])}</td><td class="n">${num(py[pv])}</td></tr>`).join('');
+  const sig = r.dezenas_significativas ?? [];
+  return `<table class="tabela"><thead><tr><th>Teste</th><th class="n">R</th><th class="n">Python</th></tr></thead>
+      <tbody>${linhas}</tbody></table>
+    <p class="sub">Estatística do qui-quadrado: R ${num(r.chi2_stat, 2)} · Python ${num(py.chi2_stat, 2)}.
+      Entropia ${num(r.entropia, 4)} de ${num(r.entropia_maxima, 4)} bits · Gini ${num(r.indice_gini, 4)}.</p>
+    <div class="alerta ${sig.length ? 'parcial' : 'ok'}"><b>${sig.length
+      ? `${sig.length} ${sig.length === 1 ? 'dezena saiu' : 'dezenas saíram'} fora do esperado (binomial, Holm)`
+      : 'Nenhuma dezena fora do acaso (binomial com correção de Holm)'}</b></div>
+    <p class="sub">O Kolmogorov-Smirnov pode diferir um pouco: cada motor estima a normal de um jeito.
+      R ${e(r.versao_r ?? '')} no navegador, ${fmt(segundos, 1)} s.</p>`;
+}
+
+async function conferirComR() {
+  const alvo = document.getElementById('res-r');
+  const a = ultimaAnalise;
+  if (!alvo || !a) return;
+  const t0 = performance.now();
+  const aviso = (texto) => { const el = document.getElementById('res-r'); if (el) el.innerHTML = carregando(texto); };
+  aviso('Preparando o R…');
+  try {
+    const { testesNoR } = await import('../r-aparelho.js');
+    const freq = [...a.frequencias].sort((x, y) => x.n - y.n).map((x) => x.qtd);
+    const r = await testesNoR(freq, a.total_sorteios, aviso);
+    if (!main.isConnected || ultimaAnalise !== a) return;
+    document.getElementById('res-r').innerHTML = htmlR(r, a.estatisticas, (performance.now() - t0) / 1000);
+  } catch (err) {
+    const el = document.getElementById('res-r');
+    if (el) el.innerHTML = `<div class="alerta erro">${e(err.message)}</div>`;
+  }
 }
 
 function desenharAcaso(conteudo = '', bayes = '') {
@@ -129,7 +193,9 @@ async function clique(ev) {
     return;
   }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
-  if (acao === 'inferencia') {
+  if (acao === 'r') {
+    conferirComR();
+  } else if (acao === 'inferencia') {
     const alvo = document.getElementById('res-inf');
     alvo.innerHTML = carregando(`Simulando ${fmt(opc.sims)} históricos… no celular leva de 10 s a 1 min.`);
     try {

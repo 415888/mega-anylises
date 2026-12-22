@@ -42,6 +42,7 @@ vai até 500.000 jogos.
 | Banco de concursos + histórico | ~1,5 MB |
 | Kernel C++ em WebAssembly (`motor/megasena_kernel.wasm`) | ~0,34 MB |
 | Pyodide 314.0.8 + NumPy, FastAPI, Pydantic, SciPy | ~31 MB |
+| R (webR 0.6.1, pasta `r/`), só se a pessoa tocar "Conferir com o R" | ~23 MB |
 
 Medido no Chromium de um PC (4 núcleos): o motor fica pronto em ~5 s na primeira vez,
 simular 100.000 jogos leva ~11 s, o teste contra o acaso com 300 históricos ~17 s e o
@@ -64,7 +65,26 @@ Medido no Chromium (perfil Pixel 7, 4 núcleos):
 | Simular 500.000 jogos | ~34 s | ~0,15 s |
 | Combinar 14 dezenas (3.003 jogos) | ~0,26 s | ~0,02 s |
 
-Julia e R não têm versão estável para o navegador: no celular aparecem como "só no PC".
+A Julia ainda não tem versão estável para o navegador: no celular aparece como "só no PC".
+
+### R sob demanda (webR)
+
+Na aba Análise, o botão **Conferir com o R** roda o mesmo `native/r/stats_tests.R` do PC
+dentro do navegador, com o [webR](https://docs.r-wasm.org/webr/) 0.6.1 (R 4.6), e mostra o
+resultado ao lado do Python (SciPy): qui-quadrado, Shapiro-Wilk, Kolmogorov-Smirnov,
+Anderson-Darling (pacote `nortest`), entropia, Gini e binomial por dezena com correção de
+Holm. Nada do R é baixado na instalação; na primeira vez que a pessoa toca o botão vêm
+uns 23 MB (o `R.wasm` tem 18,6 MB), que ficam no cache `ms-r-0.6.1` e depois funcionam
+sem internet. Medido no Chromium (perfil Pixel 7): ~4 s na primeira vez, ~0,1 s depois.
+
+- O `pwa construir` baixa o webR do GitHub (release v0.6.1) e os pacotes `jsonlite` e
+  `nortest` do repositório oficial do webR, todos conferidos pelo sha256, e copia só o
+  que os testes usam (sem fontes, mapas, ajuda nem documentação). `--sem-r` deixa o R de fora.
+- O script lê o pedido de stdin e chama `quit()`; no navegador, `r-aparelho.js` troca
+  `file("stdin")` por um arquivo em memória e `quit` por nada, sem mudar o script.
+- O webR chama JavaScript por `eval`, então só `/r/webr/webr-worker.js` recebe uma política
+  de segurança com `'unsafe-eval'` (no `_headers`). A página continua sem ela.
+- O KS pode diferir um pouco: o R estima o desvio padrão com n−1 e o SciPy com n.
 
 **Quem mexe no kernel C++ recompila o .wasm** e faz commit de `native/wasm/`:
 

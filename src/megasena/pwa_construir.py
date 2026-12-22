@@ -10,6 +10,9 @@ O site sai com tudo de que o celular precisa para calcular sozinho:
     motor/dados/                     megasena.db e historico_oficial.json
     motor/megasena_kernel.wasm       o kernel C++ em WebAssembly (python run.py pwa wasm)
     pyodide/                         Python para WebAssembly e só os pacotes usados
+    r/                               o R para WebAssembly (webR), os pacotes jsonlite e
+                                     nortest e native/r/stats_tests.R. Só é baixado
+                                     no celular quando a pessoa toca "Conferir com o R"
     _headers                         cabeçalhos para a Cloudflare Pages
 
 O Pyodide vem do npm (núcleo) e do CDN jsDelivr (pacotes), conferidos pelo
@@ -51,6 +54,21 @@ URL_PUBLICA = "https://mega-anylises-app.wendler-engineer.workers.dev/"
 PACOTES_INICIO = ("numpy", "fastapi", "pydantic")
 PACOTES_DEPOIS = ("scipy",)
 
+# R no navegador (webR), baixado do GitHub e conferido pelo sha256. Os pacotes R vêm
+# do repositório oficial do webR, já compilados para WebAssembly.
+WEBR_VERSAO = "0.6.1"
+URL_WEBR = "https://github.com/r-wasm/webr/releases/download/v{v}/webr-{v}.tar.gz"
+SHA_WEBR = "4835b6fe8b7955774a20b97313bb2e64bec28bc2c15ef15a63502be25b9def70"
+URL_PACOTE_R = "https://repo.r-wasm.org/bin/emscripten/contrib/4.6/{arquivo}"
+PACOTES_R = {   # arquivo -> sha256
+    "jsonlite_2.0.0.tgz": "35df0622339690661adc69521caab76a7b54e3a2f39b4b0d53832d2be3ccd5ea",
+    "nortest_1.0-4.tgz": "12499387c15e0ff0774e990a5bbcb510a00545c67a60c6481fbd18aae8c65c36",
+}
+# Do webR só vai o que roda testes de hipótese: sem a página de exemplo, os mapas de
+# depuração, as fontes e dados de mapas (gráficos e GIS) nem a ajuda e a documentação.
+FORA_DO_WEBR = ("index.html", "repl.", "assets/", ".map", "vfs/usr/share/",
+                "/help.", "/html.", "/demo.", "/doc.")
+
 # Partes do pacote que o celular não usa.
 FORA_DO_ZIP = ("ui", "web/static", "web/pwa", "__pycache__")
 LIMITE_ARQUIVO = 25 * 1024 * 1024   # limite por arquivo da Cloudflare Pages
@@ -77,6 +95,15 @@ CABECALHOS = """\
 
 /pyodide/*
   Cache-Control: public, max-age=31536000, immutable
+
+/r/webr/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# O worker do webR (o R em WebAssembly) chama JavaScript por eval: troca a política só
+# nele. A página e o resto do site continuam sem 'unsafe-eval'.
+/r/webr/webr-worker.js
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; connect-src 'self'; object-src 'none'
 """
 
 
@@ -147,6 +174,51 @@ def _nucleo_pyodide(origem: Path | None, log) -> dict[str, bytes]:
     return arquivos
 
 
+def _conferido(dados: bytes, sha: str, nome: str) -> bytes:
+    if _sha256(dados) != sha:
+        raise ErroConstrucao(f"sha256 não confere: {nome}")
+    return dados
+
+
+def _arquivo_em_cache(nome: str, url: str, sha: str, log) -> bytes:
+    pasta = _cache_dir().parent / f"webr-{WEBR_VERSAO}"
+    pasta.mkdir(parents=True, exist_ok=True)
+    cache = pasta / nome
+    if cache.exists() and _sha256(cache.read_bytes()) == sha:
+        return cache.read_bytes()
+    log(f"baixando {nome}…")
+    dados = _conferido(_baixar(url), sha, nome)
+    cache.write_bytes(dados)
+    return dados
+
+
+def copiar_r(destino: Path, log) -> int:
+    """webR + pacotes + stats_tests.R em destino/ (a pasta r/ do site). Devolve os bytes."""
+    tgz = _arquivo_em_cache(f"webr-{WEBR_VERSAO}.tar.gz", URL_WEBR.format(v=WEBR_VERSAO), SHA_WEBR, log)
+    total = 0
+    prefixo = f"webr-{WEBR_VERSAO}/"
+    with tarfile.open(fileobj=io.BytesIO(tgz), mode="r:gz") as tar:
+        for membro in tar.getmembers():
+            nome = membro.name.removeprefix(prefixo)
+            if not membro.isfile() or nome == membro.name or any(x in nome for x in FORA_DO_WEBR):
+                continue
+            if nome.startswith("/") or ".." in Path(nome).parts:
+                raise ErroConstrucao(f"caminho suspeito no pacote do webR: {membro.name}")
+            alvo = destino / "webr" / nome
+            alvo.parent.mkdir(parents=True, exist_ok=True)
+            dados = tar.extractfile(membro).read()
+            alvo.write_bytes(dados)
+            total += len(dados)
+    (destino / "pacotes").mkdir(parents=True, exist_ok=True)
+    for arquivo, sha in PACOTES_R.items():
+        dados = _arquivo_em_cache(arquivo, URL_PACOTE_R.format(arquivo=arquivo), sha, log)
+        (destino / "pacotes" / arquivo).write_bytes(dados)
+        total += len(dados)
+    script = RAIZ / "native" / "r" / "stats_tests.R"
+    shutil.copyfile(script, destino / "stats_tests.R")
+    return total + script.stat().st_size
+
+
 def _roda(lock_pkg: dict, origem: Path | None, log) -> bytes:
     arquivo = lock_pkg["file_name"]
     if origem and (origem / arquivo).exists():
@@ -207,7 +279,7 @@ def dados_do_banco(banco: Path, destino: Path) -> list[str]:
 
 
 def construir(saida: Path, banco: Path, pyodide_de: Path | None = None,
-              sem_pyodide: bool = False, log=print) -> dict:
+              sem_pyodide: bool = False, log=print, sem_r: bool = False) -> dict:
     saida = Path(saida).resolve()
     if saida == RAIZ or saida in RAIZ.parents or saida == PACOTE:
         raise ErroConstrucao(f"pasta de saída perigosa: {saida}")
@@ -268,11 +340,18 @@ def construir(saida: Path, banco: Path, pyodide_de: Path | None = None,
             (pasta / pacotes[nome]["file_name"]).write_bytes(dados)
             total_pyodide += len(dados)
 
+    total_r = 0
+    if not sem_pyodide and not sem_r:
+        log(f"copiando o R para o navegador (webR {WEBR_VERSAO})…")
+        total_r = copiar_r(saida / "r", log)
+
     # Versão = hash do que muda o comportamento do app.
     h = hashlib.sha256(codigo)
     h.update((motor / "dados" / "megasena.db").read_bytes())
     if kernel_cpp:
         h.update((saida / kernel_cpp).read_bytes())
+    if total_r:
+        h.update((saida / "r" / "stats_tests.R").read_bytes())
     for arq in sorted(PWA.rglob("*")):
         if arq.is_file():
             h.update(arq.read_bytes())
@@ -286,13 +365,15 @@ def construir(saida: Path, banco: Path, pyodide_de: Path | None = None,
         "pacotes_depois": depois,
         "dados": nomes_dados,
         "kernel_cpp": kernel_cpp,
+        "r": ({"webr": WEBR_VERSAO, "pacotes": sorted(PACOTES_R)} if total_r else None),
         "criado": datetime.now().isoformat(timespec="seconds"),
     }
     (motor / "versao.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
 
     sw = saida / "sw.js"
     sw.write_text(sw.read_text(encoding="utf-8")
-                  .replace("__VERSAO__", versao).replace("__PYODIDE__", PYODIDE_VERSAO), encoding="utf-8")
+                  .replace("__VERSAO__", versao).replace("__PYODIDE__", PYODIDE_VERSAO)
+                  .replace("__WEBR__", WEBR_VERSAO), encoding="utf-8")
     (saida / "_headers").write_text(CABECALHOS, encoding="utf-8")
 
     grandes = [p for p in saida.rglob("*") if p.is_file() and p.stat().st_size > LIMITE_ARQUIVO]
@@ -303,6 +384,7 @@ def construir(saida: Path, banco: Path, pyodide_de: Path | None = None,
     info["arquivos"] = len(arquivos)
     info["megabytes"] = round(sum(p.stat().st_size for p in arquivos) / 1048576, 1)
     info["megabytes_pyodide"] = round(total_pyodide / 1048576, 1)
+    info["megabytes_r"] = round(total_r / 1048576, 1)
     info["saida"] = str(saida)
     return info
 
@@ -318,16 +400,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--banco", default=str(config.ARQUIVO_DB), help="banco de concursos (padrão: data/megasena.db)")
     p.add_argument("--pyodide-de", help="pasta com o Pyodide já baixado (núcleo e .whl)")
     p.add_argument("--sem-pyodide", action="store_true", help="não copia o Pyodide (só para testar as telas)")
+    p.add_argument("--sem-r", action="store_true", help="não copia o R (webR) para o navegador")
     a = p.parse_args(argv)
     try:
         info = construir(Path(a.saida), Path(a.banco), Path(a.pyodide_de) if a.pyodide_de else None,
-                         a.sem_pyodide)
+                         a.sem_pyodide, sem_r=a.sem_r)
     except (ErroConstrucao, OSError) as exc:
         print(f"erro: {exc}")
         return 1
     print(f"pronto: {info['saida']}")
     print(f"  versão {info['versao']} · {info['arquivos']} arquivos · {info['megabytes']} MB"
-          f" (Pyodide {info['pyodide']}: {info['megabytes_pyodide']} MB)")
+          f" (Pyodide {info['pyodide']}: {info['megabytes_pyodide']} MB;"
+          f" R, baixado só sob demanda: {info['megabytes_r']} MB)")
     return 0
 
 

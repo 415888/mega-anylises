@@ -1,5 +1,5 @@
 /* Service worker: guarda o app no aparelho para abrir sem internet.
- * `python run.py pwa construir` troca __VERSAO__ e __PYODIDE__ ao montar o site;
+ * `python run.py pwa construir` troca __VERSAO__, __PYODIDE__ e __WEBR__ ao montar o site;
  * sem a troca (app servido pelo `run.py web`), vale "rede primeiro". */
 'use strict';
 
@@ -8,6 +8,8 @@ const PYODIDE = '__PYODIDE__';
 const DEV = VERSAO.startsWith('__');
 const CASCA = `ms-casca-${VERSAO}`;
 const PESADOS = `ms-pyodide-${PYODIDE}`;   // não muda a cada publicação
+const WEBR = '__WEBR__';
+const CACHE_R = `ms-r-${WEBR}`;            // o R (webR): só entra quando a pessoa usa
 
 const ARQUIVOS_CASCA = [
   './', 'app.css', 'app.js', 'util.js', 'local.js', 'motor.js', 'motor-worker.js',
@@ -15,6 +17,7 @@ const ARQUIVOS_CASCA = [
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/apple-touch-icon.png',
   'telas/jogar.js', 'telas/buscar.js', 'telas/analise.js', 'telas/caderno.js',
   'telas/roleta.js', 'telas/salvos.js', 'telas/dados.js', 'telas/privacidade.js',
+  'r-aparelho.js',
 ];
 
 self.addEventListener('install', (ev) => {
@@ -24,7 +27,7 @@ self.addEventListener('install', (ev) => {
 
 self.addEventListener('activate', (ev) => {
   ev.waitUntil((async () => {
-    const manter = new Set([CASCA, PESADOS]);
+    const manter = new Set([CASCA, PESADOS, CACHE_R]);
     for (const nome of await caches.keys()) {
       if (nome.startsWith('ms-') && !manter.has(nome)) await caches.delete(nome);
     }
@@ -83,6 +86,7 @@ self.addEventListener('fetch', (ev) => {
   const rel = url.pathname.slice(escopo.length);
   if (DEV) { ev.respondWith(primeiroRede(req, 'ms-dev')); return; }
   if (rel.startsWith('pyodide/')) { ev.respondWith(primeiroCache(req, PESADOS)); return; }
+  if (rel.startsWith('r/')) { ev.respondWith(primeiroCache(req, CACHE_R)); return; }
   if (rel === 'motor/versao.json') { ev.respondWith(primeiroRede(req, CASCA)); return; }
   if (req.mode === 'navigate') {
     ev.respondWith(paginaDoApp(CASCA).then((r) => r || fetch(req)));

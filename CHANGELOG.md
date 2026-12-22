@@ -25,6 +25,9 @@ Todas as mudanças relevantes do projeto. O formato segue o
 - Tela Privacidade e avisos (18+, sem vínculo com a Caixa).
 
 ### App no celular (PWA)
+- R no celular, sob demanda: o botão **Conferir com o R** na Análise roda o mesmo
+  `native/r/stats_tests.R` no navegador (webR 0.6.1, R 4.6) e compara com o Python. Só baixa
+  (~23 MB) quando a pessoa toca; depois funciona sem internet. `pwa construir --sem-r` deixa de fora.
 - Motor C++ no celular: o kernel C++ compilado para WebAssembly (`python run.py pwa wasm`,
   arquivo em `native/wasm/`) faz a enumeração e o Monte Carlo no aparelho. Simular
   500.000 jogos caiu de ~34 s (Python) para ~0,15 s. Os testes de paridade conferem o
