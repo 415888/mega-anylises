@@ -160,3 +160,6 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .aviso{animation-name:subir-x}
 @keyframes subir-x{from{transform:translate(-50%,12px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.premio{margin:0;font-size:13px;font-weight:700;color:var(--verde)}
+.estat p{overflow-wrap:anywhere}
+.estat p.longo{font-size:12px}

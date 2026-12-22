@@ -7,7 +7,10 @@ export async function render(main) {
       <p class="sub">O app não tem conta, anúncios, cookies nem ferramenta de rastreio. Caderno, Salvos e a cartela marcada
         ficam gravados só neste navegador, e os cálculos rodam aqui. Quem publica o app não recebe esses dados.</p>
       <p class="sub">O site é hospedado na Cloudflare, que recebe os dados técnicos de qualquer acesso, como endereço IP e tipo de navegador,
-        para entregar as páginas e proteger o serviço.</p></section>
+        para entregar as páginas e proteger o serviço.</p>
+      <p class="sub">Para trazer os resultados novos, o app consulta a Caixa e, se ela não responder, o projeto público
+        <a href="https://github.com/guto-alves/loterias-api" rel="noopener" target="_blank">guto-alves/loterias-api</a>.
+        Eles recebem o seu endereço IP e o número do concurso pedido, nunca os seus jogos.</p></section>
     <section class="card"><h2 class="h2">Como apagar ou guardar</h2>
       <p class="sub">Para apagar tudo, limpe os dados deste site no navegador ou desinstale o app. Não há cópia em outro lugar:
         exporte um backup em <a href="#/caderno">Caderno</a> ou <a href="#/salvos">Salvos</a> antes.</p></section>

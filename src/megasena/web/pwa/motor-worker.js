@@ -47,7 +47,7 @@ _fdu.run_in_threadpool = _direto
 from megasena.web.api import criar_app
 from megasena.web.producao import ConfigServidor
 APP = criar_app(servidor=ConfigServidor(
-    producao=True, publico=True,
+    producao=True, publico=True, aparelho=True,
     max_simulacao=int(os.environ["MEGASENA_MAX_SIMULACAO"]), pesadas_simultaneas=0))
 
 async def chamar(metodo, caminho, corpo):

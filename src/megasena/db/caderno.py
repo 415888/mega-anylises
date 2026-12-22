@@ -364,6 +364,7 @@ def _conferir_jogo(j: dict[str, Any], base: _Concursos) -> dict[str, Any]:
         "acertos": [],
         "faixas": {"sena": 0, "quina": 0, "quadra": 0},
         "premio_estimado": None,
+        "premio_pendente": False,   # acertou, mas a Caixa ainda não publicou o rateio
         "esperado": esperado_acaso(n),
     }
     if concurso is not None:
@@ -380,7 +381,8 @@ def _conferir_jogo(j: dict[str, Any], base: _Concursos) -> dict[str, Any]:
             else:
                 premio = 0.0
             item.update(situacao="conferido", resultado=bolas, data_sorteio=data,
-                        acertos=acertos, faixas=fx, premio_estimado=premio)
+                        acertos=acertos, faixas=fx, premio_estimado=premio,
+                        premio_pendente=premio is None and j["premio"] is None)
         else:
             item["situacao"] = "aguardando"
     item["premio_considerado"] = (j["premio"] if j["premio"] is not None
@@ -394,7 +396,7 @@ def _resumir(jogos: list[dict[str, Any]], chave) -> list[dict[str, Any]]:
         k = chave(j)
         g = grupos.setdefault(k, {
             "jogos": 0, "virada": 0, "apostas_simples": 0, "gasto": 0.0,
-            "sem_valor": 0, "premios": 0.0, "conferido": 0, "aguardando": 0,
+            "sem_valor": 0, "premios": 0.0, "premio_pendente": 0, "conferido": 0, "aguardando": 0,
             "sem_concurso": 0, "max_acertos": None,
             "faixas": {"sena": 0, "quina": 0, "quadra": 0},
             "esperado": {"sena": 0.0, "quina": 0.0, "quadra": 0.0},
@@ -411,6 +413,7 @@ def _resumir(jogos: list[dict[str, Any]], chave) -> list[dict[str, Any]]:
         else:
             g["gasto"] += j["valor"]
         g["premios"] += j["premio_considerado"] or 0.0
+        g["premio_pendente"] += j["premio_pendente"]
         g[j["situacao"]] += 1
         if j["situacao"] == "conferido":
             qtd = len(j["acertos"])

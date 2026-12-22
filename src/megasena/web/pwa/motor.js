@@ -7,7 +7,11 @@
 //     dentro do celular, com o Pyodide num Web Worker (motor-worker.js).
 // Para forçar o modo do aparelho num PC: acrescente ?motor=aparelho ao endereço.
 
+import { guardados, dispensar, paraTela } from './resultados.js';
+
 const ouvintes = new Set();
+let resolverModo;
+const modoDefinido = new Promise((r) => { resolverModo = r; });
 let worker = null;
 let seq = 0;
 const pendentes = new Map();
@@ -71,11 +75,16 @@ function iniciarWorker() {
 const iniciar = (async () => {
   if (await temServidor()) {
     avisarOuvintes({ modo: 'servidor', pronto: true, texto: 'Servidor local', frac: 1 });
+    resolverModo('servidor');
     return;
   }
   avisarOuvintes({ modo: 'aparelho', texto: 'Preparando o motor no aparelho…', frac: 0.02 });
+  resolverModo('aparelho');
   await esperarServiceWorker();
   await iniciarWorker();
+  // O banco vem da versão publicada: recoloca o que o aparelho já tinha buscado.
+  const lista = guardados();
+  if (lista.length) await aplicar(lista).catch(() => { /* segue com o banco da versão */ });
 })();
 iniciar.catch(() => { /* o erro fica em estado.erro e aparece nas telas */ });
 
@@ -87,6 +96,24 @@ function erroDaResposta(status, corpo) {
   const err = new Error(msg);
   err.status = status;
   return err;
+}
+
+function chamarWorker(metodo, caminho, corpo) {
+  const id = ++seq;
+  return new Promise((resolve, reject) => {
+    pendentes.set(id, { resolve, reject });
+    worker.postMessage({ tipo: 'chamar', id, metodo, caminho,
+      corpo: corpo === undefined ? null : JSON.stringify(corpo) });
+  });
+}
+
+/** Grava no banco do aparelho os resultados que o navegador buscou. */
+async function aplicar(resultados) {
+  const { status, texto } = await chamarWorker('POST', '/api/resultados/aplicar', { resultados });
+  const r = JSON.parse(texto);
+  if (status >= 400) throw erroDaResposta(status, r);
+  dispensar(r.dispensados);
+  return r;
 }
 
 async function chamar(metodo, caminho, corpo) {
@@ -101,12 +128,7 @@ async function chamar(metodo, caminho, corpo) {
     status = r.status;
     texto = await r.text();
   } else {
-    const id = ++seq;
-    ({ status, texto } = await new Promise((resolve, reject) => {
-      pendentes.set(id, { resolve, reject });
-      worker.postMessage({ tipo: 'chamar', id, metodo, caminho,
-        corpo: corpo === undefined ? null : JSON.stringify(corpo) });
-    }));
+    ({ status, texto } = await chamarWorker(metodo, caminho, corpo));
   }
   let dados = null;
   try { dados = texto ? JSON.parse(texto) : null; } catch { dados = { detail: texto }; }
@@ -118,26 +140,46 @@ export const motor = {
   get: (caminho) => chamar('GET', caminho),
   post: (caminho, corpo) => chamar('POST', caminho, corpo ?? {}),
   pronto: iniciar,
+  modo: modoDefinido,
+  ultimoDaVersao: async () => (await daVersao())?.numero ?? null,
+  aplicarResultados: async (lista) => { await iniciar; return aplicar(lista); },
   estado: () => estado,
   /** Recebe o estado (modo, pronto, texto, frac, erro) a cada mudança. */
   ouvir(f) { ouvintes.add(f); f(estado); return () => ouvintes.delete(f); },
 };
 
-/** Último concurso sem esperar o motor: o site publicado traz motor/inicio.json pronto. */
+/** Último concurso que veio com a versão publicada (motor/inicio.json); null no servidor. */
+let versao = null;
+function daVersao() {
+  versao ??= (async () => {
+    if (await modoDefinido === 'servidor') return null;
+    try {
+      const r = await fetch(new URL('motor/inicio.json', import.meta.url));
+      const j = r.ok ? await r.json() : null;
+      return j?.resultado?.numero ? j.resultado : null;
+    } catch { return null; }
+  })();
+  return versao;
+}
+
+/** Último concurso sem esperar o motor: o da versão publicada ou um mais novo que o
+ *  aparelho já buscou. */
 let rapido = null;
 export function ultimoResultado() {
   rapido ??= (async () => {
-    if (!estado.pronto) {
-      try {
-        const r = await fetch(new URL('motor/inicio.json', import.meta.url));
-        const j = r.ok ? await r.json() : null;
-        if (j?.resultado?.numero) return j.resultado;
-      } catch { /* sem o arquivo (servidor local): pergunta ao motor */ }
-    }
-    return getMemo('/api/resultado');
+    const base = await daVersao();
+    if (!base) return getMemo('/api/resultado');
+    const meu = guardados().at(-1);
+    return meu && meu.numero >= base.numero ? paraTela(meu) : base;
   })();
   rapido.catch(() => { rapido = null; });
   return rapido;
+}
+
+/** Chegou resultado novo: o que dependia do banco precisa ser pedido de novo. */
+export function esquecerRespostas() {
+  rapido = null;
+  memo.clear();
 }
 
 // Respostas que só dependem do banco: guardadas enquanto o app está aberto.

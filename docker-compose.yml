@@ -4,7 +4,7 @@
 #   cp .env.exemplo .env        # preencha o domínio e os limites
 #   docker compose up -d --build
 #   docker compose --profile backup up -d        # liga o backup contínuo
-#   docker compose --profile atualizacao up -d   # busca concursos novos na Caixa
+#   docker compose --profile atualizacao up -d   # busca concursos novos a cada 6 h
 #
 # Detalhes em docs/SERVIDOR.md. No PC, para testar sem domínio:
 #   docker compose up --build app     e abra http://localhost:8000
@@ -38,9 +38,9 @@ services:
       - caddy_dados:/data
       - caddy_config:/config
 
-  # Busca na Caixa os concursos que faltam a cada 6 horas. A API da Caixa só
-  # responde a acessos do Brasil: use num servidor brasileiro (ex.: Oracle em
-  # São Paulo). Fora do Brasil ela devolve 403 e o app segue com o banco atual.
+  # Opcional: o app já busca os concursos novos quando alguém abre o site
+  # (MEGASENA_ATUALIZAR=1). Este serviço busca a cada 6 horas mesmo sem visitas.
+  # A API da Caixa só responde a acessos do Brasil; fora dele vale a reserva.
   atualizador:
     image: megasena:local
     profiles: [atualizacao]

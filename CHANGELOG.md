@@ -6,6 +6,14 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Conferência automática
+- O app do celular busca os resultados novos sozinho (Caixa e, se ela falhar, a reserva
+  guto-alves/loterias-api), guarda no aparelho e confere o Caderno. Botão **Atualizar agora**.
+- No site do Docker, quem busca é o servidor (`MEGASENA_ATUALIZAR=1`, padrão da imagem).
+- O Caderno mostra o prêmio de cada jogo e avisa "prêmio ainda não divulgado" enquanto a Caixa
+  não publica o rateio, em vez de R$ 0,00.
+- `db atualizar` usa a reserva quando a Caixa não responde.
+
 ### Interface web
 - Nova aba **Caderno**: anota os jogos feitos e pagos por mês e ano, com tipo de concurso
   (comum ou Mega da Virada), confere cada jogo com o resultado (inclusive apostas de 7 a 20

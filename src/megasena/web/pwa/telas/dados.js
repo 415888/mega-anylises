@@ -1,7 +1,8 @@
 // Dados & motores: tamanho do banco, de onde vêm os cálculos e o espaço usado no aparelho.
 import { motor } from '../motor.js';
+import { atualizar as buscarResultados } from '../atualizacao.js';
 import { caderno, salvos } from '../local.js';
-import { e, fmt, dataBR, carregando } from '../util.js';
+import { e, fmt, dataBR, carregando, avisar } from '../util.js';
 
 export const titulo = 'Dados';
 
@@ -17,21 +18,41 @@ export async function render(el) {
     <section class="card"><p class="sub">Sorteios independentes: nenhuma análise prevê o próximo resultado. Chance de sena: 1 em 50.063.860 por bilhete.</p></section>`;
   parar = motor.ouvir(desenharMotor);
   desenharAparelho();
+  main.onclick = clique;
+  await desenharBanco();
+  await desenharMotores();
+}
+
+export async function atualizar() { if (document.getElementById('banco')) await desenharBanco(); }
+
+async function clique(ev) {
+  const botao = ev.target.closest('[data-acao="atualizar"]');
+  if (!botao) return;
+  botao.textContent = 'Buscando…';
+  const s = await buscarResultados(true);
+  botao.textContent = 'Atualizar agora';
+  avisar(s.erro ? `Não consegui buscar: ${s.erro}` : 'Resultados em dia.');
+}
+
+async function desenharBanco() {
   try {
     const { banco: b } = await motor.get('/api/banco');
     if (!main.isConnected) return;
     document.getElementById('banco').innerHTML = b ? `
-      <div><h2 class="h2">Banco de concursos</h2><p class="sub">Resultados oficiais da Caixa, que vêm junto com o app.</p></div>
+      <div><h2 class="h2">Banco de concursos</h2><p class="sub">Resultados oficiais da Caixa. Os sorteios novos chegam sozinhos quando você abre o app com internet.</p></div>
       <div class="lv"><span>Sorteios no banco</span><b>${fmt(b.total)}</b></div>
       <div class="lv"><span>Último concurso</span><b>${fmt(b.ultimo)} · ${dataBR(b.data_ultimo)}</b></div>
       <div class="lv"><span>Sorteios em ${b.ano}</span><b>${fmt(b.sorteios_no_ano)}</b></div>
       <div class="lv"><span>Conferidos com a Caixa</span><b>${b.total ? fmt((b.da_caixa / b.total) * 100, 0) : 0}%</b></div>
       ${b.faltando ? `<div class="lv"><span>Concursos faltando</span><b>${fmt(b.faltando)}</b></div>` : ''}
-      <p class="sub">Para incluir sorteios novos, quem publica o app roda <code>python run.py db atualizar</code> no PC (a API da Caixa só responde no Brasil) e publica de novo.</p>`
+      <button type="button" class="btn o" data-acao="atualizar">Atualizar agora</button>`
       : '<h2 class="h2">Banco de concursos</h2><p class="sub">Banco vazio.</p>';
   } catch (err) {
     document.getElementById('banco').innerHTML = `<h2 class="h2">Banco de concursos</h2><p class="sub">${e(err.message)}</p>`;
   }
+}
+
+async function desenharMotores() {
   try {
     const s = await motor.get('/api/status');
     if (!main.isConnected) return;

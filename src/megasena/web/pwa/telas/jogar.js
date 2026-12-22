@@ -36,6 +36,13 @@ export async function render(el, app) {
   atualizarAlerta();
 }
 
+/** Chegou resultado novo: refaz o que depende do último concurso, sem mexer na seleção. */
+export function atualizar() {
+  if (!document.getElementById('proximo')) return;
+  carregarBase();
+  atualizarAlerta();
+}
+
 async function carregarBase() {
   try {
     ultimo = await ultimoResultado();
@@ -199,7 +206,7 @@ function desenharUltimo() {
     ${bolas(ultimo.dezenas, '', '')}
     ${ultimo.rateio?.length ? `<table class="tabela"><thead><tr><th>Faixa</th><th class="n">Ganhadores</th><th class="n">Prêmio</th></tr></thead><tbody>
       ${ultimo.rateio.map((r) => `<tr><td>${e(nomes[r.faixa] || r.faixa)}</td><td class="n">${fmt(r.ganhadores)}</td><td class="n">${r.ganhadores ? reais(r.premio) : '—'}</td></tr>`).join('')}
-    </tbody></table>` : ''}
+    </tbody></table>` : '<p class="sub">A Caixa ainda não divulgou os prêmios deste concurso.</p>'}
     <div class="grade2"><button type="button" class="btn o" data-acao="conferir-ultimo">Conferir a cartela</button>
       <a class="btn o" href="#/caderno">Caderno</a></div>`;
 }

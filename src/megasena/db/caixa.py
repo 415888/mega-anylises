@@ -41,7 +41,7 @@ def _numero(valor: Any) -> float | None:
     return float(valor)
 
 
-def converter(payload: dict[str, Any]) -> RegistroConcurso:
+def converter(payload: dict[str, Any], fonte: str = FONTE_CAIXA) -> RegistroConcurso:
     """Converte a resposta JSON da Caixa num registro do banco."""
     try:
         numero = int(payload["numero"])
@@ -64,12 +64,16 @@ def converter(payload: dict[str, Any]) -> RegistroConcurso:
         )
         for item in payload.get("listaRateioPremio") or []
     ]
+    # Logo após o sorteio a Caixa publica as dezenas com o rateio zerado: é prêmio
+    # ainda não divulgado, não prêmio de R$ 0,00.
+    if not any(p.valor_premio > 0 for p in rateio):
+        rateio = []
 
     return RegistroConcurso(
         numero=numero,
         data=data,
         dezenas=dezenas,
-        fonte=FONTE_CAIXA,
+        fonte=fonte,
         ordem_sorteio=[int(d) for d in ordem] if ordem else None,
         acumulado=bool(payload["acumulado"]) if "acumulado" in payload else None,
         valor_arrecadado=_numero(payload.get("valorArrecadado")),
