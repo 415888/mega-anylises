@@ -181,6 +181,7 @@ vez que abrir com internet.
 | `src/megasena/web/pwa/index.html`, `app.css`, `app.js` | casca, barra de baixo e folha "Mais" |
 | `src/megasena/web/pwa/telas/*.js` | uma tela por arquivo |
 | `src/megasena/web/pwa/resultados.js`, `atualizacao.js` | buscam, validam e guardam os resultados novos |
+| `src/megasena/web/pwa/bolao-calculo.js` | formato do link e contas do bolão, iguais às de `db/caderno.py` |
 | `src/megasena/web/pwa/motor.js` | escolhe servidor ou aparelho; as telas só falam com ele |
 | `src/megasena/web/pwa/motor-worker.js` | Pyodide + ponte ASGI para o `criar_app()` |
 | `src/megasena/web/pwa/local.js` | Caderno, Salvos e backups no aparelho |

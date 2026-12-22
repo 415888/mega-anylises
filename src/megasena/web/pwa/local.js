@@ -2,8 +2,8 @@
 // O app é aberto e sem login: o Caderno e os Salvos nunca vão para um servidor.
 // Backup: CSV do Caderno (mesmo formato do app no PC) e JSON com tudo.
 
-const K = { caderno: 'ms.caderno.v1', salvos: 'ms.salvos.v1', cartela: 'ms.cartela.v1', soltos: 'ms.soltos.v1' };
-const COLUNAS_CSV = ['ano', 'mes', 'tipo', 'concurso', 'dezenas', 'valor_pago', 'premio', 'observacao'];
+const K = { caderno: 'ms.caderno.v1', salvos: 'ms.salvos.v1', cartela: 'ms.cartela.v1', soltos: 'ms.soltos.v1', bolao: 'ms.bolao.v1' };
+const COLUNAS_CSV = ['ano', 'mes', 'tipo', 'concurso', 'dezenas', 'valor_pago', 'premio', 'observacao', 'cota'];
 
 function ler(chave, padrao, area = localStorage) {
   try {
@@ -26,7 +26,21 @@ export const cartela = {
   gravar: (sel) => gravar(K.cartela, sel),
 };
 
+// ---------------------------------------------------------------- bolão que está sendo montado
+export const rascunhoBolao = {
+  ler: () => ler(K.bolao, null),
+  gravar: (b) => gravar(K.bolao, b),
+};
+
 // ---------------------------------------------------------------- caderno
+/** '3/20' = 3 de 20 cotas de um bolão; null = o jogo é todo seu. Igual a caderno.py. */
+function lerCota(v) {
+  if (v == null || v === '') return null;
+  const m = /^\s*(\d{1,3})\s*\/\s*(\d{1,3})\s*$/.exec(String(v));
+  if (!m || Number(m[1]) < 1 || Number(m[2]) < 2 || Number(m[1]) > Number(m[2])) throw new Error('cota inválida (use, por exemplo, 3/20)');
+  return `${Number(m[1])}/${Number(m[2])}`;
+}
+
 export function validarJogoFeito(j) {
   const dezenas = ordenar(j.dezenas || []);
   if (dezenas.length < 6 || dezenas.length > 20) throw new Error('um jogo tem de 6 a 20 dezenas diferentes');
@@ -43,6 +57,7 @@ export function validarJogoFeito(j) {
     valor_pago: num(j.valor_pago),
     premio: num(j.premio),
     observacao: j.observacao ? String(j.observacao).slice(0, 500) : null,
+    cota: lerCota(j.cota),
   };
 }
 
@@ -74,7 +89,7 @@ export const caderno = {
     const linhas = [COLUNAS_CSV.join(';')];
     for (const j of this.todos()) {
       linhas.push([j.ano, j.mes, j.tipo, j.concurso ?? '', j.dezenas.map((d) => String(d).padStart(2, '0')).join(' '),
-        num(j.valor_pago), num(j.premio), j.observacao ?? ''].map(cel).join(';'));
+        num(j.valor_pago), num(j.premio), j.observacao ?? '', j.cota ?? ''].map(cel).join(';'));
     }
     return `${linhas.join('\n')}\n`;
   },
@@ -100,7 +115,7 @@ export const caderno = {
         novos.push({ id: novoId(), ...validarJogoFeito({
           ano: l.ano, mes: l.mes, tipo: l.tipo, concurso: l.concurso,
           dezenas: l.dezenas.split(/[^0-9]+/).filter(Boolean).map(Number),
-          valor_pago: lerNum(l.valor_pago), premio: lerNum(l.premio), observacao: l.observacao,
+          valor_pago: lerNum(l.valor_pago), premio: lerNum(l.premio), observacao: l.observacao, cota: l.cota,
         }) });
       } catch (err) {
         erros.push(`linha ${i + 2}: ${err.message}`);

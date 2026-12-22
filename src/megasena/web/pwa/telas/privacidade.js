@@ -10,7 +10,9 @@ export async function render(main) {
         para entregar as páginas e proteger o serviço.</p>
       <p class="sub">Para trazer os resultados novos, o app consulta a Caixa e, se ela não responder, o projeto público
         <a href="https://github.com/guto-alves/loterias-api" rel="noopener" target="_blank">guto-alves/loterias-api</a>.
-        Eles recebem o seu endereço IP e o número do concurso pedido, nunca os seus jogos.</p></section>
+        Eles recebem o seu endereço IP e o número do concurso pedido, nunca os seus jogos.</p>
+      <p class="sub">O link de um bolão leva os jogos e as cotas no próprio endereço, depois do “#”. Essa parte não é enviada ao
+        servidor, mas quem recebe o link vê os jogos. Nomes não entram.</p></section>
     <section class="card"><h2 class="h2">Como apagar ou guardar</h2>
       <p class="sub">Para apagar tudo, limpe os dados deste site no navegador ou desinstale o app. Não há cópia em outro lugar:
         exporte um backup em <a href="#/caderno">Caderno</a> ou <a href="#/salvos">Salvos</a> antes.</p></section>

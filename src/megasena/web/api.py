@@ -212,6 +212,7 @@ class PedidoJogoFeito(BaseModel):
     valor_pago: float | None = Field(default=None, ge=0)
     premio: float | None = Field(default=None, ge=0)
     observacao: str | None = Field(default=None, max_length=500)
+    cota: str | None = Field(default=None, max_length=9)   # '3/20' = 3 de 20 cotas de um bolão
 
     @field_validator("dezenas")
     @classmethod

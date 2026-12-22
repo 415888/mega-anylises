@@ -11,10 +11,11 @@ const TELAS = {
   caderno: () => import('./telas/caderno.js'),
   roleta: () => import('./telas/roleta.js'),
   salvos: () => import('./telas/salvos.js'),
+  bolao: () => import('./telas/bolao.js'),
   dados: () => import('./telas/dados.js'),
   privacidade: () => import('./telas/privacidade.js'),
 };
-const DA_FOLHA = new Set(['roleta', 'salvos', 'dados', 'privacidade']);
+const DA_FOLHA = new Set(['roleta', 'salvos', 'bolao', 'dados', 'privacidade']);
 
 /** Estado compartilhado entre telas: a seleção da cartela vira o conjunto do Buscar. */
 export const app = {
@@ -34,6 +35,7 @@ async function mostrar() {
   const aba = (location.hash.replace(/^#\/?/, '').split('?')[0] || 'jogar');
   const nome = TELAS[aba] ? aba : 'jogar';
   fecharMais();
+  if (nome !== 'bolao') motor.ligar();   // o bolão confere sem o motor
   document.querySelectorAll('.nav [data-aba]').forEach((el) => {
     const on = el.dataset.aba === nome || (el.dataset.aba === 'mais' && DA_FOLHA.has(nome));
     el.classList.toggle('on', on);
@@ -84,6 +86,7 @@ motor.ouvir((s) => {
   if (s.erro) tag.textContent = 'motor: com erro';
   else if (!s.pronto) tag.textContent = `motor: ${Math.round((s.frac || 0) * 100)}%`;
   else tag.textContent = s.modo === 'servidor' ? 'motor: servidor' : 'motor: aparelho';
+  tag.hidden = !s.modo;
   tag.title = s.erro || s.texto || '';
   preparo.hidden = s.pronto || !!s.erro || s.modo !== 'aparelho';
   preparo.querySelector('i').style.width = `${Math.round((s.frac || 0) * 100)}%`;

@@ -80,9 +80,13 @@ export function baixar(nome, conteudo, tipoMime = 'text/plain') {
 /** Endereço do app sem a tela atual, para mandar a outra pessoa. */
 export const enderecoDoApp = () => new URL('./', location.href.split('#')[0].split('?')[0]).href;
 
+const ENDERECO_PUBLICO = 'https://mega-anylises-app.wendler-engineer.workers.dev/';
+/** Como enderecoDoApp, mas serve para outra pessoa: o endereço do PC (localhost ou da rede
+ *  de casa) só abre ali, então vai o do app publicado. */
+export const enderecoParaOutros = () => (location.protocol === 'https:' ? enderecoDoApp() : ENDERECO_PUBLICO);
+
 /** Abre o menu de compartilhar do celular; sem ele, copia o texto com o link. */
-export async function compartilhar(texto) {
-  const url = enderecoDoApp();
+export async function compartilhar(texto, url = enderecoDoApp()) {
   if (navigator.share) {
     try { await navigator.share({ title: 'Mega-Sena: análise e simulação', text: texto, url }); return; } catch (err) {
       if (err.name === 'AbortError') return;

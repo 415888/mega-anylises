@@ -17,7 +17,7 @@ const ARQUIVOS_CASCA = [
   'manifest.webmanifest', 'fontes/inter.woff2', 'fontes/space-grotesk.woff2',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/apple-touch-icon.png',
   'telas/jogar.js', 'telas/buscar.js', 'telas/analise.js', 'telas/caderno.js',
-  'telas/roleta.js', 'telas/salvos.js', 'telas/dados.js', 'telas/privacidade.js',
+  'telas/roleta.js', 'telas/salvos.js', 'telas/dados.js', 'telas/bolao.js', 'bolao-calculo.js', 'telas/privacidade.js',
   'r-aparelho.js',
 ];
 
