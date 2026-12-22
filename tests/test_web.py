@@ -269,6 +269,24 @@ def test_remover_jogo_inexistente(cliente):
     assert cliente.delete("/api/jogos/999").status_code == 404
 
 
+def test_excluir_varios_jogos(cliente):
+    top = cliente.post("/api/combine", json={"pool": POOL, "top_k": 4}).json()["top"]
+    cliente.post("/api/jogos", json={"jogos": [j["numeros"] for j in top]})
+    antes = cliente.get("/api/jogos").json()["jogos"]
+    assert len(antes) >= 3
+    fica, *saem = [j["id"] for j in antes]
+
+    r = cliente.post("/api/jogos/excluir", json={"ids": [*saem, saem[0], 999]}).json()
+    assert r == {"removidos": sorted(saem), "nao_encontrados": [999], "total": 1}
+    assert [j["id"] for j in cliente.get("/api/jogos").json()["jogos"]] == [fica]
+
+
+def test_excluir_varios_sem_ids_nao_apaga_nada(cliente):
+    cliente.post("/api/jogos", json={"jogos": [JOGO_VALIDO]})
+    assert cliente.post("/api/jogos/excluir", json={"ids": []}).status_code == 422
+    assert cliente.get("/api/jogos").json()["total"] == 1
+
+
 def test_nao_salva_jogo_reprovado(cliente):
     r = cliente.post("/api/jogos", json={"jogos": [[1, 2, 3, 4, 5, 6]]}).json()
     assert r["salvos"] == 0

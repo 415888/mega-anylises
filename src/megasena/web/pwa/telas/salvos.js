@@ -8,10 +8,13 @@ export const titulo = 'Salvos';
 let ctx, main;
 let colAtual = null;
 let criando = false;
+let marcados = null;   // Set de ids enquanto a pessoa escolhe vários jogos; null = lista normal
 
 export async function render(el, app) {
   ctx = app; main = el;
+  marcados = null;
   main.onclick = clique;
+  main.onchange = marcar;
   main.onsubmit = criar;
   desenhar();
 }
@@ -28,7 +31,11 @@ function desenhar() {
         <div><label class="l" for="nomecol">Nome da coleção</label><input id="nomecol" name="nome" maxlength="40" required></div>
         <div class="grade2"><button type="button" class="btn o" data-acao="cancelar">Cancelar</button><button type="submit" class="btn">Criar</button></div></form>` : ''}
       <div class="fila" role="tablist">${cols.map((c) => `<button type="button" class="chip" role="tab" data-col="${e(c.id)}" aria-pressed="${c.id === colAtual}" aria-selected="${c.id === colAtual}">${e(c.nome)} · ${c.jogos.length}</button>`).join('')}</div>
-      <div class="lista">${col.jogos.length ? col.jogos.map((j) => `
+      ${col.jogos.length && !marcados ? '<button type="button" class="btn o largo" data-acao="marcar">Excluir vários</button>' : ''}
+      ${marcados ? '<label class="check"><input type="checkbox" id="marcar-todos">Marcar todos desta coleção</label>' : ''}
+      <div class="lista">${col.jogos.length ? col.jogos.map((j) => marcados ? `
+        <label class="jogo marcavel"><input type="checkbox" data-marcar="${e(j.id)}">
+          <span class="bolas esq">${j.dezenas.map((n) => bola(n, 'pp')).join('')}</span></label>` : `
         <div class="jogo"><div style="display:flex;flex-direction:column;gap:4px">
           <div class="bolas esq">${j.dezenas.map((n) => bola(n, 'pp')).join('')}</div>
           <span class="sub" style="font-size:12px">${e(j.origem)} · ${dataBR(j.criado)}</span></div>
@@ -36,6 +43,8 @@ function desenhar() {
             <button type="button" class="ic" data-usar="${j.dezenas.join(',')}" aria-label="Pôr na cartela"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button>
             <button type="button" class="ic" data-excluir="${e(j.id)}" aria-label="Excluir jogo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
           </div></div>`).join('') : '<p class="sub">Nenhum jogo nesta coleção. Valide um jogo em Jogar ou salve resultados do Buscar e da Roleta.</p>'}</div>
+      ${marcados ? `<div class="barra-marcados"><button type="button" class="btn o" data-acao="desistir">Cancelar</button>
+        <button type="button" class="btn perigo" data-acao="excluir-marcados"></button></div>` : ''}
       ${cols.length > 1 && !col.jogos.length ? `<button type="button" class="btn perigo" data-apagar-col="${e(col.id)}">Apagar a coleção ${e(col.nome)}</button>` : ''}
     </section>
     <section class="card" aria-label="Jogos não salvos">
@@ -53,6 +62,42 @@ function desenhar() {
       <div class="grade2"><button type="button" class="btn o" data-acao="backup">Backup (JSON)</button>
         <button type="button" class="btn o" data-acao="restaurar">Restaurar backup</button></div>
     </section>`;
+  if (marcados) mostrarMarcados();
+}
+
+/** Atualiza só as caixas e o botão: redesenhar tudo repetiria a animação e perderia a rolagem. */
+function mostrarMarcados() {
+  const caixas = [...main.querySelectorAll('[data-marcar]')];
+  caixas.forEach((c) => { c.checked = marcados.has(c.dataset.marcar); });
+  const n = marcados.size;
+  const todos = document.getElementById('marcar-todos');
+  todos.checked = n > 0 && n === caixas.length;
+  todos.indeterminate = n > 0 && n < caixas.length;
+  const b = main.querySelector('[data-acao="excluir-marcados"]');
+  b.disabled = !n;
+  b.dataset.confirmar = '';   // mudou a escolha: pede a confirmação de novo
+  b.textContent = n ? `Excluir ${n} ${n === 1 ? 'jogo' : 'jogos'}` : 'Marque os jogos';
+}
+
+function marcar(ev) {
+  if (!marcados) return;
+  const c = ev.target;
+  if (c.id === 'marcar-todos') {
+    marcados = new Set(c.checked ? [...main.querySelectorAll('[data-marcar]')].map((x) => x.dataset.marcar) : []);
+  } else if (c.dataset.marcar) {
+    marcados[c.checked ? 'add' : 'delete'](c.dataset.marcar);
+  } else return;
+  mostrarMarcados();
+}
+
+function excluirMarcados(b) {
+  const n = marcados.size;
+  if (!n) return;
+  if (b.dataset.confirmar !== '1') { b.dataset.confirmar = '1'; b.textContent = `Toque de novo: excluir ${n}`; return; }
+  salvos.removerVarios(marcados);
+  marcados = null;
+  desenhar();
+  avisar(`${n} ${n === 1 ? 'jogo excluído' : 'jogos excluídos'}.`);
 }
 
 function criar(ev) {
@@ -96,7 +141,7 @@ async function analisarSalvos() {
 async function clique(ev) {
   const t = ev.target;
   const col = t.closest('[data-col]');
-  if (col) { colAtual = col.dataset.col; desenhar(); return; }
+  if (col) { colAtual = col.dataset.col; marcados = null; desenhar(); return; }
   const g = t.closest('[data-guardar]');
   if (g) {
     try { avisar(`Salvo em ${salvos.salvar(g.dataset.guardar.split(',').map(Number), colAtual, 'sessão').nome}.`); } catch (err) { avisar(err.message); }
@@ -117,6 +162,9 @@ async function clique(ev) {
   const acao = t.closest('[data-acao]')?.dataset.acao;
   if (acao === 'nova') { criando = true; desenhar(); document.getElementById('nomecol')?.focus(); }
   else if (acao === 'cancelar') { criando = false; desenhar(); }
+  else if (acao === 'marcar') { marcados = new Set(); desenhar(); }
+  else if (acao === 'desistir') { marcados = null; desenhar(); }
+  else if (acao === 'excluir-marcados') excluirMarcados(t.closest('[data-acao]'));
   else if (acao === 'analisar') await analisarSalvos();
   else if (acao === 'backup') baixar(`mega-sena-backup-${new Date().toISOString().slice(0, 10)}.json`, exportarTudo(), 'application/json');
   else if (acao === 'restaurar') {

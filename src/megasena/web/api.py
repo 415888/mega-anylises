@@ -190,6 +190,10 @@ class PedidoSalvar(BaseModel):
     origem: str = "web"
 
 
+class PedidoExcluir(BaseModel):
+    ids: list[int] = Field(min_length=1)
+
+
 class PedidoJaSorteado(BaseModel):
     dezenas: list[int] = Field(max_length=60)
 
@@ -536,6 +540,15 @@ def criar_app(
             else:
                 recusados.append({"dezenas": sorted(nums), "motivo": msg})
         return {"salvos": salvos, "recusados": recusados, "total": len(motor.repo)}
+
+    @app.post("/api/jogos/excluir")
+    def remover_varios_jogos(pedido: PedidoExcluir) -> dict[str, Any]:
+        removidos = motor.repo.remover_varios(pedido.ids)
+        return {
+            "removidos": sorted(removidos),
+            "nao_encontrados": sorted(set(pedido.ids) - removidos),
+            "total": len(motor.repo),
+        }
 
     @app.delete("/api/jogos/{jogo_id}")
     def remover_jogo(jogo_id: int) -> dict[str, Any]:

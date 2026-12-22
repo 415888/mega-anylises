@@ -104,6 +104,14 @@ class JogoRepository:
         self.salvar()
         return True
 
+    def remover_varios(self, ids: Iterable[int]) -> set[int]:
+        """Remove de uma vez (uma só gravação) e devolve os ids que existiam."""
+        removidos = set(ids) & {j.id for j in self._jogos}
+        if removidos:
+            self._jogos = [j for j in self._jogos if j.id not in removidos]
+            self.salvar()
+        return removidos
+
     def salvar(self) -> None:
         self.caminho.parent.mkdir(parents=True, exist_ok=True)
         payload = [j.as_dict() for j in self._jogos]

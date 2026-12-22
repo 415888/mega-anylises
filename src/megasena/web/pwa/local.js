@@ -186,9 +186,12 @@ export const salvos = {
     soltos.remover(d);
     return col;
   },
-  remover(jogoId) {
+  remover(jogoId) { this.removerVarios([jogoId]); },
+  /** Exclui vários jogos numa gravação só. */
+  removerVarios(ids) {
+    const fora = new Set(ids);
     const s = lerSalvos();
-    s.colecoes.forEach((c) => { c.jogos = c.jogos.filter((j) => j.id !== jogoId); });
+    s.colecoes.forEach((c) => { c.jogos = c.jogos.filter((j) => !fora.has(j.id)); });
     gravar(K.salvos, s);
   },
   contem(dezenas) {

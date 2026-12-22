@@ -118,6 +118,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .lista{display:flex;flex-direction:column;gap:8px}
 .jogo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid #E1EAE5}
 .jogo:first-child{border-top:0}
+.jogo.marcavel{justify-content:flex-start;gap:12px;min-height:48px;cursor:pointer}
+.jogo.marcavel input{width:22px;height:22px;min-height:0;flex:none}
+.jogo.marcavel input,#marcar-todos{accent-color:var(--verde)}
+.jogo.marcavel:has(input:checked){background:#FDEAEA}
+.barra-marcados{position:sticky;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom));z-index:4;display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;background:#fff;padding:8px 0}
 .barra{height:8px;border-radius:999px;background:var(--claro);overflow:hidden}
 .barra i{display:block;height:100%;background:var(--verde)}
 .tabela{width:100%;border-collapse:collapse;font-size:13px}
