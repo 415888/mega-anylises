@@ -1334,6 +1334,7 @@ function lerFormCaderno() {
     valor_pago: lerReal($('#cad-valor').value),
     premio: lerReal($('#cad-premio').value),
     observacao: $('#cad-obs').value.trim() || null,
+    cota: caderno.cota ?? null,
   };
 }
 
@@ -1357,6 +1358,7 @@ async function salvarJogoFeito() {
 
 function limparFormCaderno() {
   caderno.editando = null;
+  caderno.cota = null;
   // limpa só o jogo; ano, mês, tipo e concurso ficam para o próximo lançamento
   ['#cad-dezenas', '#cad-valor', '#cad-premio', '#cad-obs'].forEach(sel => { $(sel).value = ''; });
   $('#cad-form-titulo').textContent = 'Anotar jogo feito';
@@ -1369,6 +1371,7 @@ async function editarJogoFeito(id) {
   const j = caderno.dados?.jogos.find(x => x.id === id);
   if (!j) return;
   caderno.editando = id;
+  caderno.cota = j.cota ?? null;   // jogo de bolão: o formulário não mostra, mas guarda
   $('#cad-ano').value = String(j.ano);
   $('#cad-mes').value = String(j.mes);
   definirTipoCaderno(j.tipo);
@@ -1509,7 +1512,7 @@ function renderJogosCaderno(r) {
             : j.premio_pendente ? '<div class="cad-obs">prêmio ainda não divulgado</div>'
             : j.premio_estimado ? `${fmtReal(j.premio_estimado)}<div class="cad-obs">pelo rateio</div>` : '—';
           return `<tr>
-            <td class="num">${concurso}${j.tipo === 'virada' ? '<div><span class="selo virada">Virada</span></div>' : ''}</td>
+            <td class="num">${concurso}${j.tipo === 'virada' ? '<div><span class="selo virada">Virada</span></div>' : ''}${j.cota ? `<div class="cad-obs">bolão ${escapar(j.cota)}</div>` : ''}</td>
             <td><div class="jogo">${bolas}</div>
               ${j.observacao ? `<div class="cad-obs">${escapar(j.observacao)}</div>` : ''}</td>
             <td>${situacaoJogo(j)}</td>

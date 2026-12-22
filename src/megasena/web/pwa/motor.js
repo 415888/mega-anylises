@@ -15,6 +15,7 @@ const modoDefinido = new Promise((r) => { resolverModo = r; });
 let worker = null;
 let seq = 0;
 const pendentes = new Map();
+let ligado = false;
 let estado = { modo: null, pronto: false, texto: 'Iniciando…', frac: 0, erro: null };
 
 function avisarOuvintes(parcial) {
@@ -72,21 +73,35 @@ function iniciarWorker() {
   });
 }
 
-const iniciar = (async () => {
+/** Descobre o modo já; não baixa nada. */
+(async () => {
   if (await temServidor()) {
     avisarOuvintes({ modo: 'servidor', pronto: true, texto: 'Servidor local', frac: 1 });
     resolverModo('servidor');
-    return;
+  } else resolverModo('aparelho');
+})();
+
+/** Liga o motor na primeira vez que alguém precisa dele. Quem só abre o link de um bolão
+ *  não baixa os 33 MB. */
+let iniciar = null;
+function ligar() {
+  if (!iniciar) {
+    iniciar = subir();
+    iniciar.catch(() => { /* o erro fica em estado.erro e aparece nas telas */ });
   }
+  return iniciar;
+}
+
+async function subir() {
+  if (await modoDefinido === 'servidor') return;
+  ligado = true;
   avisarOuvintes({ modo: 'aparelho', texto: 'Preparando o motor no aparelho…', frac: 0.02 });
-  resolverModo('aparelho');
   await esperarServiceWorker();
   await iniciarWorker();
   // O banco vem da versão publicada: recoloca o que o aparelho já tinha buscado.
   const lista = guardados();
   if (lista.length) await aplicar(lista).catch(() => { /* segue com o banco da versão */ });
-})();
-iniciar.catch(() => { /* o erro fica em estado.erro e aparece nas telas */ });
+}
 
 function erroDaResposta(status, corpo) {
   let msg = `erro ${status}`;
@@ -117,7 +132,7 @@ async function aplicar(resultados) {
 }
 
 async function chamar(metodo, caminho, corpo) {
-  await iniciar;
+  await ligar();
   let status, texto;
   if (estado.modo === 'servidor') {
     const r = await fetch(caminho, {
@@ -139,10 +154,11 @@ async function chamar(metodo, caminho, corpo) {
 export const motor = {
   get: (caminho) => chamar('GET', caminho),
   post: (caminho, corpo) => chamar('POST', caminho, corpo ?? {}),
-  pronto: iniciar,
+  ligar,
   modo: modoDefinido,
   ultimoDaVersao: async () => (await daVersao())?.numero ?? null,
-  aplicarResultados: async (lista) => { await iniciar; return aplicar(lista); },
+  /** Com o motor desligado não faz nada: ele lê os guardados quando ligar. */
+  aplicarResultados: async (lista) => { if (!ligado) return null; await ligar(); return aplicar(lista); },
   estado: () => estado,
   /** Recebe o estado (modo, pronto, texto, frac, erro) a cada mudança. */
   ouvir(f) { ouvintes.add(f); f(estado); return () => ouvintes.delete(f); },

@@ -14,6 +14,13 @@ Todas as mudanças relevantes do projeto. O formato segue o
   não publica o rateio, em vez de R$ 0,00.
 - `db atualizar` usa a reserva quando a Caixa não responde.
 
+### Bolão por link
+- Tela **Bolão** (em Mais): junta jogos da cartela, dos Salvos ou digitados, divide em cotas e gera um
+  link. Quem recebe confere e vê a própria parte sem cadastro e sem baixar o motor de cálculo.
+- **Guardar no meu Caderno** anota só a sua parte: o Caderno (celular, PC e CSV) ganhou a coluna
+  `cota`, por exemplo `3/20`. Cadernos antigos são atualizados ao abrir.
+- O motor do celular só é baixado quando uma tela precisa dele.
+
 ### Interface web
 - Nova aba **Caderno**: anota os jogos feitos e pagos por mês e ano, com tipo de concurso
   (comum ou Mega da Virada), confere cada jogo com o resultado (inclusive apostas de 7 a 20

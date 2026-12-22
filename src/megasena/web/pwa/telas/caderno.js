@@ -11,6 +11,7 @@ let ctx, main;
 let filtroAno = 'todos';
 let editandoId = null;
 let pedidoConcursos = 0;
+let cotaEditada = null;   // o bolão de um jogo em edição, que o formulário não mostra
 const form = { ano: hoje.getFullYear(), mes: hoje.getMonth() + 1, tipo: 'comum' };
 
 export async function render(el, app) {
@@ -49,7 +50,7 @@ function premioDoJogo(j) {
   if (j.situacao !== 'conferido') return '';
   if (j.premio != null) return `prêmio ${reais(j.premio)} (anotado por você)`;
   if (j.premio_pendente) return 'prêmio ainda não divulgado';
-  return j.premio_estimado ? `prêmio ${reais(j.premio_estimado)}` : '';
+  return j.premio_estimado ? `${j.cota ? 'sua parte' : 'prêmio'} ${reais(j.premio_estimado)}` : '';
 }
 
 /** Um prêmio de milhões não cabe no quadro com a letra normal. */
@@ -121,7 +122,7 @@ function desenharResumo(r) {
     ${tot?.premio_pendente ? `<p class="sub"><b>${tot.premio_pendente === 1 ? '1 jogo premiado espera' : `${tot.premio_pendente} jogos premiados esperam`} o valor do prêmio.</b> A Caixa ainda não divulgou, por isso ele não entrou no saldo.</p>` : ''}
     <div class="lista">${jogos.map((j) => `
       <div class="jogo" style="flex-direction:column;align-items:stretch">
-        <div class="linha"><b style="font-size:13px">${j.concurso ? `Concurso ${fmt(j.concurso)}` : 'Sem concurso'}${j.data_sorteio ? ` · ${dataBR(j.data_sorteio).slice(0, 5)}` : ''} · ${j.tipo === 'virada' ? 'Virada' : 'Comum'}</b>
+        <div class="linha"><b style="font-size:13px">${j.concurso ? `Concurso ${fmt(j.concurso)}` : 'Sem concurso'}${j.data_sorteio ? ` · ${dataBR(j.data_sorteio).slice(0, 5)}` : ''} · ${j.tipo === 'virada' ? 'Virada' : 'Comum'}${j.cota ? ` · bolão ${e(j.cota)}` : ''}</b>
           <span class="sub" style="font-size:12px">${MESES[j.mes - 1].slice(0, 3)}/${j.ano}</span></div>
         <div class="bolas esq">${(Array.isArray(j.dezenas) ? j.dezenas : String(j.dezenas).split(' ').map(Number)).map((n) => (j.acertos?.includes(n) ? bola(n, 'pp') : `<span class="bola pp vazia">${pad(n)}</span>`)).join('')}</div>
         <div class="linha"><span class="sub" style="font-size:12px">${e(situacao(j))}</span><b style="font-size:13px">${reais(j.valor)}</b></div>
@@ -135,6 +136,7 @@ function desenharResumo(r) {
 async function desenharForm(j = null) {
   const el = document.getElementById('anotar');
   const v = j || { ano: form.ano, mes: form.mes, tipo: form.tipo, concurso: '', dezenas: [], valor_pago: '', premio: '', observacao: '' };
+  cotaEditada = j?.cota ?? null;
   form.ano = v.ano; form.mes = v.mes; form.tipo = v.tipo;
   el.innerHTML = `
     <div><h2 class="h2">${j ? 'Editar jogo' : 'Anotar jogo feito'}</h2><p class="sub">Com o número do concurso, o caderno confere sozinho com o resultado do banco.</p></div>
@@ -208,7 +210,7 @@ async function salvar(ev) {
   const jogo = {
     ano: f.get('ano'), mes: f.get('mes'), tipo: form.tipo, concurso: f.get('concurso') || null,
     dezenas: lerDezenas(f.get('dezenas')), valor_pago: lerValor(f.get('valor_pago')),
-    premio: lerValor(f.get('premio')), observacao: f.get('observacao') || null,
+    premio: lerValor(f.get('premio')), observacao: f.get('observacao') || null, cota: cotaEditada,
   };
   try {
     if (editandoId) { caderno.atualizar(editandoId, jogo); avisar('Jogo atualizado.'); } else { caderno.adicionar(jogo); avisar('Anotado no caderno.'); }

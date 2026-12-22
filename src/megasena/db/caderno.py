@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS jogo_feito (
     valor_pago    REAL    CHECK (valor_pago IS NULL OR valor_pago >= 0),
     premio        REAL    CHECK (premio IS NULL OR premio >= 0),
     observacao    TEXT,
+    cota          TEXT,                  -- '3/20': 3 de 20 cotas de um bolão; vazio = jogo só seu
     criado_em     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     atualizado_em TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
@@ -66,7 +67,8 @@ CREATE INDEX IF NOT EXISTS idx_jogo_feito_periodo ON jogo_feito (ano, mes);
 CREATE INDEX IF NOT EXISTS idx_jogo_feito_concurso ON jogo_feito (concurso);
 """
 
-COLUNAS_CSV = ("ano", "mes", "tipo", "concurso", "dezenas", "valor_pago", "premio", "observacao")
+COLUNAS_CSV = ("ano", "mes", "tipo", "concurso", "dezenas", "valor_pago", "premio", "observacao",
+               "cota")
 
 
 # ---------------------------------------------------------------------------
@@ -82,6 +84,7 @@ class JogoFeito:
     valor_pago: float | None = None
     premio: float | None = None
     observacao: str | None = None
+    cota: str | None = None   # '3/20' = 3 de 20 cotas de um bolão
 
     def __post_init__(self) -> None:
         self.dezenas = sorted({int(d) for d in self.dezenas})
@@ -107,6 +110,22 @@ class JogoFeito:
             if valor is not None and float(valor) < 0:
                 raise ValueError(f"{nome} não pode ser negativo")
         self.observacao = (self.observacao or "").strip() or None
+        fracao = ler_cota(self.cota)
+        self.cota = f"{fracao[0]}/{fracao[1]}" if fracao else None
+
+
+def ler_cota(valor: Any) -> tuple[int, int] | None:
+    """'3/20' -> (3, 20): cotas suas e total do bolão. Vazio -> None."""
+    texto = str(valor or "").replace(" ", "")
+    if not texto:
+        return None
+    try:
+        minhas, total = (int(p) for p in texto.split("/"))
+    except ValueError as exc:
+        raise ValueError(f"cota inválida: {valor!r} (use, por exemplo, 3/20)") from exc
+    if not (1 <= minhas <= total and 2 <= total <= 999):
+        raise ValueError(f"cota inválida: {valor!r} (use, por exemplo, 3/20)")
+    return minhas, total
 
 
 def normalizar_tipo(valor: Any) -> str:
@@ -213,6 +232,9 @@ class Caderno:
         self.con.row_factory = sqlite3.Row
         with self.con:
             self.con.executescript(SCHEMA)
+            # Cadernos criados antes do bolão não têm a coluna.
+            if "cota" not in {r[1] for r in self.con.execute("PRAGMA table_info(jogo_feito)")}:
+                self.con.execute("ALTER TABLE jogo_feito ADD COLUMN cota TEXT")
 
     def fechar(self) -> None:
         self.con.close()
@@ -226,13 +248,13 @@ class Caderno:
     # -- escrita ------------------------------------------------------------
     def _valores(self, j: JogoFeito) -> tuple:
         return (j.ano, j.mes, j.tipo, j.concurso, _fmt(j.dezenas), len(j.dezenas),
-                j.valor_pago, j.premio, j.observacao)
+                j.valor_pago, j.premio, j.observacao, j.cota)
 
     def adicionar(self, jogo: JogoFeito) -> int:
         with self.con:
             cur = self.con.execute(
                 "INSERT INTO jogo_feito (ano, mes, tipo, concurso, dezenas, qtd_dezenas,"
-                " valor_pago, premio, observacao) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " valor_pago, premio, observacao, cota) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 self._valores(jogo),
             )
         return int(cur.lastrowid)
@@ -241,7 +263,7 @@ class Caderno:
         with self.con:
             cur = self.con.execute(
                 "UPDATE jogo_feito SET ano = ?, mes = ?, tipo = ?, concurso = ?, dezenas = ?,"
-                " qtd_dezenas = ?, valor_pago = ?, premio = ?, observacao = ?,"
+                " qtd_dezenas = ?, valor_pago = ?, premio = ?, observacao = ?, cota = ?,"
                 " atualizado_em = datetime('now', 'localtime') WHERE id = ?",
                 (*self._valores(jogo), jogo_id),
             )
@@ -286,7 +308,7 @@ class Caderno:
         for j in reversed(self.jogos()):
             escritor.writerow([
                 j["ano"], j["mes"], j["tipo"], j["concurso"] or "", j["dezenas"],
-                _num_csv(j["valor_pago"]), _num_csv(j["premio"]), j["observacao"] or "",
+                _num_csv(j["valor_pago"]), _num_csv(j["premio"]), j["observacao"] or "", j["cota"] or "",
             ])
         return saida.getvalue()
 
@@ -316,6 +338,7 @@ class Caderno:
                     valor_pago=_ler_num(linha.get("valor_pago")),
                     premio=_ler_num(linha.get("premio")),
                     observacao=linha.get("observacao"),
+                    cota=linha.get("cota"),
                 ))
             except (ValueError, KeyError) as exc:
                 erros.append(f"linha {i}: {exc}")
@@ -325,7 +348,7 @@ class Caderno:
             for j in jogos:
                 self.con.execute(
                     "INSERT INTO jogo_feito (ano, mes, tipo, concurso, dezenas, qtd_dezenas,"
-                    " valor_pago, premio, observacao) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " valor_pago, premio, observacao, cota) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     self._valores(j),
                 )
         return {"importados": len(jogos)}
@@ -351,7 +374,9 @@ def _conferir_jogo(j: dict[str, Any], base: _Concursos) -> dict[str, Any]:
     concurso = j["concurso"]
     ref = concurso or base.concurso_de_referencia(j["ano"], j["mes"])
     preco = base.preco(ref)
-    valor_estimado = round(comb(n, 6) * preco, 2) if preco is not None else None
+    # Num bolão, só a sua parte do custo e do prêmio conta.
+    minhas, total = ler_cota(j.get("cota")) or (1, 1)
+    valor_estimado = round(comb(n, 6) * preco * minhas / total, 2) if preco is not None else None
     item: dict[str, Any] = {
         **j,
         "dezenas": dezenas,
@@ -376,8 +401,9 @@ def _conferir_jogo(j: dict[str, Any], base: _Concursos) -> dict[str, Any]:
             if any(fx.values()):
                 valores = [base.rateio.get((concurso, _FAIXA_RATEIO[f])) for f in fx if fx[f]]
                 if all(v is not None for v in valores):
-                    premio = round(sum(fx[f] * base.rateio[(concurso, _FAIXA_RATEIO[f])]
-                                       for f in fx if fx[f]), 2)
+                    centavos = sum(fx[f] * round(base.rateio[(concurso, _FAIXA_RATEIO[f])] * 100)
+                                   for f in fx if fx[f])
+                    premio = centavos * minhas // total / 100   # a parte não passa do centavo
             else:
                 premio = 0.0
             item.update(situacao="conferido", resultado=bolas, data_sorteio=data,
@@ -443,7 +469,7 @@ def conferir_jogos(jogos: Iterable[JogoFeito], banco_concursos: str | Path | Non
         linhas.append({
             "id": i, "ano": j.ano, "mes": j.mes, "tipo": j.tipo, "concurso": j.concurso,
             "dezenas": _fmt(j.dezenas), "qtd_dezenas": len(j.dezenas),
-            "valor_pago": j.valor_pago, "premio": j.premio, "observacao": j.observacao,
+            "valor_pago": j.valor_pago, "premio": j.premio, "observacao": j.observacao, "cota": j.cota,
         })
     conferidos = [_conferir_jogo(j, base) for j in linhas]
     return {
