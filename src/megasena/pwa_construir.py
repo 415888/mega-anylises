@@ -35,6 +35,7 @@ import tarfile
 import tempfile
 import urllib.request
 import zipfile
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -266,9 +267,11 @@ def dados_do_banco(banco: Path, destino: Path) -> list[str]:
     with tempfile.TemporaryDirectory() as tmp:
         copia = Path(tmp) / "megasena.db"
         # backup() lê um banco consistente mesmo com o app aberto.
-        with sqlite3.connect(banco) as origem, sqlite3.connect(copia) as dest:
+        # closing(): o "with" do sqlite3 só faz commit, não fecha; no Windows um
+        # arquivo aberto impede o TemporaryDirectory de apagar a pasta.
+        with closing(sqlite3.connect(banco)) as origem, closing(sqlite3.connect(copia)) as dest:
             origem.backup(dest)
-        with sqlite3.connect(copia) as con:
+        with closing(sqlite3.connect(copia)) as con:
             con.execute("VACUUM")
         with BancoSorteios(copia) as b:
             if not b.total():
