@@ -152,6 +152,7 @@ def test_construir_sem_pyodide(tmp_path):
     assert versao["dados"] == ["megasena.db", "historico_oficial.json"]
     assert versao["kernel_cpp"] == "motor/megasena_kernel.wasm"
     assert (saida / versao["kernel_cpp"]).read_bytes()[:4] == b"\0asm"
+    assert versao["r"] is None and not (saida / "r").exists()   # sem Pyodide, sem R
     hist = json.loads((saida / "motor" / "dados" / "historico_oficial.json").read_text(encoding="utf-8"))
     with sqlite3.connect(saida / "motor" / "dados" / "megasena.db") as con:
         assert con.execute("SELECT COUNT(*) FROM concurso").fetchone()[0] == hist["total"] > 0
@@ -186,3 +187,64 @@ def test_worker_expoe_o_kernel_cpp_e_usa_backend_auto():
     assert '"MEGASENA_BACKEND": "auto"' in js
     py = (PWA.parent.parent / "backends" / "wasm_backend.py").read_text(encoding="utf-8")
     assert '"rodarKernelCpp"' in py   # o nome que o worker expõe é o que o Python procura
+
+
+def _tgz(arquivos: dict[str, bytes]) -> bytes:
+    import io
+    import tarfile
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for nome, dados in arquivos.items():
+            info = tarfile.TarInfo(nome)
+            info.size = len(dados)
+            tar.addfile(info, io.BytesIO(dados))
+    return buf.getvalue()
+
+
+def test_copiar_r_leva_so_o_que_roda_os_testes(tmp_path, monkeypatch):
+    v = f"webr-{pc.WEBR_VERSAO}/"
+    falso = _tgz({v + "webr.mjs": b"m", v + "webr-worker.js": b"w", v + "R.wasm": b"\0asm",
+                  v + "R.js.map": b"x", v + "repl.html": b"x", v + "index.html": b"x",
+                  v + "vfs/usr/share/proj/proj.db": b"x", v + "vfs/usr/lib/R/doc.data.gz": b"x",
+                  v + "vfs/usr/lib/R/library/stats/help.data.gz": b"x",
+                  v + "vfs/usr/lib/R/share.data.gz": b"s"})
+    monkeypatch.setattr(pc, "_arquivo_em_cache",
+                        lambda nome, url, sha, log: falso if nome.startswith("webr-") else b"pacote")
+    destino = tmp_path / "r"
+    pc.copiar_r(destino, log=lambda *_: None)
+    tem = sorted(str(p.relative_to(destino)).replace("\\", "/") for p in destino.rglob("*") if p.is_file())
+    assert tem == sorted(["stats_tests.R", "pacotes/jsonlite_2.0.0.tgz", "pacotes/nortest_1.0-4.tgz",
+                          "webr/R.wasm", "webr/webr-worker.js", "webr/webr.mjs",
+                          "webr/vfs/usr/lib/R/share.data.gz"])
+    # O script do celular é o mesmo do PC.
+    assert (destino / "stats_tests.R").read_bytes() == (pc.RAIZ / "native" / "r" / "stats_tests.R").read_bytes()
+
+
+def test_copiar_r_recusa_caminho_suspeito(tmp_path, monkeypatch):
+    falso = _tgz({f"webr-{pc.WEBR_VERSAO}/../../fora.js": b"x"})
+    monkeypatch.setattr(pc, "_arquivo_em_cache", lambda *a: falso)
+    with pytest.raises(pc.ErroConstrucao):
+        pc.copiar_r(tmp_path / "r", log=lambda *_: None)
+
+
+def test_r_baixado_conferido_pelo_sha256(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEGASENA_PWA_CACHE", str(tmp_path))
+    monkeypatch.setattr(pc, "_baixar", lambda url: b"adulterado")
+    with pytest.raises(pc.ErroConstrucao, match="sha256"):
+        pc._arquivo_em_cache("jsonlite_2.0.0.tgz", "https://x", pc.PACOTES_R["jsonlite_2.0.0.tgz"],
+                             log=lambda *_: None)
+
+
+def test_r_so_baixa_sob_demanda_e_eval_so_no_worker_do_webr():
+    sw = (PWA / "sw.js").read_text(encoding="utf-8")
+    assert "rel.startsWith('r/')" in sw and "CACHE_R" in sw
+    casca = sw.split("const ARQUIVOS_CASCA")[1].split("];")[0]
+    assert "r/" not in casca.replace("r-aparelho.js", "")   # o R não entra na instalação
+    blocos = pc.CABECALHOS.split("\n\n")
+    geral = next(b for b in blocos if b.startswith("/*"))
+    worker = next(b for b in blocos if "/r/webr/webr-worker.js" in b)
+    assert "'unsafe-eval'" not in geral
+    assert "! Content-Security-Policy" in worker and "'unsafe-eval'" in worker
+    js = (PWA / "telas" / "analise.js").read_text(encoding="utf-8")
+    assert "import('../r-aparelho.js')" in js   # carregado só quando a pessoa toca o botão
