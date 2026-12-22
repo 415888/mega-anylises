@@ -44,7 +44,9 @@ class ErroWasm(RuntimeError):
 
 
 def sha_fonte() -> str:
-    return hashlib.sha256(FONTE.read_bytes()).hexdigest()
+    # Fim de linha normalizado: no Windows o Git entrega o .cpp com CRLF, e o
+    # hash dos bytes crus marcaria o .wasm como velho sem a fonte ter mudado.
+    return hashlib.sha256(FONTE.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def situacao() -> str:
