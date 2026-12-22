@@ -16,6 +16,7 @@ const estado = {
   primosExato: null,     // regra 10; null = livre
   ultimaAnalise: null,
   ultimaBusca: null,
+  salvosMarcados: new Set(), // ids marcados na aba Salvos para excluir juntos
   status: null,
   ultimoConcurso: null,  // { numero, data, dezenas: Set } do banco SQL
   pedidoJaSorteado: 0,   // descarta respostas de seleções antigas
@@ -1172,14 +1173,24 @@ async function carregarSalvos() {
   if (!r) return;
 
   $('#txt-salvos').textContent = r.total
-    ? `${r.total} jogo(s) no arquivo. Clique numa linha para carregar na cartela.`
+    ? `${r.total} jogo(s) no arquivo. Clique numa linha para carregar na cartela, ou marque as caixas para excluir vários (Shift+clique marca um intervalo).`
     : 'Nenhum jogo salvo ainda.';
 
+  // a lista pode ter mudado: só continua marcado o que ainda existe
+  const existentes = new Set(r.jogos.map(j => j.id));
+  estado.salvosMarcados = new Set([...estado.salvosMarcados].filter(id => existentes.has(id)));
+
   $('#res-salvos').innerHTML = r.total
-    ? `<div class="rolavel"><table>
-        <thead><tr><th></th><th>#</th><th>Dezenas</th><th>Score</th><th>Regional</th><th>Origem</th><th>Data</th></tr></thead>
+    ? `<div class="barra-marcados">
+        <span id="txt-marcados" role="status"></span>
+        <button class="botao botao-neutro" id="b-desmarcar" type="button">Desmarcar</button>
+        <button class="botao botao-perigo" id="b-excluir-marcados" type="button">Excluir marcados</button>
+      </div>
+      <div class="rolavel"><table>
+        <thead><tr><th class="celula-marcar"><label><input type="checkbox" id="marcar-todos" aria-label="Marcar todos os jogos"></label></th><th></th><th>#</th><th>Dezenas</th><th>Score</th><th>Regional</th><th>Origem</th><th>Data</th></tr></thead>
         <tbody>${r.jogos.map(j => `
           <tr data-carregar="${j.numeros.join(',')}">
+            <td class="celula-marcar"><label><input type="checkbox" data-marcar="${j.id}" aria-label="Marcar jogo #${j.id}"></label></td>
             <td><button class="botao-lixeira" type="button" data-remover="${j.id}" title="Remover jogo #${j.id}" aria-label="Remover jogo #${j.id}">🗑</button></td>
             <td class="num" style="cursor:pointer">${j.id}</td>
             <td style="cursor:pointer"><div class="jogo">${j.numeros.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div></td>
@@ -1193,7 +1204,7 @@ async function carregarSalvos() {
 
   $$('[data-carregar]').forEach(linha => {
     linha.addEventListener('click', evento => {
-      if (evento.target.closest('[data-remover]')) return;
+      if (evento.target.closest('[data-remover], .celula-marcar')) return;
       estado.selecionadas = new Set(linha.dataset.carregar.split(',').map(Number));
       renderSelecao();
       trocarAba('p-jogar');
@@ -1216,6 +1227,66 @@ async function carregarSalvos() {
       }
     });
   });
+
+  if (r.total) ligarMarcacaoSalvos();
+}
+
+function ligarMarcacaoSalvos() {
+  const marcados = estado.salvosMarcados;
+  const caixas = $$('[data-marcar]');
+  const idDe = caixa => Number(caixa.dataset.marcar);
+  let ultima = null; // onde começa o intervalo do Shift+clique
+
+  const atualizar = () => {
+    caixas.forEach(c => {
+      c.checked = marcados.has(idDe(c));
+      c.closest('tr').classList.toggle('marcada', c.checked);
+    });
+    const n = caixas.filter(c => c.checked).length;
+    const todos = $('#marcar-todos');
+    todos.checked = n === caixas.length;
+    todos.indeterminate = n > 0 && n < caixas.length;
+    $('#txt-marcados').textContent = n ? `${n} de ${caixas.length} marcado(s)` : 'Nenhum jogo marcado';
+    $('#b-desmarcar').disabled = !n;
+    $('#b-excluir-marcados').disabled = !n;
+    $('#b-excluir-marcados').textContent = n ? `Excluir ${n} jogo(s)` : 'Excluir marcados';
+  };
+  const marcar = (caixa, sim) => { marcados[sim ? 'add' : 'delete'](idDe(caixa)); };
+
+  caixas.forEach((caixa, i) => {
+    caixa.addEventListener('click', evento => {
+      const sim = caixa.checked;
+      const de = evento.shiftKey && ultima !== null ? ultima : i;
+      caixas.slice(Math.min(de, i), Math.max(de, i) + 1).forEach(c => marcar(c, sim));
+      ultima = i;
+      atualizar();
+    });
+  });
+
+  $('#marcar-todos').addEventListener('change', evento => {
+    caixas.forEach(c => marcar(c, evento.target.checked));
+    atualizar();
+  });
+  $('#b-desmarcar').addEventListener('click', () => { marcados.clear(); atualizar(); });
+
+  $('#b-excluir-marcados').addEventListener('click', async evento => {
+    const n = caixas.filter(c => c.checked).length;
+    if (!confirm(`Excluir ${n} jogo(s) salvo(s)? Esta ação não pode ser desfeita.`)) return;
+    const botao = evento.currentTarget;
+    botao.disabled = true;
+    try {
+      const r = await post('/jogos/excluir', { ids: [...marcados] });
+      marcados.clear();
+      torrada(`${n} jogo(s) excluído(s). Restam ${r.total}.`);
+      carregarSalvos();
+      carregarStatus();
+    } catch (erro) {
+      botao.disabled = false;
+      torrada(erro.message, 'erro');
+    }
+  });
+
+  atualizar();
 }
 
 /* ================================================================ CADERNO */

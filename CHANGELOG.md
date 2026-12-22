@@ -25,6 +25,10 @@ Todas as mudanças relevantes do projeto. O formato segue o
   `cota`, por exemplo `3/20`. Cadernos antigos são atualizados ao abrir.
 - O motor do celular só é baixado quando uma tela precisa dele.
 
+### Excluir vários jogos salvos
+- Salvos ganhou caixas de marcação para excluir muitos jogos de uma vez, com uma confirmação só.
+  No site: marcar todos e Shift+clique para um intervalo. No celular: botão **Excluir vários**.
+
 ### Quanto vale a aposta hoje?
 - Cartão em Jogar (celular e site): quanto volta, em média, a cada aposta no próximo concurso, com a
   chance de não ganhar nada ao lado. A venda e o retorno aparecem como faixa, medida nos erros da

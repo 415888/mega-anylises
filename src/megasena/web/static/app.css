@@ -484,6 +484,9 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 .botao-neutro { background: var(--papel-alto); color: var(--tinta); border-color: var(--borda-forte); }
 .botao-neutro:hover:not(:disabled) { background: var(--papel-fundo); }
 
+.botao-perigo { background: var(--vermelho); color: #fff; box-shadow: var(--sombra-sm); }
+.botao-perigo:hover:not(:disabled) { background: #a81818; }
+
 .botao-sutil { background: none; color: var(--tinta-media); padding: 5px 9px; font-size: 13px; }
 
 .botao-lixeira {
@@ -607,6 +610,14 @@ tbody tr:hover { background: var(--papel-fundo); }
 td.num { font-family: var(--mono); text-align: right; white-space: nowrap; }
 
 .rolavel { max-height: 460px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+
+/* jogos salvos: caixas para excluir vários de uma vez */
+.barra-marcados { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 12px 0 6px; }
+.barra-marcados [role="status"] { flex: 1 1 140px; font-size: 13px; color: var(--tinta-media); }
+.celula-marcar { position: relative; width: 40px; min-width: 40px; padding: 0; }
+.celula-marcar label { display: flex; align-items: center; justify-content: center; position: absolute; inset: 0; cursor: pointer; }
+.celula-marcar input { width: 18px; height: 18px; margin: 0; accent-color: var(--acento); cursor: pointer; }
+tbody tr.marcada { background: var(--acento-fraco); }
 
 /* barra proporcional dentro da tabela */
 .barra { height: 5px; border-radius: 3px; background: var(--verde-vivo); min-width: 2px; }
