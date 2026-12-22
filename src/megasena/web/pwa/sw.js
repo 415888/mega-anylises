@@ -29,12 +29,30 @@ self.addEventListener('install', (ev) => {
 self.addEventListener('activate', (ev) => {
   ev.waitUntil((async () => {
     const manter = new Set([CASCA, PESADOS, CACHE_R]);
+    let trocou = false;   // havia uma versão anterior neste aparelho
     for (const nome of await caches.keys()) {
-      if (nome.startsWith('ms-') && !manter.has(nome)) await caches.delete(nome);
+      if (nome.startsWith('ms-') && !manter.has(nome)) {
+        trocou ||= nome.startsWith('ms-casca-');
+        await caches.delete(nome);
+      }
     }
     await self.clients.claim();
+    // Sem await: a página que recarrega espera a ativação terminar, e uma travaria a outra.
+    if (trocou) reabrirPaginas();
   })());
 });
+
+// A página aberta ainda tem os módulos da versão anterior na memória. Se ela abrisse uma tela
+// nova agora, misturaria as duas versões e a tela daria erro. Reabrir resolve; acontece logo
+// depois de abrir o app, e cartela, Caderno e Salvos já estão gravados no aparelho.
+async function reabrirPaginas() {
+  const paginas = await self.clients.matchAll({ type: 'window' });
+  await Promise.all(paginas.map((p) => {
+    const url = new URL(p.url);
+    url.searchParams.set('v', VERSAO);   // sem mudar o endereço, o '#' faria o navegador não recarregar
+    return p.navigate(url.href).catch(() => { /* a página fechou */ });
+  }));
+}
 
 // A página do app fica no cache como './'. Pedir 'index.html' na Cloudflare devolve um
 // redirecionamento para '/', e o navegador recusa servir uma resposta redirecionada a uma

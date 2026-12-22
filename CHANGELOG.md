@@ -6,6 +6,10 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### App no celular: troca de versão
+- Quando chega uma versão nova, a página aberta recarrega sozinha. Antes, abrir outra tela logo
+  depois da troca podia mostrar "Não consegui abrir esta tela".
+
 ### Conferência automática
 - O app do celular busca os resultados novos sozinho (Caixa e, se ela falhar, a reserva
   guto-alves/loterias-api), guarda no aparelho e confere o Caderno. Botão **Atualizar agora**.
