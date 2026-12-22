@@ -25,6 +25,7 @@ export async function render(el, app) {
   validacao = null;
   main.innerHTML = `
     <section class="card escuro" aria-label="Próximo sorteio" id="proximo">${carregando('Lendo o banco…')}</section>
+    <section class="card" aria-label="Quanto vale a aposta" id="valor" hidden></section>
     <section class="card" aria-label="Seu jogo" id="seu-jogo"></section>
     <section class="card" aria-label="Cartela" id="cartela" style="padding:16px 10px"></section>
     <section class="card" aria-label="Último resultado" id="ultimo"></section>
@@ -58,6 +59,9 @@ async function carregarBase() {
     if (el && !ultimo) el.innerHTML = `<p class="sub">Não consegui ler o banco: ${e(err.message)}</p>`;
   }
   try {
+    desenharValor((await getMemo('/api/valor-aposta')).valor);
+  } catch { /* opcional */ }
+  try {
     const p = await getMemo('/api/probabilidades');
     desenharProbs(p);
   } catch { /* opcional */ }
@@ -75,6 +79,30 @@ function desenharProximo() {
         <p style="margin:2px 0 0;font:700 20px var(--titulo);color:var(--lima)">${e(reaisCurto(ultimo.estimativa_proximo))}</p></div>
     </div>
     <div class="bolas">${'<span class="bola fantasma">?</span>'.repeat(6)}</div>`;
+}
+
+/** Quanto volta, em média, a cada aposta: com faixa, porque a venda só se sabe depois. */
+function desenharValor(v) {
+  const el = document.getElementById('valor');
+  if (!el) return;
+  el.hidden = !v;
+  if (!v) return;
+  const r = v.retorno, g = v.ganhadores_sena, h = v.historico;
+  const especial = v.tipo !== 'comum';
+  el.innerHTML = `
+    <div><h2 class="h2">Quanto vale a aposta hoje?</h2>
+      <p class="sub">De cada ${reais(v.preco)} apostados no concurso ${fmt(v.concurso)}, voltam em prêmios, na média de todos os apostadores:</p></div>
+    <p style="margin:0;font:700 24px var(--titulo)">${reais(r.min * v.preco)} a ${reais(r.max * v.preco)}</p>
+    <div class="lv"><span>Chance de não ganhar nada</span><b>${fmt((1 - v.chance_premio) * 100, 2)}%</b></div>
+    <div class="lv"><span>Chance de sena com 6 dezenas</span><b>1 em ${fmt(1 / v.chance_sena)}</b></div>
+    <p class="sub">A média não é o que você recebe: quase toda aposta volta zero, e a sena puxa o número. Escolher outras dezenas não muda a chance de ganhar.</p>
+    <details><summary>Como é a conta</summary>
+      <p class="sub">Prêmio estimado de ${e(reaisCurto(v.premio_estimado))} e venda de ${e(reaisCurto(v.venda.min))} a ${e(reaisCurto(v.venda.max))}, estimada por ${especial ? 'concursos especiais anteriores' : 'concursos comuns parecidos'}.
+        Com essa venda, o esperado é ter de ${fmt(g.min, 1)} a ${fmt(g.max, 1)} ganhadores da sena: quanto mais gente joga, mais o prêmio se divide.</p>
+      <p class="sub">${especial ? 'Há poucos concursos especiais para comparar, então a faixa é larga e pode errar.'
+    : `Testada nos últimos ${fmt(h.concursos)} concursos comuns, a faixa acertou em ${fmt(h.retorno_na_faixa * 100)}% deles.`}
+        Nos concursos comuns recentes, a mediana foi ${reais(h.retorno_mediano * v.preco)} de volta a cada ${reais(v.preco)}.</p></details>
+    <p class="sub">18+. Loteria é gasto com diversão, não investimento.</p>`;
 }
 
 function analisar() {

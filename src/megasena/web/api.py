@@ -819,6 +819,18 @@ def criar_app(
             raise HTTPException(404, "concurso não encontrado no banco")
         return r
 
+    guardado: dict[str, Any] = {}
+
+    @app.get("/api/valor-aposta")
+    def valor_aposta() -> dict[str, Any]:
+        """Quanto volta, em média, a cada R$ 1 no próximo concurso. `valor` nulo = falta dado."""
+        from ..valor_aposta import valor_do_proximo
+
+        chave = config.ARQUIVO_DB.stat().st_mtime_ns if config.ARQUIVO_DB.exists() else 0
+        if guardado.get("chave") != chave:
+            guardado.update(chave=chave, valor=valor_do_proximo(config.ARQUIVO_DB))
+        return {"valor": guardado["valor"]}
+
     # -- resultados novos ---------------------------------------------------
     if cfg.aparelho:
         # Só dentro do celular: num servidor, esta rota deixaria qualquer

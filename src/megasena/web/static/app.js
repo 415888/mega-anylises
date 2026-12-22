@@ -1542,6 +1542,29 @@ async function importarCsvCaderno(evento) {
 }
 
 /* ========================================================== DADOS/MOTORES */
+/* Quanto volta, em média, a cada aposta no próximo concurso. */
+async function carregarValorAposta() {
+  const v = (await api('/valor-aposta').catch(() => null))?.valor;
+  $('#cartao-valor').hidden = !v;
+  if (!v) return;
+  const h = v.historico;
+  $('#valor-aposta').innerHTML = `
+    <p class="cartao-sub">De cada ${fmtReal(v.preco)} apostados no concurso ${fmt(v.concurso)}, voltam em prêmios, na média de todos os apostadores:</p>
+    <div class="metricas">
+      <div class="metrica destaque"><div class="rotulo">Volta em média</div>
+        <div class="valor" style="font-size:19px">${fmtReal(v.retorno.min * v.preco)} a ${fmtReal(v.retorno.max * v.preco)}</div></div>
+      <div class="metrica"><div class="rotulo">Não ganhar nada</div>
+        <div class="valor" style="font-size:19px">${fmtDec((1 - v.chance_premio) * 100, 2)}%</div></div>
+      <div class="metrica"><div class="rotulo">Chance de sena</div>
+        <div class="valor" style="font-size:15px">1 em ${fmt(Math.round(1 / v.chance_sena))}</div></div>
+    </div>
+    <div class="aviso" style="margin-top:14px">A média não é o que você recebe: quase toda aposta volta zero, e a sena puxa o número.
+      Escolher outras dezenas não muda a chance de ganhar. ${v.tipo === 'comum'
+    ? `Nos últimos ${fmt(h.concursos)} concursos comuns, a faixa acertou em ${fmt(Math.round(h.retorno_na_faixa * 100))}%.`
+    : 'Há poucos concursos especiais para comparar, então a faixa é larga e pode errar.'}
+      18+. Loteria é gasto com diversão, não investimento.</div>`;
+}
+
 /* Resultados novos: quem busca é o servidor (Caixa e, se ela falhar, a reserva).
    Sem `manual`, ele só consulta se a busca automática estiver ligada (Docker). */
 async function atualizarResultados(manual = false) {
@@ -1557,6 +1580,7 @@ async function atualizarResultados(manual = false) {
     torrada(n === 1 ? `Chegou o resultado do concurso ${r.gravados[0]}.` : `Chegaram ${n} resultados novos.`);
     carregarUltimoConcurso();
     carregarStatus();
+    carregarValorAposta();
     if (caderno.dados) carregarCaderno();
   } else if (manual) {
     torrada(r.erro ? 'Não consegui buscar agora: a Caixa e a reserva não responderam.' : 'Resultados em dia.',
@@ -1780,6 +1804,7 @@ function conferirEstilos() {
   iniciarCaderno();
   carregarProbabilidades();
   carregarAnosMC();
+  carregarValorAposta();
   atualizarResultados();
 })();
 
