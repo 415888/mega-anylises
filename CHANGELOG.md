@@ -21,6 +21,11 @@ Todas as mudanças relevantes do projeto. O formato segue o
   `cota`, por exemplo `3/20`. Cadernos antigos são atualizados ao abrir.
 - O motor do celular só é baixado quando uma tela precisa dele.
 
+### Quanto vale a aposta hoje?
+- Cartão em Jogar (celular e site): quanto volta, em média, a cada aposta no próximo concurso, com a
+  chance de não ganhar nada ao lado. A venda e o retorno aparecem como faixa, medida nos erros da
+  própria conta em concursos passados (`src/megasena/valor_aposta.py`).
+
 ### Interface web
 - Nova aba **Caderno**: anota os jogos feitos e pagos por mês e ano, com tipo de concurso
   (comum ou Mega da Virada), confere cada jogo com o resultado (inclusive apostas de 7 a 20
