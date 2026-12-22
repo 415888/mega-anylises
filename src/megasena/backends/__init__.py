@@ -4,6 +4,9 @@
     obter_backend("cpp")    -> exige C++; erro claro se indisponível
     listar_status()         -> diagnóstico de toda a toolchain
 
+No celular (Pyodide) o C++ é o mesmo kernel compilado para WebAssembly
+(wasm_backend.py), registrado com o mesmo nome "cpp".
+
 O backend Python é a rede de segurança: nunca falha, e é contra ele que os
 demais são verificados em tests/test_parity.py.
 """
@@ -15,13 +18,15 @@ from .cpp_backend import CppBackend
 from .julia_backend import JuliaBackend
 from .python_backend import PythonBackend
 from .r_backend import RStatsBackend
+from .wasm_backend import CppWasmBackend, no_navegador
 
 _REGISTRO: dict[str, Backend] = {}
 
 
 def _registro() -> dict[str, Backend]:
     if not _REGISTRO:
-        for backend in (PythonBackend(), CppBackend(), JuliaBackend()):
+        cpp = CppWasmBackend() if no_navegador() else CppBackend()
+        for backend in (PythonBackend(), cpp, JuliaBackend()):
             _REGISTRO[backend.nome] = backend
     return _REGISTRO
 
@@ -87,6 +92,7 @@ __all__ = [
     "Backend",
     "BackendIndisponivel",
     "CppBackend",
+    "CppWasmBackend",
     "JuliaBackend",
     "PythonBackend",
     "RStatsBackend",

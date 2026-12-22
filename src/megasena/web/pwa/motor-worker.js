@@ -7,7 +7,12 @@
  *
  * Os arquivos vêm do próprio site (montado por `python run.py pwa construir`):
  *   pyodide/        Python 3 para WebAssembly e os pacotes (numpy, scipy, fastapi…)
- *   motor/          megasena.zip (o código), dados/ (banco de concursos) e versao.json
+ *   motor/          megasena.zip (o código), dados/ (banco de concursos), versao.json
+ *                   e megasena_kernel.wasm (o kernel C++ compilado para WebAssembly)
+ *
+ * O kernel C++ é o mesmo programa do PC (JSON em stdin, JSON em stdout), compilado
+ * para WASI. Aqui ele roda com uma WASI mínima em memória: `rodarKernelCpp(texto)`
+ * fica em globalThis e o Python chama direto pelo módulo `js` (wasm_backend.py).
  */
 
 const BASE = new URL('./', self.location.href);
@@ -24,7 +29,7 @@ os.environ.update({
     "MEGASENA_CADERNO": "/tmp/caderno.db",
     "MEGASENA_OUTPUT_DIR": "/tmp/saida",
     "MEGASENA_PUBLICO": "1",
-    "MEGASENA_BACKEND": "python",
+    "MEGASENA_BACKEND": "auto",
     "MEGASENA_MAX_SIMULACAO": os.environ.get("MEGASENA_MAX_SIMULACAO", "500000"),
     "MPLBACKEND": "Agg",
 })
@@ -74,6 +79,97 @@ async def chamar(metodo, caminho, corpo):
     return json.dumps([resp["status"], b"".join(resp["partes"]).decode("utf-8", "replace")])
 `;
 
+// ---------------------------------------------------------------------------
+// WASI mínima para o kernel C++: stdin/stdout em memória, relógio e números
+// aleatórios do navegador. Nada de arquivos, rede ou variáveis de ambiente.
+class SaidaWasi extends Error {
+  constructor(codigo) { super(`saiu com ${codigo}`); this.codigo = codigo; }
+}
+
+function criarKernelCpp(modulo) {
+  const cod = new TextEncoder();
+  const decod = new TextDecoder();
+  return function rodarKernelCpp(texto) {
+    const entrada = cod.encode(String(texto));
+    let lido = 0;
+    const saida = [];
+    let mem = null;
+    const vista = () => new DataView(mem.buffer);
+    const bytes = () => new Uint8Array(mem.buffer);
+    const ESUCCESS = 0, EBADF = 8, ENOSYS = 52;
+    const wasi = {
+      args_get: () => ESUCCESS,
+      args_sizes_get: (pc, pt) => { vista().setUint32(pc, 0, true); vista().setUint32(pt, 0, true); return ESUCCESS; },
+      environ_get: () => ESUCCESS,
+      environ_sizes_get: (pc, pt) => { vista().setUint32(pc, 0, true); vista().setUint32(pt, 0, true); return ESUCCESS; },
+      clock_time_get: (_id, _prec, p) => {
+        vista().setBigUint64(p, BigInt(Math.round(performance.now() * 1e6)), true); return ESUCCESS;
+      },
+      random_get: (p, n) => { crypto.getRandomValues(bytes().subarray(p, p + n)); return ESUCCESS; },
+      fd_read: (fd, iovs, n, plido) => {
+        if (fd !== 0) return EBADF;
+        let total = 0;
+        for (let i = 0; i < n; i++) {
+          const ptr = vista().getUint32(iovs + i * 8, true), len = vista().getUint32(iovs + i * 8 + 4, true);
+          const k = Math.min(len, entrada.length - lido);
+          bytes().set(entrada.subarray(lido, lido + k), ptr);
+          lido += k; total += k;
+          if (k < len) break;
+        }
+        vista().setUint32(plido, total, true); return ESUCCESS;
+      },
+      fd_write: (fd, iovs, n, pescrito) => {
+        let total = 0;
+        for (let i = 0; i < n; i++) {
+          const ptr = vista().getUint32(iovs + i * 8, true), len = vista().getUint32(iovs + i * 8 + 4, true);
+          if (fd === 1) saida.push(bytes().slice(ptr, ptr + len));
+          total += len;
+        }
+        vista().setUint32(pescrito, total, true); return fd === 1 || fd === 2 ? ESUCCESS : EBADF;
+      },
+      fd_fdstat_get: (fd, p) => {
+        if (fd > 2) return EBADF;
+        const v = vista(); v.setUint8(p, 2); v.setUint16(p + 2, 0, true);   // caractere, sem flags
+        v.setBigUint64(p + 8, 0xffffffffn, true); v.setBigUint64(p + 16, 0xffffffffn, true);
+        return ESUCCESS;
+      },
+      fd_close: () => ESUCCESS,
+      fd_seek: () => ENOSYS,
+      fd_prestat_get: () => EBADF,          // nenhuma pasta aberta
+      fd_prestat_dir_name: () => EBADF,
+      proc_exit: (codigo) => { throw new SaidaWasi(codigo); },
+    };
+    const inst = new WebAssembly.Instance(modulo, { wasi_snapshot_preview1: wasi });
+    mem = inst.exports.memory;
+    try {
+      inst.exports._start();
+    } catch (err) {
+      if (!(err instanceof SaidaWasi)) throw err;
+      if (err.codigo !== 0) throw new Error(`kernel C++ saiu com código ${err.codigo}`);
+    }
+    let n = 0;
+    for (const s of saida) n += s.length;
+    const tudo = new Uint8Array(n);
+    let o = 0;
+    for (const s of saida) { tudo.set(s, o); o += s.length; }
+    return decod.decode(tudo);
+  };
+}
+
+async function carregarKernelCpp(caminho, versao) {
+  try {
+    const modulo = await WebAssembly.compile(await baixar(caminho, versao));
+    const rodar = criarKernelCpp(modulo);
+    const teste = JSON.parse(rodar('{"op":"ping"}'));      // confere antes de oferecer ao Python
+    if (!teste || teste.erro) throw new Error('o kernel não respondeu ao ping');
+    self.rodarKernelCpp = rodar;
+    return true;
+  } catch (err) {
+    progresso(`Kernel C++ indisponível (${err.message}); calculando em Python.`, 0.78);
+    return false;
+  }
+}
+
 let py = null;
 let chamarPy = null;
 let scipyPronto = null;
@@ -106,6 +202,10 @@ async function iniciar() {
   py.FS.mkdirTree('/dados');
   py.unpackArchive(codigo, 'zip', { extractDir: '/motor' });
   info.dados.forEach((nome, i) => py.FS.writeFile(`/dados/${nome}`, dados[i]));
+  if (info.kernel_cpp) {
+    progresso('Carregando o kernel C++ (WebAssembly)…', 0.75);
+    await carregarKernelCpp(info.kernel_cpp, v);
+  }
 
   progresso('Iniciando as regras e a API…', 0.8);
   await py.runPythonAsync(PYTHON_INICIO);

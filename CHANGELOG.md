@@ -25,6 +25,10 @@ Todas as mudanças relevantes do projeto. O formato segue o
 - Tela Privacidade e avisos (18+, sem vínculo com a Caixa).
 
 ### App no celular (PWA)
+- Motor C++ no celular: o kernel C++ compilado para WebAssembly (`python run.py pwa wasm`,
+  arquivo em `native/wasm/`) faz a enumeração e o Monte Carlo no aparelho. Simular
+  500.000 jogos caiu de ~34 s (Python) para ~0,15 s. Os testes de paridade conferem o
+  .wasm contra o Python. Julia e R aparecem como "só no PC".
 - Nova versão do app para celular em `src/megasena/web/pwa/`, com as telas do design v1:
   Jogar (cartela com alertas de sena, quina e quadra já sorteadas), Buscar, Análise,
   Caderno, Roleta Qmaternion de 6 a 12 lados, Salvos e Dados. O site antigo não mudou.

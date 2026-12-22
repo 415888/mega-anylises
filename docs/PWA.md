@@ -40,12 +40,42 @@ vai até 500.000 jogos.
 | Telas, fontes, ícones | ~0,3 MB |
 | Código Python (`motor/megasena.zip`) | ~0,14 MB |
 | Banco de concursos + histórico | ~1,5 MB |
+| Kernel C++ em WebAssembly (`motor/megasena_kernel.wasm`) | ~0,34 MB |
 | Pyodide 314.0.8 + NumPy, FastAPI, Pydantic, SciPy | ~31 MB |
 
 Medido no Chromium de um PC (4 núcleos): o motor fica pronto em ~5 s na primeira vez,
 simular 100.000 jogos leva ~11 s, o teste contra o acaso com 300 históricos ~17 s e o
 Bayes ~5 s. Num celular espere de 2 a 4 vezes mais. O SciPy carrega por trás: só as
 análises esperam por ele.
+
+### Motor C++ em WebAssembly
+
+O kernel C++ do PC (`native/cpp/megasena_kernel.cpp`) também roda no celular, compilado
+para WebAssembly (WASI). Ele faz a enumeração e o Monte Carlo; o resto continua no
+Python. O protocolo é o mesmo do binário nativo (JSON em stdin e stdout): o worker
+carrega `motor/megasena_kernel.wasm`, responde a um `ping` e expõe `rodarKernelCpp`,
+que o Python chama pelo módulo `js` (`backends/wasm_backend.py`). Se o .wasm não
+carregar, o app segue em Python, sem erro.
+
+Medido no Chromium (perfil Pixel 7, 4 núcleos):
+
+| Cálculo | Python (Pyodide) | C++ (WebAssembly) |
+|---|---|---|
+| Simular 500.000 jogos | ~34 s | ~0,15 s |
+| Combinar 14 dezenas (3.003 jogos) | ~0,26 s | ~0,02 s |
+
+Julia e R não têm versão estável para o navegador: no celular aparecem como "só no PC".
+
+**Quem mexe no kernel C++ recompila o .wasm** e faz commit de `native/wasm/`:
+
+```bash
+python run.py pwa wasm                    # baixa o wasi-sdk 27 na primeira vez (~120 MB)
+python run.py pwa wasm --wasi-sdk PASTA   # ou use um wasi-sdk já instalado
+```
+
+O `pwa construir` recusa um .wasm velho (o sha256 da fonte fica em
+`native/wasm/megasena_kernel.json`), e `tests/test_parity.py` confere o .wasm contra a
+referência Python pelo pacote `wasmtime` (`pip install wasmtime`).
 
 ## Montar o site
 

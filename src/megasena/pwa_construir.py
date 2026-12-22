@@ -8,6 +8,7 @@ O site sai com tudo de que o celular precisa para calcular sozinho:
     index.html, app.js, telas/ ...   as telas (src/megasena/web/pwa)
     motor/megasena.zip               este pacote Python, sem a GUI nem o site antigo
     motor/dados/                     megasena.db e historico_oficial.json
+    motor/megasena_kernel.wasm       o kernel C++ em WebAssembly (python run.py pwa wasm)
     pyodide/                         Python para WebAssembly e só os pacotes usados
     _headers                         cabeçalhos para a Cloudflare Pages
 
@@ -34,7 +35,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__
+from . import __version__, wasm_construir
 
 PACOTE = Path(__file__).resolve().parent
 PWA = PACOTE / "web" / "pwa"
@@ -236,6 +237,18 @@ def construir(saida: Path, banco: Path, pyodide_de: Path | None = None,
     url = os.environ.get("MEGASENA_PWA_URL", URL_PUBLICA).rstrip("/") + "/"
     index.write_text(index.read_text(encoding="utf-8").replace("__URL__", html.escape(url)), encoding="utf-8")
 
+    kernel_cpp = None
+    estado = wasm_construir.situacao()
+    if estado == "velho":
+        raise ErroConstrucao("o kernel C++ mudou e o WebAssembly está velho: rode "
+                             "`python run.py pwa wasm` e faça commit de native/wasm/")
+    if estado == "ok":
+        log("copiando o kernel C++ (WebAssembly)…")
+        shutil.copyfile(wasm_construir.WASM, motor / "megasena_kernel.wasm")
+        kernel_cpp = "motor/megasena_kernel.wasm"
+    else:
+        log("aviso: sem native/wasm/megasena_kernel.wasm, o celular calcula só em Python")
+
     inicio: list[str] = list(PACOTES_INICIO)
     depois: list[str] = list(PACOTES_DEPOIS)
     total_pyodide = 0
@@ -258,6 +271,8 @@ def construir(saida: Path, banco: Path, pyodide_de: Path | None = None,
     # Versão = hash do que muda o comportamento do app.
     h = hashlib.sha256(codigo)
     h.update((motor / "dados" / "megasena.db").read_bytes())
+    if kernel_cpp:
+        h.update((saida / kernel_cpp).read_bytes())
     for arq in sorted(PWA.rglob("*")):
         if arq.is_file():
             h.update(arq.read_bytes())
@@ -270,6 +285,7 @@ def construir(saida: Path, banco: Path, pyodide_de: Path | None = None,
         "pacotes_inicio": inicio,
         "pacotes_depois": depois,
         "dados": nomes_dados,
+        "kernel_cpp": kernel_cpp,
         "criado": datetime.now().isoformat(timespec="seconds"),
     }
     (motor / "versao.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
