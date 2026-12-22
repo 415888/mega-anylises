@@ -115,6 +115,14 @@ def test_service_worker_lista_arquivos_que_existem():
         assert f"telas/{tela.name}" in nomes, f"{tela.name} fora do cache do service worker"
 
 
+def test_versao_nova_recarrega_a_pagina_sem_travar_a_ativacao():
+    """Sem recarregar, uma tela nova importaria módulos da versão antiga e daria erro. Com
+    `await`, a página esperaria a ativação e a ativação esperaria a página."""
+    sw = (PWA / "sw.js").read_text(encoding="utf-8")
+    assert "if (trocou) reabrirPaginas();" in sw
+    assert "await reabrirPaginas" not in sw
+
+
 def test_telas_nao_usam_innerhtml_com_texto_cru_de_erro():
     """Mensagens de erro passam por e() antes de ir para o HTML."""
     for arq in (PWA / "telas").glob("*.js"):
