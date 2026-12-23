@@ -10,6 +10,7 @@ Organizado pelas etapas do roadmap (docs/ROADMAP-INFERENCIA.md):
 5. ``qmaternion`` — cartões X1..X6 do estudo Qmaternion contra o acaso.
 7. ``bayes``      — posteriori Dirichlet por dezena (MCMC), fator de Bayes
    honesto × viciado e jogos amostrados por MCMC sob as regras.
+8. ``markov``     — fórmula média do concurso n para o n+1, validada passo a passo.
 
 As etapas seguintes (testes de aleatoriedade, p-valores por Monte Carlo,
 validação de estratégias) entram como módulos novos deste pacote.
