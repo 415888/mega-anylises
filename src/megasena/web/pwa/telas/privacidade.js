@@ -12,7 +12,9 @@ export async function render(main) {
         <a href="https://github.com/guto-alves/loterias-api" rel="noopener" target="_blank">guto-alves/loterias-api</a>.
         Eles recebem o seu endereço IP e o número do concurso pedido, nunca os seus jogos.</p>
       <p class="sub">O link de um bolão leva os jogos e as cotas no próprio endereço, depois do “#”. Essa parte não é enviada ao
-        servidor, mas quem recebe o link vê os jogos. Nomes não entram.</p></section>
+        servidor, mas quem recebe o link vê os jogos. Nomes não entram.</p>
+      <p class="sub">Se você usar o app por um assistente de IA (Claude, ChatGPT ou Gemini), as dezenas que você disser passam pelo assistente
+        e pelo nosso servidor, que calcula a resposta e não guarda os jogos. O Caderno e os Salvos continuam só no aparelho: o assistente não os vê.</p></section>
     <section class="card"><h2 class="h2">Como apagar ou guardar</h2>
       <p class="sub">Para apagar tudo, limpe os dados deste site no navegador ou desinstale o app. Não há cópia em outro lugar:
         exporte um backup em <a href="#/caderno">Caderno</a> ou <a href="#/salvos">Salvos</a> antes.</p></section>

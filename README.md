@@ -99,7 +99,8 @@ Caderno, Roleta de 6 a 12 lados, Salvos e Dados). O site antigo continua igual.
   `dist-pwa/` para a Cloudflare Pages. O celular roda o mesmo código Python com o Pyodide,
   funciona sem internet depois da primeira vez, e Caderno e Salvos ficam no aparelho.
 
-Passo a passo em [docs/PWA.md](docs/PWA.md). Para rodar a API num servidor próprio
+Passo a passo em [docs/PWA.md](docs/PWA.md). Para escolher os números por voz no Claude, ChatGPT ou Gemini,
+veja [docs/MCP.md](docs/MCP.md). Para rodar a API num servidor próprio
 (Docker, HTTPS), veja [docs/SERVIDOR.md](docs/SERVIDOR.md).
 
 ---

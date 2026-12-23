@@ -6,6 +6,13 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Escolher números por voz com IA (MCP)
+- O app ganhou um endereço MCP (`/mcp`) para o Claude, o ChatGPT e o Gemini: a pessoa fala as dezenas no
+  modo de voz do assistente e recebe a conferência das regras, o custo e um link que abre a cartela
+  marcada. Também gera jogos, consulta resultados, confere jogos e mostra estatísticas. Só leitura,
+  sem login. Como conectar: `docs/MCP.md`.
+- O link `#/jogar?d=05-12-28-33-41-57` abre a aba Jogar com as dezenas marcadas.
+
 ### App no celular: troca de versão
 - Quando chega uma versão nova, a página aberta recarrega sozinha. Antes, abrir outra tela logo
   depois da troca podia mostrar "Não consegui abrir esta tela".
