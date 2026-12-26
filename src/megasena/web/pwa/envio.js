@@ -2,7 +2,7 @@
 // Cada aparelho se identifica por um código sorteado aqui, que não diz quem é a pessoa. A tela
 // de Privacidade diz quem vê os jogos, e o botão dela para o envio e apaga o que já foi.
 import { tudo } from './local.js';
-import { limpar } from './dados-envio.js';
+import { codigoCurto, limpar } from './dados-envio.js';
 
 const K = 'ms.envio.v1';
 // { chave, desligado, apagar: falta apagar no banco, pendente }
@@ -74,9 +74,13 @@ export const envio = {
     });
     window.addEventListener('online', enviar);
     document.addEventListener('visibilitychange', enviar);
-    try { ligado = (await pedir('GET', 'estado')).ligado === true; } catch { return; }
+    const s = ler();
+    try {
+      const r = await pedir('GET', 'estado', null, s.desligado ? null : s.chave);
+      ligado = r.ligado === true;
+      if (r.reenviar) gravar({ pendente: true });
+    } catch { return; }
     if (ler().pendente === undefined && temJogos()) gravar({ pendente: true });
-   
     window.dispatchEvent(new CustomEvent('ms:envio'));   // a tela aberta pode mostrar o botão
     await enviar();
   },
@@ -86,6 +90,13 @@ export const envio = {
   botao() {
     const s = this.estado();
     return s.ligado ? `<button type="button" class="chip" data-acao="envio">${s.desligado ? 'Mostrar meus jogos ao administrador' : 'Não mostrar meus jogos ao administrador'}</button>` : '';
+  },
+  /** O código que o administrador vê ao aceitar este aparelho, ou '' se ele não envia nada. */
+  async codigo() {
+    const s = ler();
+    if (!ligado || s.desligado || !(s.chave || temJogos())) return '';
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(chaveDoAparelho()));
+    return codigoCurto([...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''));
   },
   trocar() { return this.estado().desligado ? this.religar() : this.desligar(); },
   /** O pedido de apagar já chegou ao banco? */
@@ -106,6 +117,7 @@ export const painel = {
   fechar: () => pedir('POST', 'admin/fechar'),
   usuarios: () => pedir('GET', 'admin/usuarios'),
   cruzado: () => pedir('GET', 'admin/cruzado'),
+  aceitar: (numero, aceito) => pedir('POST', 'admin/aceite', { numero, aceito }),
   apelido: (numero, nome) => pedir('POST', 'admin/apelido', { numero, nome }),
   competicao: (filtros) => pedir('GET', `admin/competicao?${new URLSearchParams(filtros)}`),
   dadosDe: (numero) => pedir('GET', `admin/dados?numero=${numero}`),

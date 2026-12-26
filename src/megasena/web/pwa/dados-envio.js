@@ -41,3 +41,6 @@ export function cabe(d) {
   const n = contar(d);
   return n.caderno <= MAX_CADERNO && n.salvos <= MAX_SALVOS && d.salvos.colecoes.length <= MAX_COLECOES;
 }
+
+/** Código curto para o administrador reconhecer o aparelho: o começo do resumo que fica no banco. */
+export const codigoCurto = (resumo) => `${resumo.slice(0, 3)}-${resumo.slice(3, 6)}`.toUpperCase();

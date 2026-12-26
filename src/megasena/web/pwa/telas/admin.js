@@ -1,4 +1,5 @@
-// Painel do administrador: os jogos de todos juntos e os de cada aparelho. Só leitura.
+// Painel do administrador: os jogos de todos juntos e os de cada aparelho.
+// O administrador aceita ou recusa cada aparelho; antes disso os jogos dele não aparecem.
 // Quem barra os outros é o servidor (web/contas/nucleo.js); aqui só se desenha.
 import { painel } from '../envio.js';
 import { abrirCompeticao, atualizarCompeticao, nomeDe } from './admin-competicao.js';
@@ -63,12 +64,19 @@ const recado = (t) => `<section class="card"><h2 class="h2">Administrador</h2><p
 async function lista() {
   main.innerHTML = `<section class="card">${carregando('Lendo o banco…')}</section>`;
   try {
-    const [{ usuarios }, x] = await Promise.all([painel.usuarios(), painel.cruzado()]);
+    const [{ usuarios: todos }, x] = await Promise.all([painel.usuarios(), painel.cruzado()]);
     if (aberto) return;
+    const [usuarios, pendentes, recusados] = ['aceito', 'pendente', 'recusado'].map((q) => todos.filter((u) => u.estado === q));
     const nomes = new Map(usuarios.map((u) => [u.numero, nomeDe(u)]));
     const maior = Math.max(1, ...x.dezenas);
     const ordem = x.dezenas.map((n, i) => [i + 1, n]).filter(([, n]) => n).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     main.innerHTML = `
+      ${pendentes.length ? `<section class="card"><div><h2 class="h2">Aparelhos esperando você (${fmt(pendentes.length)})</h2>
+        <p class="sub">Os jogos só entram no painel depois que você aceita. Para saber de quem é, peça o código que a pessoa vê em Mais → Privacidade.</p></div>
+        <div class="lista">${pendentes.map((u) => `<div class="jogo" style="flex-direction:column;align-items:stretch"><div><b>${e(u.codigo)}</b>
+          <p class="sub" style="font-size:12px">Aparelho ${e(u.numero)} · ${fmt(u.salvos)} salvos · ${fmt(u.caderno)} no caderno<br>chegou em ${dia(u.criado)}</p></div>
+          <div class="fila"><button type="button" class="btn" data-aceitar="${e(u.numero)}" aria-label="Aceitar o aparelho ${e(u.codigo)}">Aceitar</button>
+            <button type="button" class="btn o" data-recusar="${e(u.numero)}" aria-label="Recusar o aparelho ${e(u.codigo)}">Recusar</button></div></div>`).join('')}</div></section>` : ''}
       <section class="card"><div><h2 class="h2">Todos os usuários juntos</h2><p class="sub">Só você vê esta página.</p></div>
         <button type="button" class="btn" data-acao="competicao">Competição: quem acertou mais</button>
         <button type="button" class="btn o" data-acao="score">Escolher combinações por score</button>
@@ -79,14 +87,17 @@ async function lista() {
         ${x.jogos ? `<div><p class="l">Mais escolhidas</p>${bolas(ordem.slice(0, 6).map(([n]) => n), 'p')}</div>
         <div class="mapa60" role="img" aria-label="Vezes que cada dezena foi escolhida">${x.dezenas.map((n, i) => `<span style="background:rgba(15,79,62,${(0.06 + 0.84 * n / maior).toFixed(2)});color:${n / maior > 0.5 ? '#fff' : 'var(--texto)'}">${pad(i + 1)}<small>${fmt(n)}</small></span>`).join('')}</div>
         <p class="sub">Vezes que cada dezena aparece nos jogos. Se todos escolhessem ao acaso, a média seria ${fmt(x.media, 1)}. Isto mostra o gosto das pessoas, não o próximo sorteio.</p>`
-    : '<p class="sub">Ninguém guardou jogos ainda.</p>'}</section>
+    : '<p class="sub">Nenhum jogo de aparelho aceito ainda.</p>'}</section>
       ${x.repetidos.length ? `<section class="card"><div><h2 class="h2">Jogos iguais entre aparelhos</h2><p class="sub">Se um deles sair, o prêmio é dividido entre elas.</p></div>
         <div class="lista">${x.repetidos.map((r) => `<div class="jogo" style="flex-direction:column;align-items:stretch">${bolas(r.dezenas, 'pp')}
           <span class="sub">${r.aparelhos.map((n) => e(nomes.get(n) ?? `Aparelho ${n}`)).join(', ')}</span></div>`).join('')}</div></section>` : ''}
       <section class="card"><h2 class="h2">Aparelhos</h2>
         <div class="lista">${usuarios.map((u) => `<div class="jogo"><div><b>${e(nomeDe(u))}</b>
           <p class="sub" style="font-size:12px">${u.apelido ? `Aparelho ${e(u.numero)} · ` : ''}${fmt(u.salvos)} salvos · ${fmt(u.caderno)} no caderno<br>último envio ${dia(u.visto)}</p></div>
-          <button type="button" class="chip" data-abrir="${e(u.numero)}" aria-label="Ver os jogos de ${e(nomeDe(u))}">Ver jogos</button></div>`).join('')}</div></section>`;
+          <button type="button" class="chip" data-abrir="${e(u.numero)}" aria-label="Ver os jogos de ${e(nomeDe(u))}">Ver jogos</button></div>`).join('') || '<p class="sub">Nenhum aceito ainda.</p>'}</div></section>
+      ${recusados.length ? `<section class="card"><div><h2 class="h2">Recusados</h2><p class="sub">Os jogos foram apagados e os novos não são guardados.</p></div>
+        <div class="lista">${recusados.map((u) => `<div class="jogo"><div><b>${e(u.apelido || u.codigo)}</b><p class="sub" style="font-size:12px">Aparelho ${e(u.numero)}</p></div>
+          <button type="button" class="chip" data-aceitar="${e(u.numero)}" aria-label="Aceitar o aparelho ${e(u.codigo)}">Aceitar</button></div>`).join('')}</div></section>` : ''}`;
   } catch (err) { falhou(err); }
 }
 
@@ -104,14 +115,37 @@ async function aparelho(id) {
         <div class="jogo">${bolas(j.dezenas, 'pp')}<span class="sub" style="font-size:12px">${e(dataBR(j.criado))}</span></div>`).join('') || '<p class="sub">Vazia.</p>'}</div></section>`).join('')}
       <section class="card"><h2 class="h2">Caderno</h2><div class="lista">${dados.caderno.map((j) => `
         <div class="jogo" style="flex-direction:column;align-items:stretch"><b style="font-size:13px">${j.concurso ? `Concurso ${fmt(j.concurso)}` : 'Sem concurso'} · ${MESES[j.mes - 1]} de ${e(j.ano)}</b>
-          ${bolas(j.dezenas, 'pp')}<span class="sub" style="font-size:12px">${j.tipo === 'virada' ? 'Virada' : 'Comum'}${j.cota ? ` · bolão ${e(j.cota)}` : ''}${vale(j.valor_pago, 'pagou')}${vale(j.premio, 'prêmio')}</span></div>`).join('') || '<p class="sub">Vazio.</p>'}</div></section>`;
+          ${bolas(j.dezenas, 'pp')}<span class="sub" style="font-size:12px">${j.tipo === 'virada' ? 'Virada' : 'Comum'}${j.cota ? ` · bolão ${e(j.cota)}` : ''}${vale(j.valor_pago, 'pagou')}${vale(j.premio, 'prêmio')}</span></div>`).join('') || '<p class="sub">Vazio.</p>'}</div></section>
+      <button type="button" class="btn o" data-recusar="${e(numero)}" data-confirmar>Recusar este aparelho</button>`;
     window.scrollTo(0, 0);
   } catch (err) { falhou(err); }
+}
+
+/** Aceita ou recusa. Dentro do aparelho já aceito, recusar pede um segundo toque. */
+async function decidir(b) {
+  if ('confirmar' in b.dataset) {
+    delete b.dataset.confirmar;
+    b.textContent = 'Toque de novo para recusar e apagar os jogos do banco';
+    return;
+  }
+  const aceito = 'aceitar' in b.dataset;
+  b.disabled = true;
+  try {
+    await painel.aceitar(Number(aceito ? b.dataset.aceitar : b.dataset.recusar), aceito);
+    avisar(aceito ? 'Aparelho aceito.' : 'Aparelho recusado. Os jogos dele saíram do banco.');
+    aberto = null;
+    await lista();
+  } catch (err) {
+    avisar(err.message, 5000);
+    if (err.status === 401) pedirCodigo(false); else b.disabled = false;
+  }
 }
 
 async function clique(ev) {
   const a = ev.target.closest('[data-abrir]');
   if (a) { await aparelho(a.dataset.abrir); return; }
+  const d = ev.target.closest('[data-aceitar],[data-recusar]');
+  if (d) { await decidir(d); return; }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
   if (acao === 'voltar') { aberto = null; await lista(); return; }
   if (acao === 'competicao') { aberto = 'competicao'; abrirCompeticao(main, () => render(main)); return; }

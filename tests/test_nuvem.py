@@ -42,6 +42,7 @@ const abrirPainel = async (p) => {
   segredo = (await p('POST', 'admin/autenticador', { codigo: SEGREDO })).segredo;
   return p('POST', 'admin/abrir', { codigo: SEGREDO, seis: await cod() });
 };
+const aceitaTodos = () => sql('INSERT INTO aceite (numero, aceito) SELECT numero, 1 FROM aparelho WHERE numero NOT IN (SELECT numero FROM aceite)');
 const jogo = (id, dezenas) => ({ id, dezenas, origem: 'app', criado: '2026-12-26T00:00:00.000Z' });
 const anotado = (id, dezenas, observacao = null) => ({ id, ano: 2026, mes: 12, tipo: 'comum', concurso: null, dezenas,
   valor_pago: null, premio: null, observacao, cota: null });
@@ -101,6 +102,7 @@ const a = aparelho(1), b = aparelho(2);
 await a('PUT', 'jogos', { dados: dados([jogo('a0', C)]) });
 await a('PUT', 'jogos', { dados: { ...dados([jogo('a1', A), jogo('a2', B)]), caderno: [anotado('a3', A, 'Nome da Tia')] } });
 await b('PUT', 'jogos', { dados: dados([jogo('b1', A)]) });
+aceitaTodos();
 const dono = navegador();
 s.abriu = (await abrirPainel(dono)).status;
 s.usuarios = (await dono('GET', 'admin/usuarios')).usuarios;
@@ -111,13 +113,53 @@ s.noAparelho = JSON.stringify(D.limpar({ caderno: [anotado('a3', A, 'Nome da Tia
 """)
     assert s["abriu"] == 200
     assert {u["numero"]: (u["salvos"], u["caderno"]) for u in s["usuarios"]} == {1: (2, 1), 2: (1, 0)}
-    assert set(s["usuarios"][0]) == {"numero", "criado", "visto", "salvos", "caderno", "apelido"}
+    assert set(s["usuarios"][0]) == {"numero", "criado", "visto", "salvos", "caderno", "apelido", "codigo", "estado"}
     x = s["cruzado"]
     assert (x["jogos"], x["diferentes"]) == (3, 2)   # o jogo salvo e anotado no mesmo aparelho conta uma vez
     assert x["repetidos"] == [{"dezenas": [1, 2, 13, 24, 35, 46], "aparelhos": [1, 2]}]
     assert x["dezenas"][0] == 2 and x["dezenas"][4] == 1 and x["dezenas"][59] == 0
     assert len(s["um"]["dados"]["caderno"]) == 1
     assert "Tia" not in s["banco"] and "Tia" not in s["noAparelho"]
+
+
+def test_so_entra_no_painel_o_aparelho_que_o_administrador_aceita(js):
+    s = js("""
+const a = aparelho(1), b = aparelho(2);
+const envia = (p, d) => p('PUT', 'jogos', { dados: dados([jogo('x', d)]) });
+await envia(a, A); await envia(b, B);
+const dono = navegador();
+s.semPainel = (await a('POST', 'admin/aceite', { numero: 1, aceito: true })).status;
+await abrirPainel(dono);
+const decide = (numero, aceito) => dono('POST', 'admin/aceite', { numero, aceito });
+const ve = async () => [(await dono('GET', 'admin/cruzado')).jogos, (await dono('GET', 'admin/competicao?concurso=3100')).ranking.map((x) => x.numero),
+  (await dono('GET', 'admin/dados?numero=1')).status, (await dono('GET', 'admin/dados?numero=2')).status];
+const estados = async () => Object.fromEntries((await dono('GET', 'admin/usuarios')).usuarios.map((u) => [u.numero, u.estado]));
+s.antes = [await ve(), await estados()];
+const lista = (await dono('GET', 'admin/usuarios')).usuarios;
+s.codigo = lista.find((u) => u.numero === 1).codigo;
+const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TOKEN(1)));
+s.noApp = D.codigoCurto(Buffer.from(h).toString('hex'));
+s.ruins = [(await decide(9, true)).status, (await decide(1, 'sim')).status];
+const chegou = sql('SELECT jogos FROM chegada WHERE numero = 1')[0].jogos;
+agora += 60e3; await decide(1, true); await envia(a, A);
+s.hora = chegou === sql('SELECT jogos FROM chegada WHERE numero = 1')[0].jogos;
+await decide(2, false); await envia(b, B);
+s.depois = [await ve(), await estados()];
+s.guardado = sql('SELECT dados FROM aparelho WHERE numero = 2')[0].dados.includes('"x"');
+s.avisa = [(await b('GET', 'estado')).reenviar];
+await decide(2, true); s.avisa.push((await b('GET', 'estado')).reenviar);
+await envia(b, B); s.avisa.push((await b('GET', 'estado')).reenviar);
+s.voltou = await ve();
+await a('DELETE', 'jogos'); await envia(a, A);
+s.novo = await estados();
+""")
+    assert s["semPainel"] == 401 and s["ruins"] == [404, 400]
+    assert s["antes"] == [[0, [], 403, 403], {"1": "pendente", "2": "pendente"}]
+    assert s["codigo"] == s["noApp"] and len(s["codigo"]) == 7
+    assert s["hora"]   # esperar pela aceitação não tira o jogo do prazo da competição
+    assert s["depois"] == [[1, [1], 200, 403], {"1": "aceito", "2": "recusado"}] and s["guardado"] is False
+    assert s["avisa"] == [False, True, False] and s["voltou"] == [2, [1, 2], 200, 200]
+    assert s["novo"] == {"2": "aceito", "3": "pendente"}   # quem apagou e voltou a enviar espera de novo
 
 
 def test_painel_pede_os_dois_codigos_e_fecha_sozinho(js):
@@ -176,7 +218,7 @@ def test_totais_anonimos_so_com_gente_suficiente_e_uma_vez_por_dia(js):
     s = js("""
 const { MIN_PESSOAS } = await import('./contas/nucleo.js');
 const gente = [];
-const entra = async (i) => { const p = aparelho(i, `9.9.9.${i}`); await p('PUT', 'jogos', { dados: dados([jogo('j', A)]) }); gente.push(p); };
+const entra = async (i) => { const p = aparelho(i, `9.9.9.${i}`); await p('PUT', 'jogos', { dados: dados([jogo('j', A)]) }); aceitaTodos(); gente.push(p); };
 for (let i = 1; i < MIN_PESSOAS; i++) await entra(i);
 s.naoEnvia = (await aparelho(99)('GET', 'gosto')).status;
 agora += 2 * 86400e3;
@@ -231,6 +273,7 @@ agora += 3600e3;
 await b('PUT', 'jogos', { dados: dados([], [noCaderno('b1', S, 3100), noCaderno('b2', B, 3100)]) });
 await a('PUT', 'jogos', { dados: dados([jogo('a1', A)], [noCaderno('a2', A, 3100), noCaderno('a3', S, 3099)]) });
 await c('PUT', 'jogos', { dados: dados([jogo('c1', S)]) });
+aceitaTodos();
 s.sem = [(await a('GET', q())).status, (await a('POST', 'admin/apelido', { numero: 1, nome: 'x' })).status];
 const dono = navegador(); await abrirPainel(dono);
 s.apelido = [(await dono('POST', 'admin/apelido', { numero: 1, nome: ' Tia <b> ' })).status, (await dono('POST', 'admin/apelido', { numero: 9, nome: 'x' })).status];

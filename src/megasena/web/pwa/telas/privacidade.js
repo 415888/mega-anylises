@@ -49,7 +49,8 @@ export async function render(main) {
 }
 export function sair() { window.removeEventListener('ms:envio', desenharBotao); }
 
-function desenharBotao() {
+async function desenharBotao() {
+  const codigo = await envio.codigo();
   const el = document.getElementById('botao-envio');
-  if (el) el.innerHTML = envio.botao();
+  if (el) el.innerHTML = `${codigo ? `<p class="sub" style="font-size:12px">Código deste aparelho, para o administrador reconhecer você: <b>${codigo}</b></p>` : ''}${envio.botao()}`;
 }

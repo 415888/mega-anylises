@@ -21,6 +21,9 @@ Todas as mudanças relevantes do projeto. O formato segue o
 - **Competição: quem acertou mais**, no painel do administrador: ranking dos aparelhos por acertos em cada
   concurso, refeito quando o resultado chega. Só valem jogos que chegaram ao banco antes do fim das apostas.
   O administrador pode dar um apelido a cada aparelho.
+- **Aceitar aparelhos**, no painel: os jogos de um aparelho só entram no painel, na competição e nos totais
+  depois que o administrador o aceita. Recusar apaga os jogos dele do banco. A pessoa vê o código do
+  aparelho em Privacidade, para o administrador reconhecer quem é.
 
 ### Dezenas inéditas da Mega da Virada
 - A aba **Análise** (site e celular) mostra as dezenas que nunca saíram na Virada, as edições e o que o
