@@ -8,7 +8,8 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ### Banco de jogos e painel do administrador
 - No app publicado, sem login: uma cópia do Caderno e dos Salvos de cada aparelho vai para o banco na
-  Cloudflare, sem nome e sem as anotações. O app avisa ("Salvo no Banco de Dados") e deixa recusar e apagar.
+  Cloudflare, sem nome e sem as anotações. A tela de Privacidade diz quem vê os jogos e tem o
+  botão para parar o envio e apagar a cópia.
 - Só o administrador vê os jogos, juntos e por aparelho, em **Mais → Administrador**, com o `CODIGO_ADMIN` e o
   código de um aplicativo autenticador. O painel fecha em 30 minutos. Como abrir: `docs/BANCO-NUVEM.md`.
 - As contas com usuário e senha saíram. Os jogos de quem tinha entrado voltam para o aparelho.

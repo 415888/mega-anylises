@@ -119,15 +119,7 @@ window.addEventListener('ms:resultados', (ev) => {
 });
 vigiar();
 
-// -- aviso do banco de jogos -----------------------------------------------
-const aviso = document.getElementById('aviso-envio');
-envio.ligar(() => { aviso.hidden = false; });
-document.getElementById('envio-ok').addEventListener('click', () => { aviso.hidden = true; envio.aceitar(); });
-document.getElementById('envio-nao').addEventListener('click', () => {
-  aviso.hidden = true;
-  envio.desligar();
-  avisar('Certo: seus jogos ficam só neste aparelho.');
-});
+envio.ligar();   // cópia dos jogos para o banco do app
 
 // -- service worker (instalar e abrir sem internet) -------------------------
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

@@ -217,10 +217,14 @@ s.naoRepete = G.candidatos([A], null, acaso).every((j) => j.join() !== A.join())
     assert s["notas"][0] < s["notas"][1] and s["validos"] and s["naoRepete"]
 
 
-def test_aviso_tem_o_texto_combinado_e_a_opcao_de_recusar():
-    index = (WEB / "pwa/index.html").read_text(encoding="utf-8")
-    aviso = index[index.index('id="aviso-envio"'):index.index('<main id="tela"')]
-    assert "Salvo no Banco de Dados" in aviso and "Não enviar" in aviso and "#/privacidade" in aviso
+def test_sem_aviso_nas_telas_mas_privacidade_diz_quem_ve_e_deixa_recusar():
+    pwa = WEB / "pwa"
+    for arq in pwa.rglob("*"):
+        if arq.suffix in {".js", ".html"}:
+            assert "Salvo no Banco de Dados" not in arq.read_text(encoding="utf-8"), arq.name
+    tela = (pwa / "telas/privacidade.js").read_text(encoding="utf-8")
+    assert "Salvo no banco de dados" in tela
+    assert "O administrador do app vê os jogos que você salva" in tela and "envio.botao()" in tela
 
 
 def test_service_worker_nao_guarda_respostas_da_conta():

@@ -5,10 +5,9 @@ do app, e só o administrador vê esses jogos.
 
 - **Sem nome.** O aparelho se identifica por um código sorteado nele mesmo; no painel ele aparece como
   "Aparelho 12". As anotações do Caderno, que são texto livre, não saem do aparelho.
-- **Com aviso.** Na primeira vez o app mostra "Salvo no Banco de Dados", com um link que explica quem vê.
-  Nada é enviado antes de o aviso aparecer.
-- **Dá para recusar.** "Não enviar" no aviso, ou **Dados & motores → Parar de enviar e apagar do banco**.
-  Isso apaga o que o aparelho já mandou.
+- **Sem aviso nas telas de jogo.** A tela **Privacidade e avisos** diz que o administrador vê os jogos.
+- **Dá para recusar.** Nessa tela, o botão "Não mostrar meus jogos ao administrador" para o envio e apaga o
+  que o aparelho já mandou.
 - **Não é backup da pessoa.** Sem login, o banco não devolve os jogos a outro aparelho. Para trocar de
   celular, use o backup em Salvos ou no Caderno.
 - O app no PC (`python run.py web`) não envia nada.
@@ -65,7 +64,7 @@ do repositório: não é segredo.
 | `src/megasena/web/contas/nucleo.js` | rotas `/contas/*`: receber e apagar jogos, totais e painel |
 | `src/megasena/web/contas/totp.js` | código do autenticador e a cifra do segredo |
 | `src/megasena/web/contas/banco.js` | o banco: um Durable Object com SQLite, criado pelo deploy |
-| `src/megasena/web/pwa/envio.js` | aviso, envio e pedidos do painel |
+| `src/megasena/web/pwa/envio.js` | envio e pedidos do painel |
 | `src/megasena/web/pwa/dados-envio.js` | o que é enviado, validado nos dois lados |
 | `src/megasena/web/pwa/gosto.js` | sugestões a partir do gosto da pessoa e dos totais |
 | `src/megasena/web/pwa/telas/admin.js`, `telas/admin-score.js` | as telas do painel |

@@ -1,11 +1,11 @@
 // Manda uma cópia do Caderno e dos Salvos para o banco do app na Cloudflare, sem login.
-// Cada aparelho se identifica por um código sorteado aqui, que não diz quem é a pessoa. Nada sai antes
-// de o aviso aparecer, e "Não enviar" (ou o botão em Dados) para o envio e apaga o que já foi.
+// Cada aparelho se identifica por um código sorteado aqui, que não diz quem é a pessoa. A tela
+// de Privacidade diz quem vê os jogos, e o botão dela para o envio e apaga o que já foi.
 import { tudo } from './local.js';
 import { limpar } from './dados-envio.js';
 
 const K = 'ms.envio.v1';
-// { chave, visto: o aviso já apareceu, ok: a pessoa tocou em Entendi, desligado, apagar: falta apagar no banco, pendente }
+// { chave, desligado, apagar: falta apagar no banco, pendente }
 const ler = () => { try { return JSON.parse(localStorage.getItem(K)) || {}; } catch { return {}; } };
 const gravar = (parte) => { localStorage.setItem(K, JSON.stringify({ ...ler(), ...parte })); };
 
@@ -44,7 +44,7 @@ function enviar() {
   clearTimeout(relogio);
   if (emCurso) return emCurso.then(enviar);
   const s = ler();
-  if (!ligado || (!s.apagar && (s.desligado || !s.visto || !s.pendente))) return Promise.resolve();
+  if (!ligado || (!s.apagar && (s.desligado || !s.pendente))) return Promise.resolve();
   const n = mudancas;
   emCurso = (async () => {
     try {
@@ -63,10 +63,9 @@ function enviar() {
 const temJogos = () => { const t = tudo(); return t.caderno.length > 0 || t.salvos.colecoes.some((c) => c.jogos.length); };
 
 export const envio = {
-  estado: () => { const s = ler(); return { ligado, desligado: !!s.desligado, avisar: ligado && !s.ok && !s.desligado }; },
+  estado: () => { const s = ler(); return { ligado, desligado: !!s.desligado }; },
 
-  /** `mostrarAviso` é chamada se a pessoa ainda não respondeu ao aviso. */
-  async ligar(mostrarAviso) {
+  async ligar() {
     window.addEventListener('ms:mudou', () => {
       mudancas++;
       gravar({ pendente: true });
@@ -77,13 +76,18 @@ export const envio = {
     document.addEventListener('visibilitychange', enviar);
     try { ligado = (await pedir('GET', 'estado')).ligado === true; } catch { return; }
     if (ler().pendente === undefined && temJogos()) gravar({ pendente: true });
-    const jaViu = ler().visto;
-    if (this.estado().avisar) { mostrarAviso(); gravar({ visto: true }); }
-    if (jaViu || ler().apagar) await enviar();
+   
+    window.dispatchEvent(new CustomEvent('ms:envio'));   // a tela aberta pode mostrar o botão
+    await enviar();
   },
-  aceitar() { gravar({ ok: true, visto: true }); return enviar(); },
   desligar() { gravar({ desligado: true, apagar: true, pendente: false }); return enviar(); },
-  religar() { gravar({ desligado: false, apagar: false, ok: true, visto: true, pendente: true }); return enviar(); },
+  religar() { gravar({ desligado: false, apagar: false, pendente: true }); return enviar(); },
+  /** Texto do botão que liga e desliga, em Privacidade. */
+  botao() {
+    const s = this.estado();
+    return s.ligado ? `<button type="button" class="chip" data-acao="envio">${s.desligado ? 'Mostrar meus jogos ao administrador' : 'Não mostrar meus jogos ao administrador'}</button>` : '';
+  },
+  trocar() { return this.estado().desligado ? this.religar() : this.desligar(); },
   /** O pedido de apagar já chegou ao banco? */
   apagado: () => !ler().apagar,
 
