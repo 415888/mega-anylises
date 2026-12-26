@@ -1,7 +1,7 @@
 // Aba Análise: frequência, atrasos, testes contra o acaso e Bayes.
 // Regra do projeto: a Mega-Sena é aleatória; tudo aqui é comparado com o acaso.
-import { motor } from '../motor.js';
-import { e, pad, fmt, bola, carregando } from '../util.js';
+import { motor, getMemo } from '../motor.js';
+import { e, pad, fmt, pct, bola, bolas, carregando } from '../util.js';
 
 export const titulo = 'Análise';
 
@@ -14,6 +14,7 @@ export async function render(el) {
   main = el;
   main.innerHTML = `
     <section class="card" aria-label="Fonte dos dados" id="fonte"></section>
+    <section class="card" aria-label="Nunca saíram na Mega da Virada" id="virada">${carregando('Lendo as edições da Virada…')}</section>
     <section class="card" aria-label="Frequência das dezenas" id="freq">${carregando('Contando as dezenas…')}</section>
     <section class="card" aria-label="Mais atrasadas" id="atraso" hidden></section>
     <section class="card" aria-label="Conferir com o R" id="conf-r" hidden></section>
@@ -21,7 +22,28 @@ export async function render(el) {
   main.onclick = clique;
   desenharFonte();
   desenharAcaso();
+  carregarVirada();
   carregar();
+}
+
+/** Dezenas que nunca saíram na Mega da Virada, lidas das edições do banco. */
+async function carregarVirada() {
+  let html;
+  try {
+    const r = await getMemo('/api/virada');
+    const eds = r.edicoes;
+    const q = r.ineditas.length;
+    html = `<p class="sub">${eds.length} edições, de ${eds[0].ano} a ${eds.at(-1).ano} (concursos ${fmt(eds[0].concurso)} a ${fmt(eds.at(-1).concurso)}).</p>
+      ${q ? bolas(r.ineditas) : '<p class="sub">Todas as 60 dezenas já saíram na Virada.</p>'}
+      <p class="sub">${q} dezenas inéditas; em ${eds.length} sorteios honestos o acaso deixaria cerca de ${fmt(r.ineditas_esperadas)} de fora.${q
+        ? ` Elas não estão "devendo": a chance de sair ao menos uma na próxima Virada é ${pct(r.chance_sair_alguma, 0)}, a mesma de quaisquer outras ${q} dezenas.` : ''}</p>
+      <details><summary class="sub" style="cursor:pointer">Ver as ${eds.length} edições</summary>
+        ${[...eds].reverse().map((d) => `<div class="lv"><span>${d.ano}</span>${bolas(d.dezenas, 'pp')}</div>`).join('')}</details>`;
+  } catch (err) {
+    html = `<p class="sub">${e(err.message)}</p>`;
+  }
+  const el = document.getElementById('virada');
+  if (el) el.innerHTML = `<h2 class="h2">Nunca saíram na Mega da Virada</h2>${html}`;
 }
 
 function desenharFonte() {

@@ -62,6 +62,8 @@ function desenharFiltros(regras) {
         <select id="topk">${[5, 10, 15, 30, 50, 100].map((k) => `<option ${opc.topk === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
       <label class="check"><input type="checkbox" id="excluir" ${opc.excluir ? 'checked' : ''}>Excluir jogos já salvos</label>
     </div>
+    <div><label class="check"><input type="checkbox" id="bonus" ${ctx.regraBonus ? 'checked' : ''}>Regra bônus</label>
+      <p class="sub">Marcada, só vale jogo com exatamente uma dezena que nunca saiu na Mega da Virada (★); as outras 5 seguem as demais regras. Não muda a chance de cada jogo.</p></div>
     <div class="grade2"><button type="button" class="btn" data-acao="enumerar">Enumerar</button>
       <button type="button" class="btn o" data-acao="diagnosticar">Diagnosticar</button></div>`;
 }
@@ -115,14 +117,14 @@ function desenharResultado() {
     <div class="lista">${top.length ? top.map((j) => `
       <div class="jogo"><div style="display:flex;flex-direction:column;gap:4px">
         <div class="bolas esq">${j.numeros.map((n) => bola(n, 'pp')).join('')}</div>
-        <span class="sub" style="font-size:12px">score ${fmt(j.score_analise, 2)} · regional ${fmt(j.score_regional, 1)}</span></div>
+        <span class="sub" style="font-size:12px">score ${fmt(j.score_analise, 2)} · regional ${fmt(j.score_regional, 1)}${j.ineditas_virada.length ? ` · ★ ${j.ineditas_virada.map(pad).join(' ')}` : ''}</span></div>
         <button type="button" class="ic" data-salvar="${j.numeros.join(',')}" aria-label="Salvar jogo ${j.numeros.join(' ')}">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button></div>`).join('')
       : '<p class="sub">Nenhum jogo passou nas regras. Tente Diagnosticar ou mude o conjunto.</p>'}</div>`;
 }
 
 function filtrosDoPedido() {
-  return { regra_opcional: opc.regra, impares: opc.impares, primos: opc.primos };
+  return { regra_opcional: opc.regra, impares: opc.impares, primos: opc.primos, regra_bonus: ctx.regraBonus };
 }
 
 async function rodar(tipoRes, caminho, corpo, texto) {
@@ -189,6 +191,7 @@ function mudanca(ev) {
   const t = ev.target;
   if (t.id === 'topk') opc.topk = Number(t.value);
   else if (t.id === 'excluir') { opc.excluir = t.checked; if (resultado?.dados) desenharResultado(); }
+  else if (t.id === 'bonus') ctx.regraBonus = t.checked;
   else if (t.id === 'nmc') opc.nmc = Number(t.value);
   else if (t.id === 'peso') opc.peso = t.value;
   else if (t.id === 'pool-txt') { ctx.definirSel(lerDezenas(t.value).slice(0, 20)); }

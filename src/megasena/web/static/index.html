@@ -82,6 +82,11 @@
           <span>★ Virada · <span id="legenda-freq">▲ top 10 · ▼ bottom 10</span></span>
         </div>
 
+        <label class="alternador" style="margin-bottom:12px"
+          title="Vale para Sortear 6, para a validação do jogo e para a aba Buscar">
+          <input type="checkbox" class="c-bonus" autocomplete="off">
+          Regra bônus: exatamente 1 dezena inédita da Virada (★)
+        </label>
         <div class="linha-botoes">
           <button class="botao botao-sutil" id="b-limpar">Limpar seleção</button>
           <button class="botao botao-sutil" id="b-aleatorio">Sortear 6</button>
@@ -180,6 +185,15 @@
         </label>
       </div>
 
+      <div class="campo">
+        <label class="alternador">
+          <input type="checkbox" class="c-bonus" autocomplete="off">
+          Regra bônus
+        </label>
+        <p class="dica">Marcada, só vale jogo com exatamente uma dezena que nunca saiu na Mega da Virada (★); as
+          outras 5 seguem as demais regras. Não muda a chance de cada jogo.</p>
+      </div>
+
       <div class="linha-botoes">
         <button class="botao botao-primario" id="b-combinar">Enumerar combinações</button>
         <button class="botao botao-neutro" id="b-diagnosticar">Diagnosticar conjunto</button>
@@ -244,6 +258,11 @@
       </div>
     </div>
     <p class="cartao-sub" style="margin:0">O filtro vale para o histórico oficial; jogos salvos e simulados não têm data.</p>
+  </div>
+
+  <div class="cartao" id="cartao-virada" style="margin-bottom:22px">
+    <h2 class="cartao-titulo">Nunca saíram na Mega da Virada</h2>
+    <div id="res-virada"><p class="cartao-sub">Lendo as edições da Virada…</p></div>
   </div>
 
   <div id="res-analise">

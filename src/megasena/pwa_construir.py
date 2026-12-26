@@ -288,11 +288,16 @@ def dados_do_mcp(banco: Path) -> dict:
     As regras vão no formato do kernel C++, então o assistente de IA, o celular e o PC
     aprovam os mesmos jogos.
     """
+    from .core.constants import UNIVERSO
+    from .core.historical import VIRADA_NAO_CAIU
     from .core.reasons import ROTULO_CURTO
     from .core.rules import RULESET_PETREAS
     from .core.scoring import payload_nativo
-    from .db import ler_resultado
+    from .db import ler_resultado, ler_viradas
 
+    edicoes = ler_viradas(banco)
+    ineditas = (set(UNIVERSO) - {n for ed in edicoes for n in ed["dezenas"]}
+                if edicoes else VIRADA_NAO_CAIU)
     with closing(sqlite3.connect(banco)) as con:
         linhas = con.execute("SELECT numero, data_sorteio, d1, d2, d3, d4, d5, d6"
                              " FROM concurso ORDER BY numero").fetchall()
@@ -301,6 +306,7 @@ def dados_do_mcp(banco: Path) -> dict:
         "sorteios": [[n, data, "".join(f"{d:02d}" for d in sorted(ds))] for n, data, *ds in linhas],
         "ultimo": ler_resultado(banco),
         "preco": preco,
+        "ineditas": sorted(ineditas),
         "config": payload_nativo(RULESET_PETREAS),
         "motivos": {str(int(k)): v for k, v in ROTULO_CURTO.items()},
     }

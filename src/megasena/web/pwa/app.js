@@ -20,6 +20,7 @@ const DA_FOLHA = new Set(['roleta', 'salvos', 'bolao', 'dados', 'privacidade']);
 /** Estado compartilhado entre telas: a seleção da cartela vira o conjunto do Buscar. */
 export const app = {
   sel: cartela.ler(),
+  regraBonus: false,   // caixa "Regra bônus", a mesma em Jogar e em Buscar
   definirSel(lista) {
     this.sel = [...new Set(lista)].sort((a, b) => a - b);
     cartela.gravar(this.sel);

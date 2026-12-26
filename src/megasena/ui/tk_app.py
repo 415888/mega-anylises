@@ -37,6 +37,7 @@ CORES = {
 class MegaSenaApp:
     def __init__(self, engine: MegaSenaEngine | None = None):
         self.engine = engine or MegaSenaEngine()
+        self.engine.sincronizar_virada()
         self.ultimo_jogo: list[int] | None = None
 
         self._pisca = {"ativo": False, "ligado": False, "nums": [], "modo": "jogo"}
@@ -207,6 +208,11 @@ class MegaSenaApp:
         for valor, rotulo in [(-1, "livre")] + [(v, str(v)) for v in range(4)]:
             tk.Radiobutton(opcoes_p, text=rotulo, bg=CORES["fundo"],
                            variable=self.var_primos, value=valor).pack(side="left", padx=8)
+
+        self.var_bonus = tk.BooleanVar(value=False)
+        tk.Checkbutton(caixa, text="Regra bônus: exatamente 1 dezena inédita da Virada por jogo",
+                       bg=CORES["fundo"], variable=self.var_bonus).grid(
+            row=5, column=1, columnspan=2, padx=6, sticky="w")
 
         botoes = tk.Frame(caixa, bg=CORES["fundo"])
         botoes.grid(row=6, column=1, columnspan=2, padx=6, pady=8, sticky="w")
@@ -445,8 +451,9 @@ class MegaSenaApp:
             messagebox.showerror("Erro", "Informe um N inteiro maior que zero.")
             return
 
+        bonus = self.var_bonus.get()
         self._em_thread(
-            lambda: self.engine.simular(n, top_k=10),
+            lambda: self.engine.simular(n, top_k=10, regra_bonus=bonus),
             self._exibir_resultado_busca_simulacao,
             f"Simulando {n:,} jogos".replace(",", "."),
         )
@@ -474,8 +481,9 @@ class MegaSenaApp:
             k = 15
 
         imp = self._impares_selecionados()
+        bonus = self.var_bonus.get()
         self._em_thread(
-            lambda: self.engine.combinacoes(pool, top_k=k, impares=imp,
+            lambda: self.engine.combinacoes(pool, top_k=k, impares=imp, regra_bonus=bonus,
                                              primos=self._primos_selecionados()),
             self._exibir_combinacoes,
             f"Enumerando C({len(pool)},6)",
@@ -502,8 +510,9 @@ class MegaSenaApp:
         if pool is None:
             return
         imp = self._impares_selecionados()
+        bonus = self.var_bonus.get()
         self._em_thread(
-            lambda: self.engine.auxiliar(pool, top_k=10, impares=imp,
+            lambda: self.engine.auxiliar(pool, top_k=10, impares=imp, regra_bonus=bonus,
                                          primos=self._primos_selecionados()),
             self._exibir_diagnostico,
             f"Diagnosticando pool de {len(pool)} dezenas",

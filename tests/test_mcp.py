@@ -131,6 +131,27 @@ def test_gerar_nao_favorece_dezenas(js):
     assert sum((v - esperado) ** 2 / esperado for v in vezes) < 150
 
 
+def test_regra_bonus_poe_exatamente_uma_inedita_e_so_quando_pedida(js):
+    ineditas = js.base["ineditas"]
+    livre, pedida, *desligada = js(CHAMAR_CADA, [
+        ["gerar_jogos", {"quantidade": 10, "regra_bonus": True}],
+        ["gerar_jogos", {"quantidade": 5, "regra_bonus": True, "incluir": ineditas[:1]}],
+        *[["gerar_jogos", {"quantidade": 10}]] * 5])
+
+    def quantas(r):
+        jogos = r["structuredContent"]["jogos"]
+        assert jogos and all(j["ineditas_virada"] == [n for n in j["dezenas"] if n in ineditas] for j in jogos)
+        return {len(j["ineditas_virada"]) for j in jogos}
+
+    assert quantas(livre) == {1} and quantas(pedida) == {1}
+    assert len(set().union(*map(quantas, desligada))) > 1
+
+    erros = js(CHAMAR_CADA, [["gerar_jogos", {"regra_bonus": True, "incluir": ineditas[:2]}],
+                             ["gerar_jogos", {"regra_bonus": True, "excluir": ineditas}]])
+    assert all(r["isError"] for r in erros)
+    assert "só uma" in erros[0]["content"][0]["text"] and "excluídas" in erros[1]["content"][0]["text"]
+
+
 @pytest.mark.parametrize("nome, args, trecho", [
     ("montar_cartela", {}, "lista de dezenas"),
     ("montar_cartela", {"dezenas": [5, 61]}, "61"),
@@ -139,6 +160,7 @@ def test_gerar_nao_favorece_dezenas(js):
     ("gerar_jogos", {"incluir": [7], "excluir": [7]}, "ao mesmo tempo"),
     ("gerar_jogos", {"incluir": [1, 2, 3]}, "Não achei"),
     ("gerar_jogos", {"quantidade": 11}, "1 a 10"),
+    ("gerar_jogos", {"regra_bonus": "sim"}, "true ou false"),
     ("consultar_resultado", {"concurso": 99999}, "não está na base"),
     ("conferir_jogo", {"dezenas": [1, 2, 3]}, "6 a 20"),
     ("estatisticas_dezenas", {"ano": 2099}, "2099"),

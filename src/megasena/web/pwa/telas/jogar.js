@@ -21,6 +21,22 @@ const aleatorio = (k) => {
   return [...s].sort((a, b) => a - b);
 };
 
+/** Seis dezenas ao acaso. Com a regra bônus: uma inédita da Virada e outras 5 que passem nas demais regras. */
+async function gerarJogo() {
+  if (!ctx.regraBonus) return aleatorio(6);
+  if (!matriz) avisar('Lendo as dezenas inéditas da Virada…');
+  const flags = (await getMemo('/api/matriz')).dezenas;
+  const sorteia = (lista, k) => lista.map((d) => [Math.random(), d.n])
+    .sort((a, b) => a[0] - b[0]).slice(0, k).map((x) => x[1]);
+  if (!flags.some((d) => d.virada)) throw new Error('Todas as dezenas já saíram na Virada: a regra bônus não se aplica.');
+  // as regras fixas aprovam cerca de 9 em cada 10 sorteios
+  for (let i = 0; i < 40; i++) {
+    const dezenas = [...sorteia(flags.filter((d) => d.virada), 1), ...sorteia(flags.filter((d) => !d.virada), 5)].sort((a, b) => a - b);
+    if ((await motor.post('/api/validate', { dezenas, regra_bonus: true })).ok) return dezenas;
+  }
+  throw new Error('Não achei um jogo que passe nas regras. Tente de novo.');
+}
+
 export async function render(el, app) {
   ctx = app; main = el;
   validacao = null;
@@ -33,6 +49,12 @@ export async function render(el, app) {
     <section class="card" aria-label="Último resultado" id="ultimo"></section>
     <section class="card" aria-label="Probabilidades exatas" id="probs"></section>`;
   main.onclick = clique;
+  main.onchange = (ev) => { 
+    if (ev.target.id !== 'bonus') return;
+    ctx.regraBonus = ev.target.checked;
+    validacao = null;   // o jogo foi validado com a outra regra
+    desenharJogo();
+  };
   desenharJogo();
   desenharCartela();
   carregarBase();
@@ -172,7 +194,9 @@ function desenharJogo() {
       ${alerta.parciais.length > 3 ? `<p class="sub" style="font-size:12px">e mais ${alerta.parciais.length - 3} concursos.</p>` : ''}</div>`;
   }
   if (validacao) html += blocoValidacao(validacao);
-  html += `<div class="grade2">
+  html += `<label class="check"><input type="checkbox" id="bonus" ${ctx.regraBonus ? 'checked' : ''}>
+      <span>Regra bônus <span class="sub">· exatamente 1 dezena inédita da Virada (★)</span></span></label>
+    <div class="grade2">
       <button type="button" class="btn o" data-acao="gerar">Gerar</button>
       <button type="button" class="btn" data-acao="validar" aria-disabled="${podeValidar ? 'false' : 'true'}">Validar e salvar</button>
       ${sel.length >= 6 ? `<button type="button" class="btn o" data-acao="anotar">Anotar no Caderno</button>
@@ -310,7 +334,13 @@ async function clique(ev) {
     return;
   }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
-  if (acao === 'gerar') { const j = aleatorio(6); mudarSel(j); soltos.adicionar(j, 'gerar'); }
+  if (acao === 'gerar') {
+    try {
+      const j = await gerarJogo();
+      if (!main.isConnected) return;
+      mudarSel(j); soltos.adicionar(j, 'gerar');
+    } catch (err) { avisar(err.message); }
+  }
   else if (acao === 'sugerir') mudarSel(aleatorio(15));
   else if (acao === 'limpar') mudarSel([]);
   else if (acao === 'validar') await validar();
@@ -327,7 +357,7 @@ async function validar() {
   const botao = main.querySelector('[data-acao="validar"]');
   botao.textContent = motor.estado().pronto ? 'Validando…' : 'Esperando o motor…';
   try {
-    const v = await motor.post('/api/validate', { dezenas: sel });
+    const v = await motor.post('/api/validate', { dezenas: sel, regra_bonus: ctx.regraBonus });
     if (v.ok) {
       try {
         v.guardado = salvos.salvar(sel, undefined, 'jogar').nome;

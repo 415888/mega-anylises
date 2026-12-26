@@ -60,6 +60,7 @@ class MegaSenaEngine:
         # e passa a vir do banco quando `sincronizar_frequencia` é chamado.
         self.frequencia: dict | None = None
         self._chave_frequencia: tuple | None = None
+        self._chave_virada: tuple | None = None
 
     # -- backend -----------------------------------------------------------
     @property
@@ -101,6 +102,27 @@ class MegaSenaEngine:
         self.frequencia["freq"] = [info["freq"][n] for n in UNIVERSO]
         return self.frequencia
 
+    def sincronizar_virada(self, caminho_db: str | Path | None = None) -> frozenset[int]:
+        """Recalcula as dezenas inéditas na Virada com as edições do banco.
+
+        Sem banco, ou com um banco em que falta alguma edição, mantém o
+        conjunto que já havia. Só relê quando o arquivo muda.
+        """
+        from .db import ler_viradas
+
+        caminho = Path(caminho_db or config.ARQUIVO_DB)
+        try:
+            chave = (str(caminho), caminho.stat().st_mtime_ns)
+        except OSError:
+            return self.ruleset.virada
+        if chave != self._chave_virada:
+            self._chave_virada = chave
+            edicoes = ler_viradas(caminho)
+            if edicoes:
+                saiu = {n for ed in edicoes for n in ed["dezenas"]}
+                self.ruleset = replace(self.ruleset, virada=frozenset(UNIVERSO) - saiu)
+        return self.ruleset.virada
+
     @property
     def ano_frequencia(self) -> int:
         return self.frequencia["ano"] if self.frequencia else 2025
@@ -111,12 +133,14 @@ class MegaSenaEngine:
         impares: int | None = None,
         regra_opcional: str | None = None,
         primos: int | None = None,
+        regra_bonus: bool = False,
     ) -> RuleSet:
         """Pétreas + no máximo uma opcional.
 
         `impares` sozinho equivale a escolher a opcional "impares" (mantém
         a API antiga). Pedir outra opcional junto com `impares` é erro,
-        porque só uma opcional pode valer por vez.
+        porque só uma opcional pode valer por vez. `regra_bonus` soma-se a
+        qualquer uma delas (ver RuleSet.com_bonus).
         """
         regra = regra_opcional if regra_opcional is not None else self.regra_opcional
         if impares is not None or primos is not None:
@@ -126,7 +150,8 @@ class MegaSenaEngine:
                     f"'{regra}', não as duas"
                 )
             regra = "impares"
-        return self.ruleset.com_opcional(regra, impares, primos)
+        rs = self.ruleset.com_opcional(regra, impares, primos)
+        return rs.com_bonus() if regra_bonus else rs
 
     # -- validação de um jogo isolado --------------------------------------
     def validar(
@@ -135,8 +160,9 @@ class MegaSenaEngine:
         impares: int | None = None,
         regra_opcional: str | None = None,
         primos: int | None = None,
+        regra_bonus: bool = False,
     ) -> Validacao:
-        return validar(nums, self.regras(impares, regra_opcional, primos))
+        return validar(nums, self.regras(impares, regra_opcional, primos, regra_bonus))
 
     def pontuar(self, nums: Sequence[int], score_regional: float) -> float:
         return score_heuristico(nums, score_regional, self.ruleset, self.score_cfg)
@@ -165,9 +191,10 @@ class MegaSenaEngine:
         excluir_salvos: bool = True,
         regra_opcional: str | None = None,
         primos: int | None = None,
+        regra_bonus: bool = False,
     ) -> ResultadoBusca:
         """Enumera C(len(pool), 6) e devolve o Top-K aprovado."""
-        rs = self.regras(impares, regra_opcional, primos)
+        rs = self.regras(impares, regra_opcional, primos, regra_bonus)
         return self.backend.enumerar(
             pool,
             top_k=top_k,
@@ -185,22 +212,19 @@ class MegaSenaEngine:
         impares: int | None = None,
         primos: int | None = None,
         pesos: dict[int, float] | None = None,
+        regra_bonus: bool = False,
     ) -> ResultadoBusca:
         """`pesos` (dezena -> peso) faz o sorteio ponderado; só o motor Python
         implementa, então com pesos ele é usado qualquer que seja o motor atual."""
+        rs = self.regras(impares, regra_opcional, primos, regra_bonus)
         if pesos is not None:
             from .backends.python_backend import PythonBackend
 
             return PythonBackend().simular(
-                n, top_k=top_k, rs=self.regras(impares, regra_opcional, primos),
-                cfg=self.score_cfg, seed=seed, pesos=pesos,
+                n, top_k=top_k, rs=rs, cfg=self.score_cfg, seed=seed, pesos=pesos,
             )
         return self.backend.simular(
-            n,
-            top_k=top_k,
-            rs=self.regras(impares, regra_opcional, primos),
-            cfg=self.score_cfg,
-            seed=seed,
+            n, top_k=top_k, rs=rs, cfg=self.score_cfg, seed=seed,
         )
 
     def auxiliar(
@@ -210,10 +234,11 @@ class MegaSenaEngine:
         impares: int | None = None,
         regra_opcional: str | None = None,
         primos: int | None = None,
+        regra_bonus: bool = False,
     ) -> Diagnostico:
         """Enumera coletando motivos e explica por que o pool trava."""
         pool = sorted(set(pool))
-        rs = self.regras(impares, regra_opcional, primos)
+        rs = self.regras(impares, regra_opcional, primos, regra_bonus)
         resultado = self.backend.enumerar(
             pool, top_k=top_k, rs=rs, cfg=self.score_cfg, coletar_motivos=True
         )
@@ -222,7 +247,9 @@ class MegaSenaEngine:
             pool=list(pool),
             resultado=resultado,
             numeros_inuteis=inuteis,
-            sugestoes=self.sugestoes(pool, impares, regra_opcional, primos),
+            sugestoes=self.sugestoes(
+                pool, impares, regra_opcional, primos, regra_bonus
+            ),
         )
 
     # -- sugestões ---------------------------------------------------------
@@ -232,6 +259,7 @@ class MegaSenaEngine:
         impares: int | None = None,
         regra_opcional: str | None = None,
         primos: int | None = None,
+        regra_bonus: bool = False,
     ) -> list[str]:
         rs = self.ruleset
         ativa = "impares" if (impares is not None or primos is not None) else (
@@ -248,6 +276,18 @@ class MegaSenaEngine:
                     f"• Nenhum número do conjunto {nome}. Adicione 1 entre: "
                     + ", ".join(f"{n:02d}" for n in amostra)
                     + reticencias
+                )
+
+        if regra_bonus and rs.virada:
+            if not conj & rs.virada:
+                out.append(
+                    "• Regra bônus: falta uma dezena que nunca saiu na Virada. Adicione 1 entre: "
+                    + ", ".join(f"{n:02d}" for n in sorted(rs.virada)) + "."
+                )
+            elif len(conj - rs.virada) < 5:
+                out.append(
+                    "• Regra bônus: cada jogo leva só 1 inédita da Virada, então o conjunto "
+                    "precisa de pelo menos 5 dezenas que já saíram nela."
                 )
 
         # só a regra opcional ligada pode travar o pool por falta de conjunto

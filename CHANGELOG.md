@@ -6,6 +6,14 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Dezenas inéditas da Mega da Virada
+- A aba **Análise** (site e celular) mostra as dezenas que nunca saíram na Virada, as edições e o que o
+  acaso prevê. A lista vem do banco e se atualiza sozinha depois de cada Virada (`/api/virada`).
+- Caixa **Regra bônus**, em Jogar e em Buscar, desmarcada no início: marcada, só vale jogo com
+  exatamente uma inédita, e as outras 5 dezenas seguem as demais regras. Vale para buscar, sortear e
+  validar. Na linha de comando, `--regra-bonus`; no `gerar_jogos` do MCP, `regra_bonus`, se a pessoa pedir.
+- Corrigido: a lista fixa ainda trazia 09 e 13, que saíram na Virada de 2025 (concurso 2955).
+
 ### Escolher números por voz com IA (MCP)
 - O app ganhou um endereço MCP (`/mcp`) para o Claude, o ChatGPT e o Gemini: a pessoa fala as dezenas no
   modo de voz do assistente e recebe a conferência das regras, o custo e um link que abre a cartela
