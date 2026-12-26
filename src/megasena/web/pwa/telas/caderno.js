@@ -1,7 +1,7 @@
 // Aba Caderno: jogos feitos, guardados no aparelho e conferidos com o banco de concursos.
 import { motor, ultimoResultado } from '../motor.js';
 import { atualizar as buscarResultados, situacaoBusca } from '../atualizacao.js';
-import { caderno } from '../local.js';
+import { caderno, contaAtual } from '../local.js';
 import { e, pad, fmt, reais, dataBR, bola, avisar, carregando, lerDezenas, baixar, escolherArquivo, MESES } from '../util.js';
 
 export const titulo = 'Caderno';
@@ -20,7 +20,7 @@ export async function render(el, app) {
     <section class="card" aria-label="Resumo" id="resumo">${carregando('Conferindo seus jogos…')}</section>
     <section class="card" aria-label="Anotar jogo feito" id="anotar"></section>
     <section class="card" aria-label="Backup">
-      <div><h2 class="h2">Backup e planilha</h2><p class="sub">Os jogos ficam só neste aparelho, no navegador. Exporte de vez em quando;
+      <div><h2 class="h2">Backup e planilha</h2><p class="sub">${contaAtual() ? 'Os jogos ficam neste aparelho e na sua conta.' : 'Os jogos ficam só neste aparelho, no navegador.'} Exporte de vez em quando;
         o CSV é o mesmo do app no PC.</p></div>
       <div class="grade2"><button type="button" class="btn o" data-acao="exportar">Exportar CSV</button>
         <button type="button" class="btn o" data-acao="importar">Importar CSV</button></div></section>`;
@@ -44,6 +44,8 @@ export async function atualizar() {
   await conferir();
   await carregarConcursos(document.getElementById('conc')?.value);
 }
+
+export async function aoSincronizar() { if (document.getElementById('resumo')) await conferir(); }
 
 /** Texto do prêmio de um jogo conferido. */
 function premioDoJogo(j) {

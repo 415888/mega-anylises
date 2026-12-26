@@ -32,3 +32,4 @@ data/caderno.db
 # Site estático do app no celular — regerado por `run.py pwa construir`
 dist-pwa/
 .wrangler/
+.dev.vars

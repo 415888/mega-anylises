@@ -224,12 +224,12 @@ def test_protocolo_2026_sem_initialize(js):
         (400, -32020), (400, -32020), (404, -32601), (400, -32022)]
 
 
-def test_publicacao_so_passa_o_mcp_pelo_servidor():
+def test_publicacao_so_passa_mcp_e_contas_pelo_servidor():
     """O app continua sendo arquivo estático: não gasta a cota de execuções da Cloudflare."""
     texto = re.sub(r"^\s*//.*$", "", (RAIZ / "wrangler.jsonc").read_text(encoding="utf-8"), flags=re.M)
     cfg = json.loads(texto)
     assert (RAIZ / cfg["main"]).exists()
-    assert cfg["assets"]["run_worker_first"] == ["/mcp"] and cfg["assets"]["binding"] == "ASSETS"
+    assert cfg["assets"]["run_worker_first"] == ["/mcp", "/contas/*"] and cfg["assets"]["binding"] == "ASSETS"
 
 
 def test_celular_nao_baixa_o_servidor_mcp():
@@ -237,4 +237,4 @@ def test_celular_nao_baixa_o_servidor_mcp():
     import zipfile
 
     with zipfile.ZipFile(io.BytesIO(pc.zip_do_pacote())) as z:
-        assert not any(n.startswith("megasena/web/mcp/") for n in z.namelist())
+        assert not any(n.startswith(("megasena/web/mcp/", "megasena/web/contas/")) for n in z.namelist())

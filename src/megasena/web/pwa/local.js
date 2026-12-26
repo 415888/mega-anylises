@@ -1,20 +1,27 @@
-// Dados de cada pessoa, guardados só no aparelho (localStorage).
-// O app é aberto e sem login: o Caderno e os Salvos nunca vão para um servidor.
+// Dados de cada pessoa, guardados no aparelho (localStorage).
+// Sem conta, o Caderno e os Salvos nunca vão para um servidor. Com conta, conta.js os sincroniza.
+// Cada conta tem as próprias chaves (sufixo @id): duas pessoas no mesmo aparelho não se misturam.
 // Backup: CSV do Caderno (mesmo formato do app no PC) e JSON com tudo.
 
 const K = { caderno: 'ms.caderno.v1', salvos: 'ms.salvos.v1', cartela: 'ms.cartela.v1', soltos: 'ms.soltos.v1', bolao: 'ms.bolao.v1' };
 const COLUNAS_CSV = ['ano', 'mes', 'tipo', 'concurso', 'dezenas', 'valor_pago', 'premio', 'observacao', 'cota'];
 
+const CONTA = 'ms.conta.v1';
+/** A conta aberta neste aparelho ({ id, usuario, admin }) ou null. */
+export const contaAtual = () => { try { return JSON.parse(localStorage.getItem(CONTA)); } catch { return null; } };
+const daConta = (chave, id = contaAtual()?.id) => (id ? `${chave}@${id}` : chave);
+
 function ler(chave, padrao, area = localStorage) {
   try {
-    const v = area.getItem(chave);
+    const v = area.getItem(daConta(chave));
     return v == null ? padrao : JSON.parse(v);
   } catch {
     return padrao;
   }
 }
 function gravar(chave, valor, area = localStorage) {
-  area.setItem(chave, JSON.stringify(valor));
+  area.setItem(daConta(chave), JSON.stringify(valor));
+  if (chave === K.caderno || chave === K.salvos) window.dispatchEvent(new CustomEvent('ms:mudou'));
 }
 const novoId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 const ordenar = (d) => [...new Set(d.map(Number))].sort((a, b) => a - b);
@@ -250,3 +257,26 @@ export function importarTudo(texto) {
   gravar(K.caderno, lista);
   return { jogos, feitos };
 }
+
+// ---------------------------------------------------------------- conta (usado por conta.js)
+export const guardado = {
+  trocarConta(conta) {
+    if (conta) localStorage.setItem(CONTA, JSON.stringify(conta)); else localStorage.removeItem(CONTA);
+  },
+  /** Caderno e Salvos de uma conta; sem id, os do aparelho (de quem usa sem conta). */
+  ler(id = null) {
+    const l = (k) => { try { return JSON.parse(localStorage.getItem(daConta(k, id))); } catch { return null; } };
+    return { caderno: l(K.caderno) || [], salvos: l(K.salvos) || { colecoes: [] } };
+  },
+  gravar(id, dados) {
+    localStorage.setItem(daConta(K.caderno, id), JSON.stringify(dados.caderno));
+    localStorage.setItem(daConta(K.salvos, id), JSON.stringify(dados.salvos));
+  },
+  /** Tira do aparelho tudo de uma conta; sem id, só o Caderno e os Salvos sem conta. */
+  apagar(id = null) {
+    const chaves = id ? [...Object.values(K), 'ms.sync.v1'] : [K.caderno, K.salvos];
+    for (const k of chaves) { localStorage.removeItem(daConta(k, id)); sessionStorage.removeItem(daConta(k, id)); }
+  },
+  sync: (id) => { try { return JSON.parse(localStorage.getItem(daConta('ms.sync.v1', id))); } catch { return null; } },
+  gravarSync: (id, s) => localStorage.setItem(daConta('ms.sync.v1', id), JSON.stringify(s)),
+};

@@ -72,7 +72,7 @@ FORA_DO_WEBR = ("index.html", "repl.", "assets/", ".map", "vfs/usr/share/",
                 "/help.", "/html.", "/demo.", "/doc.")
 
 # Partes do pacote que o celular não usa.
-FORA_DO_ZIP = ("ui", "web/static", "web/pwa", "web/mcp", "__pycache__")
+FORA_DO_ZIP = ("ui", "web/static", "web/pwa", "web/mcp", "web/contas", "__pycache__")
 LIMITE_ARQUIVO = 25 * 1024 * 1024   # limite por arquivo da Cloudflare Pages
 
 CABECALHOS = """\

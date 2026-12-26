@@ -1,6 +1,8 @@
 // Salvos: coleções de jogos guardadas no aparelho, e os jogos gerados nesta sessão.
 import { motor } from '../motor.js';
-import { salvos, soltos, exportarTudo, importarTudo } from '../local.js';
+import { conta } from '../conta.js';
+import { MIN_JOGOS, SUGESTAO, candidatos, escolhidos } from '../gosto.js';
+import { guardado, contaAtual, salvos, soltos, exportarTudo, importarTudo } from '../local.js';
 import { e, bola, avisar, baixar, escolherArquivo, dataBR, fmt } from '../util.js';
 
 export const titulo = 'Salvos';
@@ -8,16 +10,20 @@ export const titulo = 'Salvos';
 let ctx, main;
 let colAtual = null;
 let criando = false;
+let sugestao = null;   // { dezenas, comTotais }
 let marcados = null;   // Set de ids enquanto a pessoa escolhe vários jogos; null = lista normal
 
 export async function render(el, app) {
   ctx = app; main = el;
-  marcados = null;
+  marcados = null; sugestao = null;
   main.onclick = clique;
   main.onchange = marcar;
   main.onsubmit = criar;
   desenhar();
 }
+
+/** Chegaram jogos de outro aparelho da mesma conta: não mexe no meio de uma escolha. */
+export function aoSincronizar() { if (!marcados && !criando) desenhar(); }
 
 function desenhar() {
   const cols = salvos.colecoes();
@@ -47,6 +53,13 @@ function desenhar() {
         <button type="button" class="btn perigo" data-acao="excluir-marcados"></button></div>` : ''}
       ${cols.length > 1 && !col.jogos.length ? `<button type="button" class="btn perigo" data-apagar-col="${e(col.id)}">Apagar a coleção ${e(col.nome)}</button>` : ''}
     </section>
+    <section class="card" aria-label="Sugestão">
+      <div><h2 class="h2">Sugestão no seu gosto</h2><p class="sub">O app aprende com as dezenas que você salva e anota, e evita as que mais gente escolhe.
+        A chance de ganhar é a mesma de qualquer jogo; só tende a dividir o prêmio com menos gente.</p></div>
+      ${sugestao ? `<div class="bolas">${sugestao.dezenas.map((n) => bola(n, 'p')).join('')}</div>
+        <p class="sub">${sugestao.comTotais ? 'Feita com o seu gosto e com os totais sem nome dos usuários.' : 'Feita só com o seu gosto: os totais entram para quem tem conta, quando houver 20 pessoas ou mais.'}</p>
+        <div class="grade2"><button type="button" class="btn o" data-acao="sugerir">Outra</button><button type="button" class="btn" data-acao="salvar-sugestao">Salvar</button></div>`
+    : '<button type="button" class="btn largo" data-acao="sugerir">Sugerir um jogo</button>'}</section>
     <section class="card" aria-label="Jogos não salvos">
       <div><h2 class="h2">Não salvos</h2><p class="sub">Gerados nesta sessão. Toque no marcador para guardar em ${e(col.nome)}.</p></div>
       <div class="lista">${sol.length ? sol.slice(0, 20).map((j) => `
@@ -138,6 +151,22 @@ async function analisarSalvos() {
   }
 }
 
+/** O primeiro candidato que passa nas regras do app. */
+async function sugerir(b) {
+  const meus = escolhidos(guardado.ler(contaAtual()?.id ?? null));
+  if (meus.length < MIN_JOGOS) { avisar(`Salve ou anote pelo menos ${MIN_JOGOS} jogos seus para o app aprender o seu gosto.`, 5000); return; }
+  b.disabled = true; b.textContent = 'Escolhendo…';
+  try {
+    const faixas = await conta.popularidade();
+    let achou = null;
+    for (const d of candidatos(meus, faixas).slice(0, 60)) {
+      if (!salvos.contem(d) && (await motor.post('/api/validate', { dezenas: d })).ok) { achou = d; break; }
+    }
+    if (achou) sugestao = { dezenas: achou, comTotais: !!faixas }; else avisar('Não achei um jogo que passe nas regras. Tente de novo.');
+  } catch (err) { avisar(err.message); }
+  if (main.contains(b)) desenhar();   // a pessoa pode ter ido para outra tela
+}
+
 async function clique(ev) {
   const t = ev.target;
   const col = t.closest('[data-col]');
@@ -165,6 +194,11 @@ async function clique(ev) {
   else if (acao === 'marcar') { marcados = new Set(); desenhar(); }
   else if (acao === 'desistir') { marcados = null; desenhar(); }
   else if (acao === 'excluir-marcados') excluirMarcados(t.closest('[data-acao]'));
+  else if (acao === 'sugerir') await sugerir(t.closest('[data-acao]'));
+  else if (acao === 'salvar-sugestao') {
+    try { avisar(`Salvo em ${salvos.salvar(sugestao.dezenas, colAtual, SUGESTAO).nome}.`); sugestao = null; } catch (err) { avisar(err.message); }
+    desenhar();
+  }
   else if (acao === 'analisar') await analisarSalvos();
   else if (acao === 'backup') baixar(`mega-sena-backup-${new Date().toISOString().slice(0, 10)}.json`, exportarTudo(), 'application/json');
   else if (acao === 'restaurar') {

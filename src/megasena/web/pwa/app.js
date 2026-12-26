@@ -1,6 +1,7 @@
 // Casca do app: rotas por #hash, barra de baixo, folha "Mais" e service worker.
 import { motor } from './motor.js';
-import { caderno, cartela } from './local.js';
+import { caderno, cartela, contaAtual } from './local.js';
+import { conta } from './conta.js';
 import { vigiar } from './atualizacao.js';
 import { e, avisar, compartilhar } from './util.js';
 
@@ -14,8 +15,10 @@ const TELAS = {
   bolao: () => import('./telas/bolao.js'),
   dados: () => import('./telas/dados.js'),
   privacidade: () => import('./telas/privacidade.js'),
+  conta: () => import('./telas/conta.js'),
+  admin: () => import('./telas/admin.js'),
 };
-const DA_FOLHA = new Set(['roleta', 'salvos', 'bolao', 'dados', 'privacidade']);
+const DA_FOLHA = new Set(['roleta', 'salvos', 'bolao', 'dados', 'privacidade', 'conta', 'admin']);
 
 /** Estado compartilhado entre telas: a seleção da cartela vira o conjunto do Buscar. */
 export const app = {
@@ -66,7 +69,12 @@ async function mostrar() {
 
 // -- folha "Mais" ----------------------------------------------------------
 const veu = document.getElementById('mais');
-function abrirMais() { veu.hidden = false; document.getElementById('fechar-mais').focus(); }
+function mostrarAtalhos() {
+  const c = contaAtual();
+  document.getElementById('atalho-admin').hidden = !c?.admin;
+  document.getElementById('atalho-conta').lastChild.textContent = c ? c.usuario : 'Entrar';
+}
+function abrirMais() { mostrarAtalhos(); veu.hidden = false; document.getElementById('fechar-mais').focus(); }
 function fecharMais() { veu.hidden = true; }
 document.getElementById('abrir-mais').addEventListener('click', abrirMais);
 document.getElementById('fechar-mais').addEventListener('click', fecharMais);
@@ -114,6 +122,11 @@ window.addEventListener('ms:resultados', (ev) => {
   atual?.atualizar?.();
 });
 vigiar();
+
+// -- conta -----------------------------------------------------------------
+window.addEventListener('ms:conta', () => { app.sel = cartela.ler(); mostrarAtalhos(); atual?.aoSincronizar?.(); });
+window.addEventListener('ms:dados', () => atual?.aoSincronizar?.());
+conta.ligar();
 
 // -- service worker (instalar e abrir sem internet) -------------------------
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
