@@ -12,13 +12,13 @@ const WEBR = '__WEBR__';
 const CACHE_R = `ms-r-${WEBR}`;            // o R (webR): só entra quando a pessoa usa
 
 const ARQUIVOS_CASCA = [
-  './', 'app.css', 'app.js', 'util.js', 'local.js', 'conta.js', 'dados-conta.js', 'gosto.js', 'motor.js', 'motor-worker.js',
+  './', 'app.css', 'app.js', 'util.js', 'local.js', 'envio.js', 'dados-envio.js', 'gosto.js', 'motor.js', 'motor-worker.js',
   'resultados.js', 'atualizacao.js',
   'manifest.webmanifest', 'fontes/inter.woff2', 'fontes/space-grotesk.woff2',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/apple-touch-icon.png',
   'telas/jogar.js', 'telas/buscar.js', 'telas/analise.js', 'telas/caderno.js',
   'telas/roleta.js', 'telas/salvos.js', 'telas/dados.js', 'telas/bolao.js', 'bolao-calculo.js', 'telas/privacidade.js',
-  'telas/conta.js', 'telas/admin.js',
+  'telas/admin.js',
   'r-aparelho.js', 'kernel-wasi.js', 'link-cartela.js',
 ];
 
@@ -104,7 +104,7 @@ self.addEventListener('fetch', (ev) => {
   if (url.pathname.startsWith('/api/')) return;            // respostas do servidor local: sempre ao vivo
   const escopo = new URL(self.registration.scope).pathname;
   const rel = url.pathname.slice(escopo.length);
-  if (rel.startsWith('contas/')) return;                   // dados da conta: nunca ficam no cache
+  if (rel.startsWith('contas/')) return;                   // jogos e painel: nunca ficam no cache
   if (DEV) { ev.respondWith(primeiroRede(req, 'ms-dev')); return; }
   if (rel.startsWith('pyodide/')) { ev.respondWith(primeiroCache(req, PESADOS)); return; }
   if (rel.startsWith('r/')) { ev.respondWith(primeiroCache(req, CACHE_R)); return; }

@@ -1,33 +1,26 @@
-// Contas do app publicado: cadastro, sessão, jogos de cada pessoa e a visão do administrador.
-// Não depende da Cloudflare: recebe o SQL, o relógio e o código do administrador (ver worker.js).
+// Banco de jogos do app publicado: cada aparelho manda os seus, sem login, e o administrador vê todos.
+// Não depende da Cloudflare: recebe o SQL, o relógio e o código do administrador (ver banco.js).
 //
-// Quem lê o quê: toda rota descobre a conta pela sessão, nunca por um id vindo do pedido. A única
-// que aceita id é a do administrador, e o banco só admite um administrador.
+// Quem lê o quê: um aparelho só grava e apaga o próprio registro, achado por um código secreto que ele
+// mesmo sorteou. Ler jogos, só pelo painel do administrador.
 import { escolhidos } from '../pwa/gosto.js';
 import { cifrar, conferirCodigo, decifrar, novoSegredo } from './totp.js';
-import { cabe, contar, limpar, vazio } from '../pwa/dados-conta.js';
+import { cabe, contar, limpar, vazio } from '../pwa/dados-envio.js';
 
 const DIA = 86_400_000;
-const SESSAO = 60 * DIA;
-const CODIGO = DIA;                    // validade do código de nova senha
 const PAINEL = 30 * 60_000;            // o painel do administrador fecha sozinho
 const MAX_CORPO = 1_500_000;           // o SQLite do Durable Object aceita até 2 MB por linha
-export const TERMO = 1;                // versão do texto aceito no cadastro (telas/conta.js)
 export const MIN_CODIGO_ADMIN = 24;
 export const MIN_PESSOAS = 20;         // com menos gente, um total poderia apontar para alguém
 
+// As tabelas "conta" e "sessao", da versão com login, podem existir no banco publicado. Nada as lê.
 const ESQUEMA = `
-CREATE TABLE IF NOT EXISTS conta (
-  id TEXT PRIMARY KEY, usuario TEXT NOT NULL UNIQUE, sal TEXT NOT NULL, senha TEXT NOT NULL,
-  admin INTEGER NOT NULL DEFAULT 0, termo INTEGER NOT NULL, aceito_em INTEGER NOT NULL,
+CREATE TABLE IF NOT EXISTS aparelho (
+  numero INTEGER PRIMARY KEY AUTOINCREMENT, chave TEXT NOT NULL UNIQUE,
   criado INTEGER NOT NULL, visto INTEGER NOT NULL,
-  rev INTEGER NOT NULL DEFAULT 0, dados TEXT, n_caderno INTEGER NOT NULL DEFAULT 0, n_salvos INTEGER NOT NULL DEFAULT 0,
-  codigo TEXT, codigo_ate INTEGER,
-  totp TEXT, totp_passo INTEGER NOT NULL DEFAULT 0);
-CREATE UNIQUE INDEX IF NOT EXISTS um_admin ON conta (admin) WHERE admin = 1;
-CREATE TABLE IF NOT EXISTS sessao (token TEXT PRIMARY KEY, conta TEXT NOT NULL, ate INTEGER NOT NULL,
-  painel_ate INTEGER NOT NULL DEFAULT 0);
-CREATE INDEX IF NOT EXISTS sessao_conta ON sessao (conta);
+  dados TEXT NOT NULL, n_caderno INTEGER NOT NULL, n_salvos INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS dono (um INTEGER PRIMARY KEY CHECK (um = 1), totp TEXT NOT NULL, passo INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS painel (token TEXT PRIMARY KEY, ate INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tentativa (chave TEXT PRIMARY KEY, n INTEGER NOT NULL, ate INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS total (dia INTEGER PRIMARY KEY, faixas TEXT);`;
 
@@ -45,18 +38,7 @@ const responder = (corpo, status = 200, extra = {}) => new Response(JSON.stringi
   status,
   headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra },
 });
-const biscoito = (token, segundos) => ({ 'Set-Cookie': `ms_sessao=${token}; Path=/contas; HttpOnly; Secure; SameSite=Strict; Max-Age=${segundos}` });
-
-function lerUsuario(v) {
-  const u = String(v ?? '').trim().toLowerCase();
-  if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(u)) throw new Erro(400, 'O usuário tem de 3 a 30 letras sem acento, números, ponto, hífen ou _.');
-  return u;
-}
-/** O aparelho manda a senha já esticada (PBKDF2, 600 mil voltas), nunca a senha em si. */
-function lerChave(v) {
-  if (typeof v !== 'string' || !/^[0-9a-f]{64}$/.test(v)) throw new Erro(400, 'Senha em formato inválido.');
-  return v;
-}
+const biscoito = (token, segundos) => ({ 'Set-Cookie': `ms_painel=${token}; Path=/contas; HttpOnly; Secure; SameSite=Strict; Max-Age=${segundos}` });
 
 /** `sql(consulta, ...valores)` devolve uma lista de linhas. */
 export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
@@ -71,51 +53,28 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     sql('INSERT INTO tentativa (chave, n, ate) VALUES (?, 1, ?) ON CONFLICT (chave) DO UPDATE SET n = n + 1', chave, t + janela);
     if (um('SELECT n FROM tentativa WHERE chave = ?', chave).n > max) throw new Erro(429, 'Muitas tentativas. Espere alguns minutos.');
   }
-  function limitarSenha(ip, usuario) {
-    limitar(`ip:${ip}`, 60, 900_000);
-    limitar(`iu:${ip}:${usuario}`, 10, 900_000);
-    limitar(`u:${usuario}`, 100, 900_000);
+  /** O código do aparelho fica no banco só como resumo: nem quem lê o banco se passa por ele. */
+  async function aparelhoDe(req) {
+    const t = req.headers.get('x-aparelho') || '';
+    if (!/^[0-9a-f]{64}$/.test(t)) throw new Erro(400, 'Aparelho não identificado.');
+    return resumo(t);
   }
-
-  async function abrirSessao(id) {
-    const token = sorteio(32);
-    const guardado = await resumo(token);
-    sql('DELETE FROM sessao WHERE ate <= ?', agora());
-    sql('INSERT INTO sessao (token, conta, ate) VALUES (?, ?, ?)', guardado, id, agora() + SESSAO);
-    return biscoito(token, SESSAO / 1000);
+  async function tokenDoPainel(req) {
+    const m = /(?:^|;\s*)ms_painel=([0-9a-f]{64})(?:;|$)/.exec(req.headers.get('cookie') || '');
+    return m ? resumo(m[1]) : '';
   }
-  async function tokenDe(req) {
-    const m = /(?:^|;\s*)ms_sessao=([0-9a-f]{64})(?:;|$)/.exec(req.headers.get('cookie') || '');
-    return m ? resumo(m[1]) : null;
-  }
-  async function contaDe(req) {
-    const token = await tokenDe(req);
-    return token && um('SELECT c.*, s.token, s.painel_ate FROM sessao s JOIN conta c ON c.id = s.conta WHERE s.token = ? AND s.ate > ?', token, agora());
-  }
-  async function exigir(req) {
-    const c = await contaDe(req);
-    if (!c) throw new Erro(401, 'Entre na sua conta.');
-    return c;
-  }
-  async function exigirDono(req) {
-    const c = await exigir(req);
-    if (c.admin !== 1) throw new Erro(403, 'Só o administrador vê esta página.');
-    return c;
-  }
-  /** Além da sessão do administrador, o código do autenticador digitado há pouco nesta sessão. */
   async function exigirAdmin(req) {
-    const c = await exigirDono(req);
-    if (!(c.painel_ate > agora())) throw new Erro(428, 'Digite o código do autenticador.');
-    return c;
+    if (!um('SELECT 1 AS x FROM painel WHERE token = ? AND ate > ?', await tokenDoPainel(req), agora())) {
+      throw new Erro(401, 'Abra o painel do administrador.');
+    }
   }
+  /** O limite é por IP: ninguém de fora consegue trancar o administrador. O código é longo e sorteado. */
   async function exigirCodigoAdmin(codigo, ip) {
-    limitar(`admin:${ip}`, 5, 900_000);
-    limitar('admin', 50, 900_000);
-    if (!codigoValido || !await mesmo(String(codigo ?? '').trim(), codigoAdmin)) throw new Erro(403, 'Código incorreto.');
+    if (!codigoValido) throw new Erro(503, 'Crie o segredo CODIGO_ADMIN na Cloudflare, com 24 caracteres ou mais.');
+    limitar(`admin:${ip}`, 10, 900_000);
+    if (!await mesmo(String(codigo ?? '').trim(), codigoAdmin)) throw new Erro(403, 'CODIGO_ADMIN incorreto.');
   }
-  const publica = (c) => ({ id: c.id, usuario: c.usuario, admin: c.admin === 1 });
-  const temAdmin = () => !!um('SELECT 1 AS x FROM conta WHERE admin = 1');
-  const dadosDe = (c) => (c.dados ? JSON.parse(c.dados) : vazio());
+  const dadosDe = (x) => (x?.dados ? JSON.parse(x.dados) : vazio());
 
   /** Ruído de Laplace: a presença de uma pessoa não dá para deduzir do resultado. */
   function ruido(escala) {
@@ -123,15 +82,15 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     return -escala * Math.sign(u) * Math.log(1 - 2 * Math.abs(u));
   }
   /** Para as sugestões: se cada dezena é pouco (0), médio (1) ou muito (2) escolhida. Sai uma vez por
-   *  dia, com ruído, sem nome nem contagem, e só com MIN_PESSOAS contas de mais de um dia. */
+   *  dia, com ruído, sem nome nem contagem, e só com MIN_PESSOAS aparelhos de mais de um dia. */
   function faixasDoDia() {
     const dia = Math.floor(agora() / DIA);
     const pronto = um('SELECT faixas FROM total WHERE dia = ?', dia);
     if (pronto) return JSON.parse(pronto.faixas);
     const n = Array(60).fill(0);
     let pessoas = 0;
-    for (const { id } of sql('SELECT id FROM conta WHERE n_caderno + n_salvos > 0 AND criado < ?', agora() - DIA)) {
-      const jogos = escolhidos(dadosDe(um('SELECT dados FROM conta WHERE id = ?', id)));
+    for (const { numero } of sql('SELECT numero FROM aparelho WHERE n_caderno + n_salvos > 0 AND criado < ?', agora() - DIA)) {
+      const jogos = escolhidos(dadosDe(um('SELECT dados FROM aparelho WHERE numero = ?', numero)));
       if (!jogos.length) continue;
       pessoas++;
       // Cada pessoa soma 1 no total, dividido entre as dezenas dela: ninguém pesa mais que ninguém.
@@ -150,162 +109,91 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
   }
 
   const ROTAS = {
-    'GET /contas/eu': async ({ req }) => {
-      const c = await contaDe(req);
-      if (c) sql('UPDATE conta SET visto = ? WHERE id = ?', agora(), c.id);
-      return responder({ conta: c && publica(c), admin_livre: !!c && codigoValido && !temAdmin() });
-    },
+    'GET /contas/estado': async () => responder({ ligado: true }),
 
-    'POST /contas/criar': async ({ corpo, ip }) => {
-      const usuario = lerUsuario(corpo.usuario), chave = lerChave(corpo.chave);
-      if (corpo.termo !== TERMO) throw new Erro(400, 'É preciso aceitar o aviso para criar a conta.');
-      limitar(`criar:${ip}`, 20, 3_600_000);
-      const id = sorteio(8), sal = sorteio(16), senha = await resumo(sal + chave), t = agora();
-      if (um('SELECT 1 AS x FROM conta WHERE usuario = ?', usuario)) throw new Erro(409, 'Este usuário já existe. Escolha outro.');
-      sql('INSERT INTO conta (id, usuario, sal, senha, termo, aceito_em, criado, visto) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        id, usuario, sal, senha, TERMO, t, t, t);
-      return responder({ conta: { id, usuario, admin: false } }, 201, await abrirSessao(id));
+    /** O aparelho manda tudo o que tem; o registro anterior dele é trocado. */
+    'PUT /contas/jogos': async ({ req, corpo, ip }) => {
+      const chave = await aparelhoDe(req);
+      const dados = limpar(corpo.dados), n = contar(dados), t = agora();
+      if (!cabe(dados)) throw new Erro(413, 'Jogos demais para guardar.');
+      limitar(`envio:${ip}`, 600, 3_600_000);
+      const v = [t, JSON.stringify(dados), n.caderno, n.salvos, chave];
+      if (um('SELECT 1 AS x FROM aparelho WHERE chave = ?', chave)) {
+        sql('UPDATE aparelho SET visto = ?, dados = ?, n_caderno = ?, n_salvos = ? WHERE chave = ?', ...v);
+      } else {
+        limitar(`novo:${ip}`, 20, 3_600_000);
+        sql('INSERT INTO aparelho (criado, visto, dados, n_caderno, n_salvos, chave) VALUES (?, ?, ?, ?, ?, ?)', t, ...v);
+      }
+      return responder({ ok: true });
     },
-
-    'POST /contas/entrar': async ({ corpo, ip }) => {
-      const usuario = lerUsuario(corpo.usuario), chave = lerChave(corpo.chave);
-      limitarSenha(ip, usuario);
-      const c = um('SELECT * FROM conta WHERE usuario = ?', usuario);
-      const certo = await mesmo(await resumo((c?.sal ?? '') + chave), c?.senha ?? '');
-      if (!c || !certo) throw new Erro(401, 'Usuário ou senha incorretos.');
-      sql('DELETE FROM tentativa WHERE chave = ?', `iu:${ip}:${usuario}`);
-      return responder({ conta: publica(c) }, 200, await abrirSessao(c.id));
+    /** A pessoa desligou o envio: o que ela mandou some do banco. */
+    'DELETE /contas/jogos': async ({ req }) => {
+      sql('DELETE FROM aparelho WHERE chave = ?', await aparelhoDe(req));
+      return responder({ ok: true });
     },
-
-    'POST /contas/sair': async ({ req }) => {
-      const token = await tokenDe(req);
-      if (token) sql('DELETE FROM sessao WHERE token = ?', token);
-      return responder({ ok: true }, 200, biscoito('', 0));
-    },
-
-    /** Com o código que o administrador gerou; a conta dele usa o CODIGO_ADMIN. */
-    'POST /contas/nova-senha': async ({ corpo, ip }) => {
-      const usuario = lerUsuario(corpo.usuario), chave = lerChave(corpo.chave);
-      limitarSenha(ip, usuario);
-      const codigo = String(corpo.codigo ?? '').trim();
-      const c = um('SELECT * FROM conta WHERE usuario = ?', usuario);
-      const peloCodigo = !!c?.codigo && c.codigo_ate > agora() && await mesmo(await resumo(codigo.toLowerCase()), c.codigo);
-      const peloAdmin = c?.admin === 1 && codigoValido && await mesmo(codigo, codigoAdmin);
-      if (!peloCodigo && !peloAdmin) throw new Erro(401, 'Código inválido ou vencido.');
-      const sal = sorteio(16), senha = await resumo(sal + chave);
-      sql('UPDATE conta SET sal = ?, senha = ?, codigo = NULL, codigo_ate = NULL WHERE id = ?', sal, senha, c.id);
-      sql('DELETE FROM sessao WHERE conta = ?', c.id);
-      return responder({ conta: publica(c) }, 200, await abrirSessao(c.id));
-    },
-
-    'GET /contas/dados': async ({ req, url }) => {
-      const c = await exigir(req);
-      if (url.searchParams.get('rev') === String(c.rev)) return responder({ rev: c.rev, igual: true });
-      return responder({ rev: c.rev, dados: dadosDe(c) });
-    },
-
     'GET /contas/gosto': async ({ req }) => {
-      await exigir(req);
+      if (!um('SELECT 1 AS x FROM aparelho WHERE chave = ?', await aparelhoDe(req))) throw new Erro(403, 'Só para quem envia os jogos.');
       return responder({ faixas: faixasDoDia() });
     },
 
-    /** Só grava em cima da revisão que o aparelho conhece; senão devolve a atual para ele juntar. */
-    'PUT /contas/dados': async ({ req, corpo }) => {
-      const c = await exigir(req);
-      const dados = limpar(corpo.dados);
-      if (!cabe(dados)) throw new Erro(413, 'A conta passou do limite de jogos guardados.');
-      if (corpo.rev !== c.rev) return responder({ rev: c.rev, dados: dadosDe(c) }, 409);
-      const n = contar(dados);
-      sql('UPDATE conta SET rev = rev + 1, dados = ?, n_caderno = ?, n_salvos = ?, visto = ? WHERE id = ?',
-        JSON.stringify(dados), n.caderno, n.salvos, agora(), c.id);
-      return responder({ rev: c.rev + 1 });
-    },
-
-    'POST /contas/excluir': async ({ req, corpo, ip }) => {
-      const c = await exigir(req);
-      const chave = lerChave(corpo.chave);
-      limitarSenha(ip, c.usuario);
-      if (!await mesmo(await resumo(c.sal + chave), c.senha)) throw new Erro(401, 'Senha incorreta.');
-      sql('DELETE FROM sessao WHERE conta = ?', c.id);
-      sql('DELETE FROM conta WHERE id = ?', c.id);
-      return responder({ ok: true }, 200, biscoito('', 0));
-    },
-
-    /** Uma vez só: quem tem o segredo do painel da Cloudflare vira o administrador. */
-    'POST /contas/ser-admin': async ({ req, corpo, ip }) => {
-      const c = await exigir(req);
-      await exigirCodigoAdmin(corpo.codigo, ip);
-      if (temAdmin()) throw new Erro(409, 'O app já tem um administrador.');
-      sql('UPDATE conta SET admin = 1 WHERE id = ?', c.id);
-      return responder({ conta: { ...publica(c), admin: true } });
-    },
-
     /** Liga (ou troca) o autenticador. O segredo aparece só nesta resposta e fecha os painéis abertos. */
-    'POST /contas/admin/autenticador': async ({ req, corpo, ip }) => {
-      const c = await exigirDono(req);
+    'POST /contas/admin/autenticador': async ({ corpo, ip }) => {
       await exigirCodigoAdmin(corpo.codigo, ip);
       const segredo = novoSegredo(), cifrado = await cifrar(segredo, codigoAdmin);
-      sql('UPDATE conta SET totp = ?, totp_passo = 0 WHERE id = ?', cifrado, c.id);
-      sql('UPDATE sessao SET painel_ate = 0 WHERE conta = ?', c.id);
-      return responder({ segredo, link: `otpauth://totp/Mega-Sena:${encodeURIComponent(c.usuario)}?secret=${segredo}&issuer=Mega-Sena` });
+      sql('INSERT INTO dono (um, totp) VALUES (1, ?) ON CONFLICT (um) DO UPDATE SET totp = excluded.totp, passo = 0', cifrado);
+      sql('DELETE FROM painel');
+      return responder({ segredo, link: `otpauth://totp/Mega-Sena:administrador?secret=${segredo}&issuer=Mega-Sena` });
     },
-    'POST /contas/admin/abrir': async ({ req, corpo }) => {
-      const c = await exigirDono(req);
-      limitar('totp', 10, 900_000);
-      const segredo = c.totp && await decifrar(c.totp, codigoAdmin);
+    'POST /contas/admin/abrir': async ({ corpo, ip }) => {
+      await exigirCodigoAdmin(corpo.codigo, ip);
+      const dono = um('SELECT totp, passo FROM dono');
+      const segredo = dono && await decifrar(dono.totp, codigoAdmin);
       if (!segredo) throw new Erro(424, 'Ligue o autenticador primeiro.');
-      const passo = await conferirCodigo(segredo, String(corpo.codigo ?? '').replace(/\s/g, ''), agora(), c.totp_passo);
+      limitar('totp', 10, 900_000);   // só chega aqui quem acertou o CODIGO_ADMIN
+      const passo = await conferirCodigo(segredo, String(corpo.seis ?? '').replace(/\s/g, ''), agora(), dono.passo);
+      const token = sorteio(32), guardado = await resumo(token);
       // Lê o passo de novo: dois pedidos ao mesmo tempo não usam o mesmo código.
-      if (passo === null || um('SELECT totp_passo AS p FROM conta WHERE id = ?', c.id).p >= passo) throw new Erro(401, 'Código errado ou já usado. Espere o próximo.');
-      sql('UPDATE conta SET totp_passo = ? WHERE id = ?', passo, c.id);
-      sql('UPDATE sessao SET painel_ate = ? WHERE token = ?', agora() + PAINEL, c.token);
-      sql("DELETE FROM tentativa WHERE chave = 'totp'");
-      return responder({ ok: true });
+      if (passo === null || um('SELECT passo FROM dono').passo >= passo) throw new Erro(403, 'Código do autenticador errado ou já usado. Espere o próximo.');
+      sql('UPDATE dono SET passo = ?', passo);
+      sql("DELETE FROM tentativa WHERE chave = 'totp' OR chave = ?", `admin:${ip}`);
+      sql('DELETE FROM painel WHERE ate <= ?', agora());
+      sql('INSERT INTO painel (token, ate) VALUES (?, ?)', guardado, agora() + PAINEL);
+      return responder({ ok: true }, 200, biscoito(token, PAINEL / 1000));
     },
     'POST /contas/admin/fechar': async ({ req }) => {
-      const c = await exigirDono(req);
-      sql('UPDATE sessao SET painel_ate = 0 WHERE token = ?', c.token);
-      return responder({ ok: true });
+      sql('DELETE FROM painel WHERE token = ?', await tokenDoPainel(req));
+      return responder({ ok: true }, 200, biscoito('', 0));
     },
 
     'GET /contas/admin/usuarios': async ({ req }) => {
       await exigirAdmin(req);
-      return responder({ usuarios: sql(`SELECT id, usuario, admin, criado, visto, n_caderno AS caderno, n_salvos AS salvos
-        FROM conta ORDER BY visto DESC`) });
+      return responder({ usuarios: sql(`SELECT numero, criado, visto, n_caderno AS caderno, n_salvos AS salvos
+        FROM aparelho ORDER BY visto DESC`) });
     },
     'GET /contas/admin/dados': async ({ req, url }) => {
       await exigirAdmin(req);
-      const c = um('SELECT * FROM conta WHERE id = ?', url.searchParams.get('id') || '');
-      if (!c) throw new Erro(404, 'Conta não encontrada.');
-      return responder({ usuario: c.usuario, dados: dadosDe(c) });
+      const a = um('SELECT numero, dados FROM aparelho WHERE numero = ?', Number(url.searchParams.get('numero')) || 0);
+      if (!a) throw new Erro(404, 'Aparelho não encontrado.');
+      return responder({ numero: a.numero, dados: dadosDe(a) });
     },
-    /** Os jogos de todos juntos: dezenas mais escolhidas e jogos iguais entre pessoas. */
+    /** Os jogos de todos juntos: dezenas mais escolhidas e jogos iguais entre aparelhos. */
     'GET /contas/admin/cruzado': async ({ req }) => {
       await exigirAdmin(req);
       const dezenas = Array(60).fill(0), porJogo = new Map();
       let total = 0, marcadas = 0;
-      for (const { id } of sql('SELECT id FROM conta ORDER BY usuario')) {
-        const c = um('SELECT usuario, dados FROM conta WHERE id = ?', id);
-        const d = dadosDe(c);
-        // O mesmo jogo salvo e anotado pela mesma pessoa conta uma vez.
+      for (const { numero } of sql('SELECT numero FROM aparelho ORDER BY numero')) {
+        const d = dadosDe(um('SELECT dados FROM aparelho WHERE numero = ?', numero));
+        // O mesmo jogo salvo e anotado no mesmo aparelho conta uma vez.
         const dela = new Set([...d.salvos.colecoes.flatMap((x) => x.jogos), ...d.caderno].map((j) => j.dezenas.join('-')));
         for (const k of dela) {
           total++;
           for (const n of k.split('-')) { dezenas[n - 1]++; marcadas++; }
-          porJogo.set(k, [...(porJogo.get(k) || []), c.usuario]);
+          porJogo.set(k, [...(porJogo.get(k) || []), numero]);
         }
       }
       const repetidos = [...porJogo].filter(([, quem]) => quem.length > 1).sort((a, b) => b[1].length - a[1].length)
-        .slice(0, 100).map(([k, usuarios]) => ({ dezenas: k.split('-').map(Number), usuarios }));
+        .slice(0, 100).map(([k, aparelhos]) => ({ dezenas: k.split('-').map(Number), aparelhos }));
       return responder({ jogos: total, diferentes: porJogo.size, media: marcadas / 60, dezenas, repetidos });
-    },
-    'POST /contas/admin/codigo': async ({ req, corpo }) => {
-      await exigirAdmin(req);
-      const codigo = sorteio(6), guardado = await resumo(codigo);
-      const c = um('SELECT id, usuario FROM conta WHERE id = ?', String(corpo.id ?? ''));
-      if (!c) throw new Erro(404, 'Conta não encontrada.');
-      sql('UPDATE conta SET codigo = ?, codigo_ate = ? WHERE id = ?', guardado, agora() + CODIGO, c.id);
-      return responder({ usuario: c.usuario, codigo });
     },
   };
 
@@ -316,11 +204,11 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
       if (!rota) throw new Erro(404, 'Não encontrado.');
       let corpo = {};
       if (req.method !== 'GET') {
-        // Outro site não consegue agir em nome de quem está com a sessão aberta.
+        // Outro site não consegue agir em nome de quem está com o painel aberto.
         if (req.headers.get('origin') !== url.origin) throw new Erro(403, 'Pedido recusado.');
         if (!(req.headers.get('content-type') || '').startsWith('application/json')) throw new Erro(415, 'Envie JSON.');
         const texto = await req.text();
-        if (texto.length > MAX_CORPO) throw new Erro(413, 'A conta passou do limite de jogos guardados.');
+        if (texto.length > MAX_CORPO) throw new Erro(413, 'Jogos demais para guardar.');
         try { corpo = JSON.parse(texto); } catch { throw new Erro(400, 'JSON inválido.'); }
         if (!corpo || typeof corpo !== 'object') throw new Erro(400, 'JSON inválido.');
       }

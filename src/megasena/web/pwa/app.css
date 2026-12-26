@@ -141,8 +141,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .nav .on span{background:var(--lima)}
 .veu{position:fixed;inset:0;background:rgba(16,35,28,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
 .folha{background:#fff;border-radius:24px 24px 0 0;padding:18px 16px calc(22px + env(safe-area-inset-bottom));width:100%;max-width:560px;display:flex;flex-direction:column;gap:14px;animation:subir .25s ease-out}
-.folha .atalhos a{overflow-wrap:anywhere}
-.folha .atalhos a[hidden]{display:none}
+.aviso-envio{background:#FFF8E6;border-bottom:1.5px solid #E8C46A;padding:12px 18px;display:flex;flex-direction:column;gap:10px}
+.aviso-envio[hidden]{display:none}
+.aviso-envio p{margin:0;font-size:14px;line-height:20px}
 .mapa60{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
 .mapa60 span{display:flex;flex-direction:column;align-items:center;border-radius:8px;padding:4px 0;font:700 13px var(--titulo)}
 .mapa60 small{font:500 11px Inter,sans-serif}

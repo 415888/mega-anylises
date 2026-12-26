@@ -1,0 +1,69 @@
+# Banco de jogos na Cloudflare e painel do administrador
+
+Ninguém faz login. No app publicado, cada aparelho manda uma cópia do Caderno e dos Salvos para o banco
+do app, e só o administrador vê esses jogos.
+
+- **Sem nome.** O aparelho se identifica por um código sorteado nele mesmo; no painel ele aparece como
+  "Aparelho 12". As anotações do Caderno, que são texto livre, não saem do aparelho.
+- **Com aviso.** Na primeira vez o app mostra "Salvo no Banco de Dados", com um link que explica quem vê.
+  Nada é enviado antes de o aviso aparecer.
+- **Dá para recusar.** "Não enviar" no aviso, ou **Dados & motores → Parar de enviar e apagar do banco**.
+  Isso apaga o que o aparelho já mandou.
+- **Não é backup da pessoa.** Sem login, o banco não devolve os jogos a outro aparelho. Para trocar de
+  celular, use o backup em Salvos ou no Caderno.
+- O app no PC (`python run.py web`) não envia nada.
+
+## Abrir o painel
+
+Uma vez, na Cloudflare: **Workers & Pages → mega-anylises-app → Settings → Variables and Secrets → Add**.
+Tipo **Secret**, nome `CODIGO_ADMIN`, valor sorteado por um gerenciador de senhas, com 24 caracteres ou
+mais. Nunca escreva o código no repositório, que é público.
+
+1. No app: **Mais → Administrador → Ligar ou trocar o autenticador**. Digite o `CODIGO_ADMIN` e adicione a
+   chave ao Google Authenticator ou ao Microsoft Authenticator.
+2. Abra o painel com o `CODIGO_ADMIN` e o código de 6 dígitos.
+
+O painel mostra as dezenas mais escolhidas, os jogos iguais entre aparelhos e os jogos de cada um, só para
+leitura. O atalho aparece para todos, mas o servidor não entrega nada sem os dois códigos. Perdeu o
+celular do autenticador? Ligue de novo com o `CODIGO_ADMIN`. Ligue também a verificação em duas etapas na
+Cloudflare e no GitHub: quem entra neles controla o app.
+
+## Sugestões que aprendem
+
+Em **Salvos → Sugestão no seu gosto**, o app sorteia jogos com mais peso para as dezenas que a própria
+pessoa costuma escolher (conta feita no aparelho) e prefere as dezenas que menos gente escolhe. A chance
+de ganhar é a mesma de qualquer jogo. O que muda é a tendência de dividir o prêmio com menos gente.
+
+A popularidade sai uma vez por dia, em três faixas (pouco, médio e muito escolhida), com ruído estatístico
+e só com 20 aparelhos ou mais. Um usuário não consegue deduzir dela o jogo de outro. Jogos sugeridos pelo
+app não entram no aprendizado.
+
+## Proteção
+
+- O painel fecha em 30 minutos. O código do autenticador só vale uma vez.
+- O segredo do autenticador fica cifrado (AES-256-GCM) com uma chave tirada do `CODIGO_ADMIN`, que não
+  está no banco. Se o `CODIGO_ADMIN` mudar, ligue o autenticador de novo.
+- Dez erros do mesmo IP bloqueiam por 15 minutos. O IP some do banco em até 2 horas.
+- O código de cada aparelho fica no banco só como resumo (SHA-256).
+- A segurança não depende de esconder o código: quem lê o repositório continua sem o `CODIGO_ADMIN` e sem
+  o autenticador. As telas de qualquer site chegam ao navegador e sempre podem ser lidas.
+
+## Como funciona
+
+| Arquivo | Papel |
+|---|---|
+| `src/megasena/web/contas/nucleo.js` | rotas `/contas/*`: receber e apagar jogos, totais e painel |
+| `src/megasena/web/contas/totp.js` | código do autenticador e a cifra do segredo |
+| `src/megasena/web/contas/banco.js` | o banco: um Durable Object com SQLite, criado pelo deploy |
+| `src/megasena/web/pwa/envio.js` | aviso, envio e pedidos do painel |
+| `src/megasena/web/pwa/dados-envio.js` | o que é enviado, validado nos dois lados |
+| `src/megasena/web/pwa/gosto.js` | sugestões a partir do gosto da pessoa e dos totais |
+| `src/megasena/web/pwa/telas/admin.js` | a tela do painel |
+
+- O aparelho grava primeiro nele mesmo e envia depois; sem internet, o envio espera.
+- O nome `Contas` (classe e endereço) vem da primeira versão, que tinha login. Trocar a classe exigiria
+  migrar o banco. As tabelas `conta` e `sessao` daquela versão continuam no banco, sem uso.
+- Prévias de PR usam um banco separado.
+
+Testar no PC: `python run.py pwa construir`, crie `.dev.vars` com `CODIGO_ADMIN=...` (já no
+`.gitignore`) e rode `npx wrangler dev`.

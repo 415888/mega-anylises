@@ -1,0 +1,106 @@
+// Manda uma cópia do Caderno e dos Salvos para o banco do app na Cloudflare, sem login.
+// Cada aparelho se identifica por um código sorteado aqui, que não diz quem é a pessoa. Nada sai antes
+// de o aviso aparecer, e "Não enviar" (ou o botão em Dados) para o envio e apaga o que já foi.
+import { tudo } from './local.js';
+import { limpar } from './dados-envio.js';
+
+const K = 'ms.envio.v1';
+// { chave, visto: o aviso já apareceu, ok: a pessoa tocou em Entendi, desligado, apagar: falta apagar no banco, pendente }
+const ler = () => { try { return JSON.parse(localStorage.getItem(K)) || {}; } catch { return {}; } };
+const gravar = (parte) => { localStorage.setItem(K, JSON.stringify({ ...ler(), ...parte })); };
+
+let ligado = false;      // só o app publicado tem o banco; o do PC (run.py web) não
+let mudancas = 0, relogio = null, emCurso = null;
+
+export class ErroEnvio extends Error {
+  constructor(status, texto) { super(texto); this.status = status; }
+}
+
+async function pedir(metodo, rota, corpo, chave) {
+  let r;
+  try {
+    r = await fetch(new URL(`contas/${rota}`, location.href.split(/[?#]/)[0]), {
+      method: metodo, credentials: 'same-origin', cache: 'no-store',
+      headers: { ...(chave ? { 'X-Aparelho': chave } : {}), ...(metodo !== 'GET' ? { 'Content-Type': 'application/json' } : {}) },
+      ...(metodo !== 'GET' ? { body: JSON.stringify(corpo || {}) } : {}),
+    });
+  } catch { throw new ErroEnvio(0, 'Sem conexão com o servidor.'); }
+  const json = (r.headers.get('content-type') || '').includes('application/json') ? await r.json().catch(() => null) : null;
+  if (!json) throw new ErroEnvio(404, 'O banco só funciona no app publicado na internet.');
+  if (!r.ok) throw new ErroEnvio(r.status, json.erro || 'O servidor recusou o pedido.');
+  return json;
+}
+
+function chaveDoAparelho() {
+  const s = ler();
+  if (s.chave) return s.chave;
+  const chave = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  gravar({ chave });
+  return chave;
+}
+
+/** Leva o que mudou. Sem internet, fica pendente e tenta de novo depois. */
+function enviar() {
+  clearTimeout(relogio);
+  if (emCurso) return emCurso.then(enviar);
+  const s = ler();
+  if (!ligado || (!s.apagar && (s.desligado || !s.visto || !s.pendente))) return Promise.resolve();
+  const n = mudancas;
+  emCurso = (async () => {
+    try {
+      if (s.apagar) {
+        await pedir('DELETE', 'jogos', null, chaveDoAparelho());
+        gravar({ apagar: false, chave: null });   // se religar, começa como um aparelho novo
+      } else {
+        await pedir('PUT', 'jogos', { dados: limpar(tudo()) }, chaveDoAparelho());
+        if (n === mudancas) gravar({ pendente: false });
+      }
+    } catch { /* fica para a próxima vez que abrir, voltar ao app ou a internet voltar */ }
+  })().finally(() => { emCurso = null; });
+  return emCurso;
+}
+
+const temJogos = () => { const t = tudo(); return t.caderno.length > 0 || t.salvos.colecoes.some((c) => c.jogos.length); };
+
+export const envio = {
+  estado: () => { const s = ler(); return { ligado, desligado: !!s.desligado, avisar: ligado && !s.ok && !s.desligado }; },
+
+  /** `mostrarAviso` é chamada se a pessoa ainda não respondeu ao aviso. */
+  async ligar(mostrarAviso) {
+    window.addEventListener('ms:mudou', () => {
+      mudancas++;
+      gravar({ pendente: true });
+      clearTimeout(relogio);
+      relogio = setTimeout(enviar, 1500);
+    });
+    window.addEventListener('online', enviar);
+    document.addEventListener('visibilitychange', enviar);
+    try { ligado = (await pedir('GET', 'estado')).ligado === true; } catch { return; }
+    if (ler().pendente === undefined && temJogos()) gravar({ pendente: true });
+    const jaViu = ler().visto;
+    if (this.estado().avisar) { mostrarAviso(); gravar({ visto: true }); }
+    if (jaViu || ler().apagar) await enviar();
+  },
+  aceitar() { gravar({ ok: true, visto: true }); return enviar(); },
+  desligar() { gravar({ desligado: true, apagar: true, pendente: false }); return enviar(); },
+  religar() { gravar({ desligado: false, apagar: false, ok: true, visto: true, pendente: true }); return enviar(); },
+  /** O pedido de apagar já chegou ao banco? */
+  apagado: () => !ler().apagar,
+
+  /** Faixa de popularidade de cada dezena, ou null (sem envio, sem internet ou com pouca gente). */
+  async popularidade() {
+    const s = ler();
+    if (!ligado || s.desligado || !s.chave) return null;
+    return pedir('GET', 'gosto', null, s.chave).then((r) => r.faixas, () => null);
+  },
+};
+
+/** Painel do administrador. */
+export const painel = {
+  autenticador: (codigo) => pedir('POST', 'admin/autenticador', { codigo }),
+  abrir: (codigo, seis) => pedir('POST', 'admin/abrir', { codigo, seis }),
+  fechar: () => pedir('POST', 'admin/fechar'),
+  usuarios: () => pedir('GET', 'admin/usuarios'),
+  cruzado: () => pedir('GET', 'admin/cruzado'),
+  dadosDe: (numero) => pedir('GET', `admin/dados?numero=${numero}`),
+};

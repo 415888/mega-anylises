@@ -1,7 +1,8 @@
 // Dados & motores: tamanho do banco, de onde vêm os cálculos e o espaço usado no aparelho.
 import { motor } from '../motor.js';
 import { atualizar as buscarResultados } from '../atualizacao.js';
-import { caderno, salvos, contaAtual } from '../local.js';
+import { caderno, salvos } from '../local.js';
+import { envio } from '../envio.js';
 import { e, fmt, dataBR, carregando, avisar } from '../util.js';
 
 export const titulo = 'Dados';
@@ -26,6 +27,12 @@ export async function render(el) {
 export async function atualizar() { if (document.getElementById('banco')) await desenharBanco(); }
 
 async function clique(ev) {
+  if (ev.target.closest('[data-acao="envio"]')) {
+    document.getElementById('aviso-envio').hidden = true;
+    await (envio.estado().desligado ? envio.religar() : envio.desligar());
+    await desenharAparelho();
+    return;
+  }
   const botao = ev.target.closest('[data-acao="atualizar"]');
   if (!botao) return;
   botao.textContent = 'Buscando…';
@@ -84,6 +91,14 @@ function desenharMotor(s) {
         : `<p class="carregando">${e(s.texto)}</p><div class="barra"><i style="width:${Math.round((s.frac || 0) * 100)}%"></i></div>`}`;
 }
 
+function textoDoEnvio() {
+  const s = envio.estado();
+  if (!s.ligado) return 'Caderno e Salvos ficam neste navegador; use os backups em Caderno e Salvos.';
+  if (s.desligado) return envio.apagado() ? 'Caderno e Salvos ficam só neste navegador. O envio para o banco do app está desligado.'
+    : 'O envio está desligado. O que já foi enviado será apagado quando houver internet.';
+  return 'Caderno e Salvos ficam neste navegador, e uma cópia sem o seu nome vai para o banco do app, que o administrador vê. As anotações não vão.';
+}
+
 async function desenharAparelho() {
   let espaco = '';
   try {
@@ -92,8 +107,9 @@ async function desenharAparelho() {
   } catch { /* nem todo navegador informa */ }
   const el = document.getElementById('aparelho');
   if (!el) return;
-  el.innerHTML = `<div><h2 class="h2">No aparelho</h2><p class="sub">${contaAtual() ? 'Caderno e Salvos ficam neste navegador e na sua <a href="#/conta">conta</a>.' : 'Sem conta, Caderno e Salvos ficam só neste navegador; use os backups ou crie uma <a href="#/conta">conta</a>.'}</p></div>
+  el.innerHTML = `<div><h2 class="h2">No aparelho</h2><p class="sub">${textoDoEnvio()}</p></div>
     <div class="lv"><span>Jogos no caderno</span><b>${fmt(caderno.todos().length)}</b></div>
     <div class="lv"><span>Jogos salvos</span><b>${fmt(salvos.total())}</b></div>
-    ${espaco}`;
+    ${espaco}
+    ${envio.estado().ligado ? `<button type="button" class="btn o" data-acao="envio">${envio.estado().desligado ? 'Voltar a enviar meus jogos' : 'Parar de enviar e apagar do banco'}</button>` : ''}`;
 }

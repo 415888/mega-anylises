@@ -3,9 +3,17 @@ export const titulo = 'Privacidade e avisos';
 
 export async function render(main) {
   main.innerHTML = `
-    <section class="card"><h2 class="h2">Sem conta, seus dados ficam no aparelho</h2>
-      <p class="sub">O app não tem anúncios nem ferramenta de rastreio, e a conta é opcional. Sem conta, Caderno, Salvos e a cartela marcada
-        ficam gravados só neste navegador, e quem publica o app não os recebe. Os cálculos rodam no aparelho.</p>
+    <section class="card"><h2 class="h2">O administrador vê os jogos que você salva</h2>
+      <p class="sub">O app não tem login, anúncios nem ferramenta de rastreio. Caderno, Salvos e a cartela marcada ficam neste navegador, e os
+        cálculos rodam no aparelho. Uma cópia do Caderno e dos Salvos vai para o banco do app, na Cloudflare.</p>
+      <p class="sub"><b>O que vai:</b> dezenas, coleções (com o nome que você deu), concurso, mês, valores e prêmios, um código sorteado para este aparelho e as datas do
+        primeiro e do último envio. <b>O que não vai:</b> seu nome e as anotações do Caderno.</p>
+      <p class="sub"><b>Quem vê:</b> só o administrador do app, uma pessoa, que compara os jogos de todos. Nenhum outro usuário vê os seus.</p>
+      <p class="sub">Uma vez por dia, o servidor soma os jogos de todos e separa as dezenas em pouco, médio e muito escolhidas. Isso só é usado
+        com 20 aparelhos ou mais, nas sugestões em <a href="#/salvos">Salvos</a>. O seu gosto pessoal é calculado no seu aparelho.</p>
+      <p class="sub"><b>Para não enviar:</b> em <a href="#/dados">Dados &amp; motores</a>, toque em “Parar de enviar e apagar do banco”.
+        O app continua funcionando igual. Para barrar abusos, o servidor guarda o endereço IP de quem envia por até 2 horas.</p></section>
+    <section class="card"><h2 class="h2">Outros acessos</h2>
       <p class="sub">O site é hospedado na Cloudflare, que recebe os dados técnicos de qualquer acesso, como endereço IP e tipo de navegador,
         para entregar as páginas e proteger o serviço.</p>
       <p class="sub">Para trazer os resultados novos, o app consulta a Caixa e, se ela não responder, o projeto público
@@ -15,19 +23,9 @@ export async function render(main) {
         servidor, mas quem recebe o link vê os jogos. Nomes não entram.</p>
       <p class="sub">Se você usar o app por um assistente de IA (Claude, ChatGPT ou Gemini), as dezenas que você disser passam pelo assistente
         e pelo nosso servidor, que calcula a resposta e não guarda os jogos. O assistente não vê o seu Caderno nem os seus Salvos.</p></section>
-    <section class="card"><h2 class="h2">Com conta, o administrador vê seus jogos</h2>
-      <p class="sub">Quem cria uma <a href="#/conta">conta</a> guarda no servidor do app, na Cloudflare: usuário, Salvos, Caderno
-        (com valores, prêmios e anotações), as datas de criação e de último acesso e o aceite deste aviso. Não pedimos nome, e-mail nem telefone.
-        A senha não é enviada: só um código calculado a partir dela.</p>
-      <p class="sub">O administrador do app, uma só pessoa, vê esses dados e os compara com os dos outros usuários, para acompanhar o uso.
-        Nenhum outro usuário vê os seus jogos nem o seu nome de usuário.</p>
-      <p class="sub">Uma vez por dia, o servidor soma os jogos de todos, sem nome, e separa as dezenas em pouco, médio e muito escolhidas. Isso só é usado
-        com 20 pessoas ou mais, e serve para as sugestões em <a href="#/salvos">Salvos</a>. O seu gosto pessoal é calculado no seu aparelho.</p>
-      <p class="sub">A conta usa um cookie, só para manter você conectado. Ao entrar, o servidor guarda o endereço IP por até 2 horas, para barrar
-        tentativas de adivinhar senhas.</p></section>
     <section class="card"><h2 class="h2">Como apagar ou guardar</h2>
-      <p class="sub">Para apagar o que está no aparelho, limpe os dados deste site no navegador ou desinstale o app. Para apagar o que está no
-        servidor, use “Excluir minha conta” em <a href="#/conta">Conta</a>. Cópias de segurança da Cloudflare somem em até 30 dias. Sem conta, não há cópia em outro lugar:
+      <p class="sub">Primeiro pare o envio em <a href="#/dados">Dados &amp; motores</a>, para apagar a cópia do banco. Depois limpe os dados deste site no
+        navegador ou desinstale o app. Cópias de segurança da Cloudflare somem em até 30 dias. O banco do app não devolve os jogos ao aparelho:
         exporte um backup em <a href="#/caderno">Caderno</a> ou <a href="#/salvos">Salvos</a> antes.</p></section>
     <section class="card"><h2 class="h2">O que este app não é</h2>
       <p class="sub">É um projeto independente, de estudo de estatística, sem vínculo com a Caixa. Não vende nem registra apostas.

@@ -1,4 +1,4 @@
-// O banco das contas: um Durable Object com SQLite. O deploy cria sozinho (migrations no
+// O banco de jogos: um Durable Object com SQLite. O deploy cria sozinho (migrations no
 // wrangler.jsonc), sem id nem chave no repositório.
 import { DurableObject } from 'cloudflare:workers';
 import { criarContas } from './nucleo.js';
@@ -16,7 +16,7 @@ export class Contas extends DurableObject {
 
   async fetch(req) {
     const resposta = await this.contas.atender(req);
-    if (req.method === 'POST') await this.agendarLimpeza();
+    if (req.method !== 'GET') await this.agendarLimpeza();
     return resposta;
   }
 
