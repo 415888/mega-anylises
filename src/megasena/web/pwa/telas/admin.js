@@ -2,6 +2,7 @@
 // Quem barra os outros é o servidor (web/contas/nucleo.js); aqui só se desenha.
 import { painel } from '../envio.js';
 import { abrirScore } from './admin-score.js';
+import { qrSvg } from '../qr.js';
 import { e, pad, fmt, reais, dataBR, bolas, avisar, carregando, MESES } from '../util.js';
 
 export const titulo = 'Administrador';
@@ -43,8 +44,10 @@ async function enviar(ev) {
     if (ev.target.dataset.form === 'abrir') { await painel.abrir(f.codigo, f.seis); await lista(); return; }
     const r = await painel.autenticador(f.codigo);
     main.innerHTML = `<section class="card"><div><h2 class="h2">Adicione ao autenticador</h2>
-        <p class="sub">No celular, toque no botão. Em outro aparelho, escolha “inserir chave” no aplicativo e digite a chave. Ela não aparece de novo.</p></div>
-        <a class="btn largo" href="${e(r.link)}">Abrir no autenticador</a>
+        <p class="sub">No aplicativo autenticador do celular, toque em + e em “Ler código QR” e aponte a câmera para cá. O código e a chave não aparecem de novo.</p></div>
+        ${qrSvg(r.link, 'QR code para o aplicativo autenticador')}
+        <a class="btn o" href="${e(r.link)}">Estou no celular: abrir no autenticador</a>
+        <p class="sub">Se a câmera não ler, escolha “Inserir chave de configuração” no aplicativo e digite:</p>
         <div class="alerta ok"><b style="overflow-wrap:anywhere">${e(r.segredo.match(/.{4}/g).join(' '))}</b></div>
         <button type="button" class="btn o" data-acao="ligado">Já adicionei</button></section>`;
   } catch (err) {

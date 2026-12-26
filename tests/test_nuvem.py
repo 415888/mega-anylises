@@ -226,3 +226,19 @@ def test_aviso_tem_o_texto_combinado_e_a_opcao_de_recusar():
 def test_service_worker_nao_guarda_respostas_da_conta():
     sw = (WEB / "pwa/sw.js").read_text(encoding="utf-8")
     assert sw.index("rel.startsWith('contas/')") < sw.index("if (DEV) { ev.respondWith")
+
+
+def test_qr_do_autenticador_e_igual_ao_de_referencia(js):
+    """A referência saiu do pacote qrcode do Python (versão 5, correção L, máscara 0), com a chave de exemplo da RFC 6238."""
+    s = js("""
+const { createHash } = await import('node:crypto');
+const Q = await import('./pwa/qr.js');
+const dono = navegador();
+s.tamanho = (await dono('POST', 'admin/autenticador', { codigo: SEGREDO })).link.length;
+s.max = Q.MAX_BYTES;
+const m = Q.matriz('otpauth://totp/Mega-Sena:administrador?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Mega-Sena');
+s.qr = createHash('sha256').update(m.map((l) => l.join('')).join('\\n')).digest('hex');
+try { Q.matriz('x'.repeat(Q.MAX_BYTES + 1)); } catch { s.recusa = true; }
+""")
+    assert s["tamanho"] <= s["max"] and s["recusa"]
+    assert s["qr"] == "5c6f2a5d2cdda407b67491ee1d8b975101506ee77e24aca2917e103fe91a4b6f"

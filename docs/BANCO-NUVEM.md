@@ -19,8 +19,9 @@ Uma vez, na Cloudflare: **Workers & Pages → mega-anylises-app → Settings →
 Tipo **Secret**, nome `CODIGO_ADMIN`, valor sorteado por um gerenciador de senhas, com 24 caracteres ou
 mais. Nunca escreva o código no repositório, que é público.
 
-1. No app: **Mais → Administrador → Ligar ou trocar o autenticador**. Digite o `CODIGO_ADMIN` e adicione a
-   chave ao Google Authenticator ou ao Microsoft Authenticator.
+1. No app: **Mais → Administrador → Ligar ou trocar o autenticador**. Digite o `CODIGO_ADMIN` e leia o
+   QR code com o Google Authenticator ou o Microsoft Authenticator (ou digite a chave). O QR code é
+   desenhado no próprio navegador (`web/pwa/qr.js`), porque contém a chave.
 2. Abra o painel com o `CODIGO_ADMIN` e o código de 6 dígitos.
 
 O painel mostra as dezenas mais escolhidas, os jogos iguais entre aparelhos e os jogos de cada um, só para
