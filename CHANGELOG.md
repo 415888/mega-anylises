@@ -13,6 +13,11 @@ Todas as mudanças relevantes do projeto. O formato segue o
   sem login. Como conectar: `docs/MCP.md`.
 - O link `#/jogar?d=05-12-28-33-41-57` abre a aba Jogar com as dezenas marcadas.
 
+### Fórmula média de Markov
+- Aba Análise, cartão "Contra o acaso": estima cada concurso a partir do anterior e mostra, em toda a
+  sequência, a distância até o resultado e os acertos, contra um padrão fixo e jogos aleatórios.
+  Também em `python run.py inferencia markov` e `GET /api/markov`.
+
 ### App no celular: troca de versão
 - Quando chega uma versão nova, a página aberta recarrega sozinha. Antes, abrir outra tela logo
   depois da troca podia mostrar "Não consegui abrir esta tela".

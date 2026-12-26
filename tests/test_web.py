@@ -727,3 +727,12 @@ def test_bayes_responde_com_as_tres_analises(cliente, banco_honesto):
 @pytest.mark.parametrize("consulta", ["impares=7", "primos=4", "impares=0&primos=3"])
 def test_bayes_recusa_regras_invalidas(cliente, banco_honesto, consulta):
     assert cliente.get(f"/api/bayes?preditiva=0&{consulta}").status_code == 422
+
+
+def test_markov_responde_com_formula_validacao_e_proximo(cliente, banco_honesto):
+    r = cliente.get("/api/markov?simulacoes=50")
+    assert r.status_code == 200
+    dados = r.json()
+    assert len(dados["formula"]) == 6 and dados["validacao"]["jogos"] == 300
+    assert dados["proximo"]["concurso"] == 401
+    assert cliente.get("/api/markov?simulacoes=1").status_code == 422
