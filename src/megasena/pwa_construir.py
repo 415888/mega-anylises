@@ -52,7 +52,7 @@ CDN_PYODIDE = "https://cdn.jsdelivr.net/pyodide/v{v}/full/{arquivo}"
 NUCLEO_PYODIDE = ("pyodide.js", "pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm",
                   "python_stdlib.zip", "pyodide-lock.json")
 # Endereço público, usado na prévia do link (WhatsApp e redes pedem URL completa).
-URL_PUBLICA = "https://mega-anylises-app.mega-anylises-appworkersdev.workers.dev/"
+URL_PUBLICA = "https://mega-anylises-app.nossamega.workers.dev/"
 PACOTES_INICIO = ("numpy", "fastapi", "pydantic")
 PACOTES_DEPOIS = ("scipy",)
 

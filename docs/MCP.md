@@ -3,7 +3,7 @@
 O app tem um endereço MCP, o padrão que liga assistentes de IA a outros programas:
 
 ```
-https://mega-anylises-app.mega-anylises-appworkersdev.workers.dev/mcp
+https://mega-anylises-app.nossamega.workers.dev/mcp
 ```
 
 A pessoa conecta esse endereço uma vez no assistente e depois fala: "marca 5, 12, 28, 33, 41 e 57".
