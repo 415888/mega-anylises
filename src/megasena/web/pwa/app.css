@@ -122,6 +122,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .jogo.marcavel input{width:22px;height:22px;min-height:0;flex:none}
 .jogo.marcavel input,#marcar-todos{accent-color:var(--verde)}
 .jogo.marcavel:has(input:checked){background:#FDEAEA}
+.jogo.marcavel.bom:has(input:checked){background:var(--claro)}
 .barra-marcados{position:sticky;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom));z-index:4;display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;background:#fff;padding:8px 0}
 .barra{height:8px;border-radius:999px;background:var(--claro);overflow:hidden}
 .barra i{display:block;height:100%;background:var(--verde)}

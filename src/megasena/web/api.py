@@ -807,6 +807,36 @@ def criar_app(
             cache_validacao[chave] = validar_anos(amostra, b=simulacoes)
         return {"anos": anos, **resumo_ano(amostra, ano), "validacao": cache_validacao[chave]}
 
+    # -- jogos com o score da análise acima de um mínimo (painel do administrador) --
+    cache_score: dict[tuple, dict[str, Any]] = {}
+
+    @app.get("/api/score")
+    def score_minimo(minimo: float = 9, quantos: int = 20,
+                     ordem: Literal["maiores", "variados"] = "maiores") -> dict[str, Any]:
+        """Jogos aprovados com score acima do mínimo, quantos existem e a comparação com o acaso."""
+        import numpy as np
+
+        from ..score_minimo import contra_o_acaso, maiores, variados
+
+        if not 1 <= quantos <= 100:
+            raise HTTPException(422, "quantos deve estar entre 1 e 100")
+        if not 0 <= minimo <= 20:
+            raise HTTPException(422, "o score mínimo deve estar entre 0 e 20")
+        try:
+            amostra, versao = _amostra_ou_404(), config.ARQUIVO_DB.stat().st_mtime
+        except (HTTPException, ValueError):   # sem banco: só não compara com os sorteios
+            amostra, versao = None, None
+        chave = (str(config.ARQUIVO_DB), versao, minimo)
+        if chave not in cache_score or cache_score[chave]["regras"] != motor.ruleset:
+            cache_score.clear()
+            cache_score[chave] = {"regras": motor.ruleset, **contra_o_acaso(motor, amostra, minimo)}
+        if ordem == "maiores":
+            jogos = maiores(motor, quantos, minimo)
+        else:
+            jogos = variados(motor, quantos, minimo, np.random.default_rng())
+        return {"minimo": minimo, "ordem": ordem, "jogos": [j.as_dict() for j in jogos],
+                **{k: v for k, v in cache_score[chave].items() if k != "regras"}}
+
     @app.get("/api/probabilidades")
     def probabilidades() -> dict[str, Any]:
         return {

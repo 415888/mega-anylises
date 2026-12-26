@@ -26,7 +26,7 @@ from .. import config
 # Rotas que podem ocupar um núcleo por segundos ou minutos.
 ROTAS_PESADAS = frozenset({
     "/api/simulate", "/api/combine", "/api/diagnose",
-    "/api/analyze", "/api/inferencia", "/api/bayes", "/api/por-ano",
+    "/api/analyze", "/api/inferencia", "/api/bayes", "/api/score", "/api/por-ano",
 })
 
 
