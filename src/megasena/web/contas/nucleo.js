@@ -4,6 +4,7 @@
 // Quem lê o quê: um aparelho só grava e apaga o próprio registro, achado por um código secreto que ele
 // mesmo sorteou. Ler jogos, só pelo painel do administrador.
 import { escolhidos } from '../pwa/gosto.js';
+import { chegadas, classificar, inscritos } from '../pwa/competicao.js';
 import { cifrar, conferirCodigo, decifrar, novoSegredo } from './totp.js';
 import { cabe, contar, limpar, vazio } from '../pwa/dados-envio.js';
 
@@ -19,6 +20,8 @@ CREATE TABLE IF NOT EXISTS aparelho (
   numero INTEGER PRIMARY KEY AUTOINCREMENT, chave TEXT NOT NULL UNIQUE,
   criado INTEGER NOT NULL, visto INTEGER NOT NULL,
   dados TEXT NOT NULL, n_caderno INTEGER NOT NULL, n_salvos INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS chegada (numero INTEGER PRIMARY KEY, jogos TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS apelido (numero INTEGER PRIMARY KEY, nome TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dono (um INTEGER PRIMARY KEY CHECK (um = 1), totp TEXT NOT NULL, passo INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS painel (token TEXT PRIMARY KEY, ate INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tentativa (chave TEXT PRIMARY KEY, n INTEGER NOT NULL, ate INTEGER NOT NULL);
@@ -76,6 +79,12 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
   }
   const dadosDe = (x) => (x?.dados ? JSON.parse(x.dados) : vazio());
 
+  /** Quando cada jogo do aparelho chegou. Antes desta tabela existir, vale a hora do último envio. */
+  function chegadasDe({ numero, visto, dados }) {
+    const c = um('SELECT jogos FROM chegada WHERE numero = ?', numero);
+    return c ? JSON.parse(c.jogos) : chegadas(dadosDe({ dados }), {}, visto);
+  }
+
   /** Ruído de Laplace: a presença de uma pessoa não dá para deduzir do resultado. */
   function ruido(escala) {
     const u = (crypto.getRandomValues(new Uint32Array(1))[0] + 0.5) / 2 ** 32 - 0.5;
@@ -118,17 +127,23 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
       if (!cabe(dados)) throw new Erro(413, 'Jogos demais para guardar.');
       limitar(`envio:${ip}`, 600, 3_600_000);
       const v = [t, JSON.stringify(dados), n.caderno, n.salvos, chave];
-      if (um('SELECT 1 AS x FROM aparelho WHERE chave = ?', chave)) {
+      const antes = um('SELECT numero, visto, dados FROM aparelho WHERE chave = ?', chave);
+      const chegou = chegadas(dados, antes ? chegadasDe(antes) : {}, t);
+      if (antes) {
         sql('UPDATE aparelho SET visto = ?, dados = ?, n_caderno = ?, n_salvos = ? WHERE chave = ?', ...v);
       } else {
         limitar(`novo:${ip}`, 20, 3_600_000);
         sql('INSERT INTO aparelho (criado, visto, dados, n_caderno, n_salvos, chave) VALUES (?, ?, ?, ?, ?, ?)', t, ...v);
       }
+      sql(`INSERT INTO chegada (numero, jogos) SELECT numero, ? FROM aparelho WHERE chave = ?
+        ON CONFLICT (numero) DO UPDATE SET jogos = excluded.jogos`, JSON.stringify(chegou), chave);
       return responder({ ok: true });
     },
     /** A pessoa desligou o envio: o que ela mandou some do banco. */
     'DELETE /contas/jogos': async ({ req }) => {
-      sql('DELETE FROM aparelho WHERE chave = ?', await aparelhoDe(req));
+      const chave = await aparelhoDe(req);
+      for (const t of ['chegada', 'apelido']) sql(`DELETE FROM ${t} WHERE numero IN (SELECT numero FROM aparelho WHERE chave = ?)`, chave);
+      sql('DELETE FROM aparelho WHERE chave = ?', chave);
       return responder({ ok: true });
     },
     'GET /contas/gosto': async ({ req }) => {
@@ -167,14 +182,44 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
 
     'GET /contas/admin/usuarios': async ({ req }) => {
       await exigirAdmin(req);
-      return responder({ usuarios: sql(`SELECT numero, criado, visto, n_caderno AS caderno, n_salvos AS salvos
-        FROM aparelho ORDER BY visto DESC`) });
+      return responder({ usuarios: sql(`SELECT a.numero, criado, visto, n_caderno AS caderno, n_salvos AS salvos, p.nome AS apelido
+        FROM aparelho a LEFT JOIN apelido p ON p.numero = a.numero ORDER BY visto DESC`) });
     },
     'GET /contas/admin/dados': async ({ req, url }) => {
       await exigirAdmin(req);
       const a = um('SELECT numero, dados FROM aparelho WHERE numero = ?', Number(url.searchParams.get('numero')) || 0);
       if (!a) throw new Erro(404, 'Aparelho não encontrado.');
-      return responder({ numero: a.numero, dados: dadosDe(a) });
+      return responder({ numero: a.numero, apelido: um('SELECT nome FROM apelido WHERE numero = ?', a.numero)?.nome ?? null, dados: dadosDe(a) });
+    },
+    /** O nome que o administrador dá a um aparelho. Vazio tira o apelido. */
+    'POST /contas/admin/apelido': async ({ req, corpo }) => {
+      await exigirAdmin(req);
+      const numero = Number(corpo.numero) || 0, nome = String(corpo.nome ?? '').trim().slice(0, 30);
+      if (!um('SELECT 1 AS x FROM aparelho WHERE numero = ?', numero)) throw new Erro(404, 'Aparelho não encontrado.');
+      if (nome) sql('INSERT INTO apelido (numero, nome) VALUES (?, ?) ON CONFLICT (numero) DO UPDATE SET nome = excluded.nome', numero, nome);
+      else sql('DELETE FROM apelido WHERE numero = ?', numero);
+      return responder({ ok: true });
+    },
+    /** Quem acertou mais num concurso. O resultado e o prazo vêm do painel, que busca na Caixa. Sem
+     *  `dezenas`, só conta os jogos de cada um. */
+    'GET /contas/admin/competicao': async ({ req, url }) => {
+      await exigirAdmin(req);
+      const q = url.searchParams, concurso = Number(q.get('concurso'));
+      if (!Number.isInteger(concurso) || concurso < 1) throw new Erro(400, 'Concurso inválido.');
+      const sorteadas = q.get('dezenas') ? q.get('dezenas').split('-').map(Number) : [];
+      const boas = new Set(sorteadas.filter((n) => Number.isInteger(n) && n >= 1 && n <= 60)).size;
+      if (sorteadas.length && (sorteadas.length !== 6 || boas !== 6)) throw new Erro(400, 'Resultado inválido.');
+      const limite = q.get('limite') ? Number(q.get('limite')) : agora();
+      if (!Number.isFinite(limite)) throw new Erro(400, 'Prazo inválido.');
+      const lista = [];
+      for (const { numero } of sql('SELECT numero FROM aparelho ORDER BY numero')) {
+        const a = um('SELECT numero, visto, dados FROM aparelho WHERE numero = ?', numero), hora = chegadasDe(a);
+        const seus = inscritos({ dados: dadosDe(a), chegou: (k) => hora[k] ?? a.visto, concurso, limite, soCaderno: q.get('fonte') === 'caderno' });
+        if (!seus.jogos.length && !seus.atrasados) continue;
+        lista.push({ numero, apelido: um('SELECT nome FROM apelido WHERE numero = ?', numero)?.nome ?? null, ...seus });
+      }
+      return responder({ concurso, apurado: sorteadas.length === 6,
+        ranking: sorteadas.length ? classificar(lista, sorteadas) : lista.map((x) => ({ ...x, jogos: x.jogos.length })) });
     },
     /** Os jogos de todos juntos: dezenas mais escolhidas e jogos iguais entre aparelhos. */
     'GET /contas/admin/cruzado': async ({ req }) => {
