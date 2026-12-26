@@ -6,6 +6,10 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Endereço novo do app
+- O app publicado passa para `https://mega-anylises-app.nossamega.workers.dev`: prévia do link, aba
+  Administrador do PC, link para outras pessoas e MCP. Como mudar de endereço sem perder jogos: `docs/PWA.md`.
+
 ### Banco de jogos e painel do administrador
 - No app publicado, sem login: uma cópia do Caderno e dos Salvos de cada aparelho vai para o banco na
   Cloudflare, sem nome e sem as anotações. A tela de Privacidade diz quem vê os jogos e tem o

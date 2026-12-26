@@ -74,7 +74,7 @@ WEB_HOST = os.environ.get("MEGASENA_HOST", "127.0.0.1")
 WEB_PORT = int(os.environ.get("MEGASENA_PORT", "8000"))
 
 # App publicado na Cloudflare, que a aba Administrador do site opera. Não é segredo.
-APP_URL = os.environ.get("MEGASENA_APP_URL") or "https://mega-anylises-app.wendler-engineer.workers.dev"
+APP_URL = os.environ.get("MEGASENA_APP_URL") or "https://mega-anylises-app.nossamega.workers.dev"
 
 # ---------------------------------------------------------------------------
 # Modo servidor (app na nuvem para o celular). Tudo desligado por padrão:

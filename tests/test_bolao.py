@@ -131,7 +131,11 @@ def test_caderno_antigo_ganha_a_coluna_sem_perder_jogos(tmp_path):
 def test_endereco_para_outros_e_o_publicado():
     from megasena.pwa_construir import URL_PUBLICA
 
+    raiz = PWA.parents[3]
     assert f"'{URL_PUBLICA}'" in (PWA / "util.js").read_text(encoding="utf-8")
+    # Ao trocar o endereço, nenhum lugar pode ficar com o antigo: a aba Administrador manda o CODIGO_ADMIN para ele.
+    assert f'"{URL_PUBLICA.rstrip("/")}"' in (raiz / "src/megasena/config.py").read_text(encoding="utf-8")
+    assert f"{URL_PUBLICA}mcp\n" in (raiz / "docs/MCP.md").read_text(encoding="utf-8")
 
 
 def test_tela_do_bolao_nao_liga_o_motor():
