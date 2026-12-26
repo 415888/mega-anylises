@@ -1,6 +1,7 @@
 // Aba Jogar: próximo sorteio, seu jogo com alertas, cartela 10x6, último resultado.
 import { motor, getMemo, ultimoResultado } from '../motor.js';
 import { salvos, soltos } from '../local.js';
+import { doLink } from '../link-cartela.js';
 import { e, pad, fmt, reais, reaisCurto, dataBR, tipo, nomeTipo, bola, bolas, avisar, carregando, compartilhar, PRIMOS } from '../util.js';
 
 export const titulo = 'Jogar';
@@ -23,6 +24,7 @@ const aleatorio = (k) => {
 export async function render(el, app) {
   ctx = app; main = el;
   validacao = null;
+  abrirLink();
   main.innerHTML = `
     <section class="card escuro" aria-label="Próximo sorteio" id="proximo">${carregando('Lendo o banco…')}</section>
     <section class="card" aria-label="Quanto vale a aposta" id="valor" hidden></section>
@@ -35,6 +37,19 @@ export async function render(el, app) {
   desenharCartela();
   carregarBase();
   atualizarAlerta();
+}
+
+/** `#/jogar?d=05-12-…` (link do assistente de IA) abre a cartela já marcada. */
+function abrirLink() {
+  const consulta = location.hash.split('?')[1];
+  if (!consulta) return;
+  // Tira as dezenas do endereço: recarregar a página não desfaz o que a pessoa mudar depois.
+  history.replaceState(null, '', '#/jogar');
+  const dezenas = doLink(consulta);
+  if (!dezenas) { avisar('O link da cartela está incompleto ou foi alterado.', 5000); return; }
+  if (ctx.sel.length === 6) soltos.adicionar(ctx.sel, 'cartela');   // o jogo que estava marcado não se perde
+  ctx.definirSel(dezenas);
+  avisar(`Cartela marcada pelo link: ${dezenas.map(pad).join(' ')}.`, 5000);
 }
 
 /** Chegou resultado novo: refaz o que depende do último concurso, sem mexer na seleção. */

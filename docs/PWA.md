@@ -1,6 +1,7 @@
 # App no celular (PWA) na Cloudflare Pages
 
-O app do celular é um **site estático**: não há servidor rodando. As telas, o banco de
+O app do celular é um **site estático**: não há servidor rodando (a exceção é o `/mcp`, usado só
+por assistentes de IA; ver [MCP.md](MCP.md)). As telas, o banco de
 concursos e o próprio código Python do projeto vão juntos para a Cloudflare Pages, e o
 celular calcula sozinho com o [Pyodide](https://pyodide.org) (Python para WebAssembly).
 
@@ -184,6 +185,8 @@ vez que abrir com internet.
 | `src/megasena/web/pwa/bolao-calculo.js` | formato do link e contas do bolão, iguais às de `db/caderno.py` |
 | `src/megasena/web/pwa/motor.js` | escolhe servidor ou aparelho; as telas só falam com ele |
 | `src/megasena/web/pwa/motor-worker.js` | Pyodide + ponte ASGI para o `criar_app()` |
+| `src/megasena/web/pwa/kernel-wasi.js` | executa o kernel C++ em WebAssembly, no celular e no `/mcp` |
+| `src/megasena/web/pwa/link-cartela.js` | link que abre a cartela marcada (`#/jogar?d=…`) |
 | `src/megasena/web/pwa/local.js` | Caderno, Salvos e backups no aparelho |
 | `src/megasena/web/pwa/sw.js` | cache para abrir sem internet |
 | `src/megasena/pwa_construir.py` | `run.py pwa construir` |
