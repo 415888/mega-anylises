@@ -1137,6 +1137,13 @@ def criar_app(
         return HTMLResponse(pagina.read_text(encoding="utf-8"),
                             headers={"Cache-Control": CACHE_SEMPRE_REVALIDAR})
 
+    # -- painel do administrador do app publicado (só no próprio PC) --------
+    if not cfg.aparelho:   # no celular o painel fala direto com o /contas/ do próprio endereço
+        from .admin_site import criar_rotas
+
+        app.include_router(criar_rotas(
+            lambda: html_versionado((ESTATICOS / "admin.html").read_text(encoding="utf-8")), config.APP_URL))
+
     if ESTATICOS.exists():
         app.mount("/static", EstaticosVersionados(directory=ESTATICOS), name="static")
 
