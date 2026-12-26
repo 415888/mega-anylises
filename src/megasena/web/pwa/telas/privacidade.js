@@ -16,7 +16,7 @@ export async function render(main) {
   };
   main.innerHTML = `
     <section class="card"><h2 class="h2">Salvo no banco de dados</h2>
-      <p class="sub" style="font-size:12px">O administrador do app vê os jogos que você salva e anota no Caderno, com valores e prêmios. Seu nome e as
+      <p class="sub" style="font-size:12px">O administrador do app vê os jogos que você salva e anota no Caderno, com valores e prêmios, e compara os acertos de todos. Seu nome e as
         anotações não aparecem para ele, e nenhum outro usuário vê os seus jogos. As dezenas mais escolhidas por todos, sem dizer por quem,
         ajudam nas sugestões em <a href="#/salvos">Salvos</a>.</p>
       <div id="botao-envio"></div></section>
