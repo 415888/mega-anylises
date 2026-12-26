@@ -11,6 +11,7 @@ Todas as mudanças relevantes do projeto. O formato segue o
   Cloudflare, sem nome e sem as anotações. O app avisa ("Salvo no Banco de Dados") e deixa recusar e apagar.
 - Só o administrador vê os jogos, juntos e por aparelho, em **Mais → Administrador**, com o `CODIGO_ADMIN` e o
   código de um aplicativo autenticador. O painel fecha em 30 minutos. Como abrir: `docs/BANCO-NUVEM.md`.
+- Para ligar o autenticador pelo computador, a tela mostra um QR code, desenhado no próprio navegador.
 - As contas com usuário e senha saíram. Os jogos de quem tinha entrado voltam para o aparelho.
 - **Sugestão no seu gosto**, em Salvos: aprende com as dezenas que a própria pessoa escolhe e evita as que
   mais gente escolhe, com totais diários sem nome e só com 20 aparelhos ou mais. Não muda a chance de ganhar.
