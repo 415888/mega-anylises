@@ -7,7 +7,7 @@
 //     dentro do celular, com o Pyodide num Web Worker (motor-worker.js).
 // Para forçar o modo do aparelho num PC: acrescente ?motor=aparelho ao endereço.
 
-import { guardados, dispensar, paraTela } from './resultados.js';
+import { CAIXA, RESERVA, buscar, guardados, dispensar, paraTela } from './resultados.js';
 
 const ouvintes = new Set();
 let resolverModo;
@@ -190,6 +190,28 @@ export function ultimoResultado() {
   })();
   rapido.catch(() => { rapido = null; });
   return rapido;
+}
+
+/** Resultado do concurso, sem ligar o motor: aparelho, versão publicada, servidor, Caixa e reserva. */
+export async function resultadoDo(n) {
+  if (await motor.modo === 'servidor') {
+    try { return await motor.get(`/api/resultado?numero=${n}`); } catch (err) { if (err.status === 404) return null; throw err; }
+  }
+  const guardado = guardados().find((x) => x.numero === n);
+  if (guardado?.rateio.length) return guardado;
+  const u = await ultimoResultado().catch(() => null);
+  if (u?.numero === n && u.rateio?.length) return u;
+  if (u && n > u.numero + 1) return null;
+  for (const fonte of [CAIXA, RESERVA]) {
+    try {
+      const topo = await buscar(fonte);
+      if (topo.numero < n) return null;
+      return topo.numero === n ? topo : await buscar(fonte, n);
+    } catch { /* tenta a próxima */ }
+  }
+  if (guardado) return guardado;
+  if (u && u.numero < n) return null;
+  throw new Error('sem resultado');
 }
 
 /** Chegou resultado novo: o que dependia do banco precisa ser pedido de novo. */

@@ -1,9 +1,8 @@
 // Bolão: monta os jogos, gera um link e confere quem o recebeu, sem cadastro.
 // Quem abre o link não baixa o motor (33 MB): a conta é de bolao-calculo.js e o resultado
 // vem do aparelho, da Caixa ou da reserva.
-import { motor, ultimoResultado } from '../motor.js';
+import { resultadoDo, ultimoResultado } from '../motor.js';
 import { caderno, salvos, rascunhoBolao } from '../local.js';
-import { CAIXA, RESERVA, buscar, guardados } from '../resultados.js';
 import { paraLink, doLink, conferir, valorSugerido, apostas, repartir, MAX_JOGOS, MIN_COTAS, MAX_COTAS } from '../bolao-calculo.js';
 import { e, pad, fmt, reais, dataBR, bola, bolas, avisar, lerDezenas, compartilhar, enderecoParaOutros } from '../util.js';
 
@@ -120,28 +119,6 @@ async function abrirLink(consulta) {
   minhas = 1;
   desenharAberto('Procurando o resultado…');
   await procurarResultado();
-}
-
-/** Resultado do concurso, sem ligar o motor: aparelho, versão publicada, servidor, Caixa e reserva. */
-async function resultadoDo(n) {
-  if (await motor.modo === 'servidor') {
-    try { return await motor.get(`/api/resultado?numero=${n}`); } catch (err) { if (err.status === 404) return null; throw err; }
-  }
-  const guardado = guardados().find((x) => x.numero === n);
-  if (guardado?.rateio.length) return guardado;
-  const u = await ultimoResultado().catch(() => null);
-  if (u?.numero === n && u.rateio?.length) return u;
-  if (u && n > u.numero + 1) return null;
-  for (const fonte of [CAIXA, RESERVA]) {
-    try {
-      const topo = await buscar(fonte);
-      if (topo.numero < n) return null;
-      return topo.numero === n ? topo : await buscar(fonte, n);
-    } catch { /* tenta a próxima */ }
-  }
-  if (guardado) return guardado;
-  if (u && u.numero < n) return null;
-  throw new Error('sem resultado');
 }
 
 async function procurarResultado() {

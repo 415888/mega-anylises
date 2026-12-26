@@ -4,7 +4,7 @@ Ninguém faz login. No app publicado, cada aparelho manda uma cópia do Caderno 
 do app, e só o administrador vê esses jogos.
 
 - **Sem nome.** O aparelho se identifica por um código sorteado nele mesmo; no painel ele aparece como
-  "Aparelho 12". As anotações do Caderno, que são texto livre, não saem do aparelho.
+  "Aparelho 12", ou com o apelido que o administrador der. As anotações do Caderno, que são texto livre, não saem do aparelho.
 - **Sem aviso nas telas de jogo.** A tela **Privacidade e avisos** diz que o administrador vê os jogos.
 - **Dá para recusar.** Nessa tela, o botão "Não mostrar meus jogos ao administrador" para o envio e apaga o
   que o aparelho já mandou.
@@ -18,8 +18,9 @@ Uma vez, na Cloudflare: **Workers & Pages → mega-anylises-app → Settings →
 Tipo **Secret**, nome `CODIGO_ADMIN`, valor sorteado por um gerenciador de senhas, com 24 caracteres ou
 mais. Nunca escreva o código no repositório, que é público.
 
-1. No app: **Mais → Administrador → Ligar ou trocar o autenticador**. Digite o `CODIGO_ADMIN` e adicione a
-   chave ao Google Authenticator ou ao Microsoft Authenticator.
+1. No app: **Mais → Administrador → Ligar ou trocar o autenticador**. Digite o `CODIGO_ADMIN` e leia o
+   QR code com o Google Authenticator ou o Microsoft Authenticator (ou digite a chave). O QR code é
+   desenhado no próprio navegador (`web/pwa/qr.js`), porque contém a chave.
 2. Abra o painel com o `CODIGO_ADMIN` e o código de 6 dígitos.
 
 O painel mostra as dezenas mais escolhidas, os jogos iguais entre aparelhos e os jogos de cada um, só para
@@ -47,6 +48,21 @@ tela mostra a comparação com os sorteios reais até 2024 (as tabelas do score 
 O botão só aparece com o painel aberto, mas a conta (`/api/score`) usa apenas sorteios públicos e o código
 do repositório: não é segredo.
 
+## Competição: quem acertou mais
+
+No painel, **Competição: quem acertou mais** ordena os aparelhos pelo maior número de acertos num concurso.
+O ranking se refaz quando o resultado entra no app. Em **Ver jogos**, dê um apelido a cada aparelho para
+saber quem é quem.
+
+- **Quais jogos valem.** Os do Caderno, no concurso anotado, e os Salvos, em qualquer concurso. Dá para
+  contar só o Caderno. O mesmo jogo no mesmo aparelho conta uma vez.
+- **Prazo.** Só entra jogo que chegou ao banco antes do fim das apostas: 22h da véspera nos sorteios das 11h
+  (domingo e 1º de janeiro) e 20h do dia nos outros. A tela deixa corrigir. A hora é a do servidor; mudar as
+  dezenas ou o concurso conta como jogo novo. Quem jogou sem internet e só enviou depois fica de fora.
+- **Jogos de antes desta versão** valem pela hora do último envio do aparelho.
+- **Empate.** Mesmo acerto, mesma posição. Como quem tem mais jogos tende a acertar mais, a tela mostra a
+  chance de jogos ao acaso chegarem ao mesmo acerto. É sorte, não previsão.
+
 ## Proteção
 
 - O painel fecha em 30 minutos. O código do autenticador só vale uma vez.
@@ -66,8 +82,9 @@ do repositório: não é segredo.
 | `src/megasena/web/contas/banco.js` | o banco: um Durable Object com SQLite, criado pelo deploy |
 | `src/megasena/web/pwa/envio.js` | envio e pedidos do painel |
 | `src/megasena/web/pwa/dados-envio.js` | o que é enviado, validado nos dois lados |
+| `src/megasena/web/pwa/competicao.js` | prazo, jogos que valem e ranking da competição |
 | `src/megasena/web/pwa/gosto.js` | sugestões a partir do gosto da pessoa e dos totais |
-| `src/megasena/web/pwa/telas/admin.js`, `telas/admin-score.js` | as telas do painel |
+| `src/megasena/web/pwa/telas/admin.js`, `telas/admin-score.js`, `telas/admin-competicao.js` | as telas do painel |
 
 - O aparelho grava primeiro nele mesmo e envia depois; sem internet, o envio espera.
 - O nome `Contas` (classe e endereço) vem da primeira versão, que tinha login. Trocar a classe exigiria

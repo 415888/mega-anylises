@@ -111,7 +111,7 @@ s.noAparelho = JSON.stringify(D.limpar({ caderno: [anotado('a3', A, 'Nome da Tia
 """)
     assert s["abriu"] == 200
     assert {u["numero"]: (u["salvos"], u["caderno"]) for u in s["usuarios"]} == {1: (2, 1), 2: (1, 0)}
-    assert set(s["usuarios"][0]) == {"numero", "criado", "visto", "salvos", "caderno"}
+    assert set(s["usuarios"][0]) == {"numero", "criado", "visto", "salvos", "caderno", "apelido"}
     x = s["cruzado"]
     assert (x["jogos"], x["diferentes"]) == (3, 2)   # o jogo salvo e anotado no mesmo aparelho conta uma vez
     assert x["repetidos"] == [{"dezenas": [1, 2, 13, 24, 35, 46], "aparelhos": [1, 2]}]
@@ -217,6 +217,64 @@ s.naoRepete = G.candidatos([A], null, acaso).every((j) => j.join() !== A.join())
     assert s["notas"][0] < s["notas"][1] and s["validos"] and s["naoRepete"]
 
 
+def test_competicao_so_conta_o_que_chegou_antes_do_prazo(js):
+    s = js("""
+const noCaderno = (id, dezenas, concurso) => ({ ...anotado(id, dezenas), concurso });
+const a = aparelho(1), b = aparelho(2), c = aparelho(3);
+const S = [1, 2, 13, 24, 50, 60], q = (x = '') => `admin/competicao?concurso=3100&dezenas=${S.join('-')}&limite=${prazo}${x}`;
+// a: 4 acertos nos Salvos (e o mesmo jogo no Caderno), 1 jogo de outro concurso com 6 acertos.
+await a('PUT', 'jogos', { dados: dados([jogo('a1', A)], [noCaderno('a2', A, 3100), noCaderno('a3', S, 3099)]) });
+await b('PUT', 'jogos', { dados: dados([], [noCaderno('b1', B, 3100)]) });
+const prazo = agora + 1000;
+agora += 3600e3;
+// Depois do sorteio: b troca as dezenas do mesmo jogo pelas sorteadas; c só chega agora.
+await b('PUT', 'jogos', { dados: dados([], [noCaderno('b1', S, 3100), noCaderno('b2', B, 3100)]) });
+await a('PUT', 'jogos', { dados: dados([jogo('a1', A)], [noCaderno('a2', A, 3100), noCaderno('a3', S, 3099)]) });
+await c('PUT', 'jogos', { dados: dados([jogo('c1', S)]) });
+s.sem = [(await a('GET', q())).status, (await a('POST', 'admin/apelido', { numero: 1, nome: 'x' })).status];
+const dono = navegador(); await abrirPainel(dono);
+s.apelido = [(await dono('POST', 'admin/apelido', { numero: 1, nome: ' Tia <b> ' })).status, (await dono('POST', 'admin/apelido', { numero: 9, nome: 'x' })).status];
+s.r = (await dono('GET', q())).ranking;
+s.caderno = (await dono('GET', q('&fonte=caderno'))).ranking.map((x) => [x.numero, x.jogos]);
+s.espera = await dono('GET', 'admin/competicao?concurso=3100');
+s.ruim = (await dono('GET', 'admin/competicao?concurso=3100&dezenas=1-2-3')).status;
+// Aparelho de antes desta versão: vale a hora do último envio, inclusive depois de enviar de novo.
+sql('DELETE FROM chegada WHERE numero = 3');
+s.antigo = (await dono('GET', q().replace(String(prazo), String(agora)))).ranking.find((x) => x.numero === 3).posicao;
+agora += 5000;
+await c('PUT', 'jogos', { dados: dados([jogo('c1', S)]) });
+s.antigoReenvia = (await dono('GET', q().replace(String(prazo), String(agora - 5000)))).ranking.find((x) => x.numero === 3).posicao;
+await a('DELETE', 'jogos');
+s.sobrou = [sql('SELECT * FROM apelido').length, sql('SELECT * FROM chegada WHERE numero = 1').length];
+""")
+    assert s["sem"] == [401, 401] and s["apelido"] == [200, 404] and s["ruim"] == 400
+    a, b, c = s["r"]
+    assert (a["numero"], a["apelido"], a["posicao"], a["melhor"], a["jogos"], a["atrasados"]) == (1, "Tia <b>", 1, 4, 1, 0)
+    assert (b["numero"], b["posicao"], b["melhor"], b["jogos"], b["atrasados"]) == (2, 2, 0, 1, 1)
+    assert (c["numero"], c["posicao"], c["jogos"], c["atrasados"]) == (3, None, 0, 1)
+    assert s["caderno"] == [[1, 1], [2, 1]]
+    assert s["espera"]["apurado"] is False and [x["jogos"] for x in s["espera"]["ranking"]] == [1, 2, 1]
+    assert s["antigo"] == 1 and s["antigoReenvia"] == 1
+    assert s["sobrou"] == [0, 0]
+
+
+def test_competicao_prazo_empate_e_chance(js):
+    s = js("""
+const K = await import('./pwa/competicao.js');
+s.prazos = ['2027-01-01', '2026-12-31', '2026-12-13', '2026-12-15'].map(K.prazo);
+s.brasilia = new Date(K.deBrasilia('2026-12-31T22:00')).toISOString();
+s.pos = K.classificar([{ numero: 1, jogos: [B] }, { numero: 2, jogos: [A] }, { numero: 3, jogos: [A, C] }, { numero: 4, jogos: [] }], A)
+  .map((x) => [x.numero, x.posicao]);
+s.sena = 1 / K.chanceDeUm(6, 6); s.quadra7 = K.chanceDeUm(7, 4); s.dois = K.chanceDoMelhor([6, 6], 0);
+""")
+    assert s["prazos"] == ["2026-12-31T22:00", "2026-12-31T22:00", "2026-12-12T22:00", "2026-12-15T20:00"]
+    assert s["brasilia"] == "2027-01-01T01:00:00.000Z"
+    assert s["pos"] == [[2, 1], [3, 1], [1, 3], [4, None]]
+    assert round(s["sena"]) == 50063860 and s["dois"] == 1
+    from math import comb
+    assert s["quadra7"] == pytest.approx(sum(comb(7, i) * comb(53, 6 - i) for i in range(4, 7)) / comb(60, 6))
+
+
 def test_sem_aviso_nas_telas_mas_privacidade_diz_quem_ve_e_deixa_recusar():
     pwa = WEB / "pwa"
     for arq in pwa.rglob("*"):
@@ -230,3 +288,19 @@ def test_sem_aviso_nas_telas_mas_privacidade_diz_quem_ve_e_deixa_recusar():
 def test_service_worker_nao_guarda_respostas_da_conta():
     sw = (WEB / "pwa/sw.js").read_text(encoding="utf-8")
     assert sw.index("rel.startsWith('contas/')") < sw.index("if (DEV) { ev.respondWith")
+
+
+def test_qr_do_autenticador_e_igual_ao_de_referencia(js):
+    """A referência saiu do pacote qrcode do Python (versão 5, correção L, máscara 0), com a chave de exemplo da RFC 6238."""
+    s = js("""
+const { createHash } = await import('node:crypto');
+const Q = await import('./pwa/qr.js');
+const dono = navegador();
+s.tamanho = (await dono('POST', 'admin/autenticador', { codigo: SEGREDO })).link.length;
+s.max = Q.MAX_BYTES;
+const m = Q.matriz('otpauth://totp/Mega-Sena:administrador?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Mega-Sena');
+s.qr = createHash('sha256').update(m.map((l) => l.join('')).join('\\n')).digest('hex');
+try { Q.matriz('x'.repeat(Q.MAX_BYTES + 1)); } catch { s.recusa = true; }
+""")
+    assert s["tamanho"] <= s["max"] and s["recusa"]
+    assert s["qr"] == "5c6f2a5d2cdda407b67491ee1d8b975101506ee77e24aca2917e103fe91a4b6f"

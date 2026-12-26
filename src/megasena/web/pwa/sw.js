@@ -12,13 +12,13 @@ const WEBR = '__WEBR__';
 const CACHE_R = `ms-r-${WEBR}`;            // o R (webR): só entra quando a pessoa usa
 
 const ARQUIVOS_CASCA = [
-  './', 'app.css', 'app.js', 'util.js', 'local.js', 'envio.js', 'dados-envio.js', 'gosto.js', 'motor.js', 'motor-worker.js',
+  './', 'app.css', 'app.js', 'util.js', 'local.js', 'envio.js', 'dados-envio.js', 'gosto.js', 'qr.js', 'motor.js', 'motor-worker.js',
   'resultados.js', 'atualizacao.js',
   'manifest.webmanifest', 'fontes/inter.woff2', 'fontes/space-grotesk.woff2',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/apple-touch-icon.png',
   'telas/jogar.js', 'telas/buscar.js', 'telas/analise.js', 'telas/caderno.js',
   'telas/roleta.js', 'telas/salvos.js', 'telas/dados.js', 'telas/bolao.js', 'bolao-calculo.js', 'telas/privacidade.js',
-  'telas/admin.js', 'telas/admin-score.js',
+  'telas/admin.js', 'telas/admin-score.js', 'telas/admin-competicao.js', 'competicao.js',
   'r-aparelho.js', 'kernel-wasi.js', 'link-cartela.js',
 ];
 

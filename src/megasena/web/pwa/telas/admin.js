@@ -1,7 +1,9 @@
 // Painel do administrador: os jogos de todos juntos e os de cada aparelho. Só leitura.
 // Quem barra os outros é o servidor (web/contas/nucleo.js); aqui só se desenha.
 import { painel } from '../envio.js';
+import { abrirCompeticao, atualizarCompeticao, nomeDe } from './admin-competicao.js';
 import { abrirScore } from './admin-score.js';
+import { qrSvg } from '../qr.js';
 import { e, pad, fmt, reais, dataBR, bolas, avisar, carregando, MESES } from '../util.js';
 
 export const titulo = 'Administrador';
@@ -14,6 +16,9 @@ export async function render(el) {
   main.onsubmit = enviar;
   await lista();
 }
+
+/** Chegou resultado novo: o ranking aberto se refaz sozinho. */
+export async function atualizar() { if (aberto === 'competicao') await atualizarCompeticao(); }
 
 const dia = (ms) => dataBR(new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString());
 /** Painel fechado (401): pede as senhas. */
@@ -40,16 +45,20 @@ async function enviar(ev) {
   const b = ev.target.querySelector('[type="submit"]');
   b.disabled = true;
   try {
+    if (ev.target.dataset.form === 'apelido') { await painel.apelido(aberto, f.nome); avisar('Apelido salvo.'); await aparelho(aberto); return; }
     if (ev.target.dataset.form === 'abrir') { await painel.abrir(f.codigo, f.seis); await lista(); return; }
     const r = await painel.autenticador(f.codigo);
     main.innerHTML = `<section class="card"><div><h2 class="h2">Adicione ao autenticador</h2>
-        <p class="sub">No celular, toque no botão. Em outro aparelho, escolha “inserir chave” no aplicativo e digite a chave. Ela não aparece de novo.</p></div>
-        <a class="btn largo" href="${e(r.link)}">Abrir no autenticador</a>
+        <p class="sub">No aplicativo autenticador do celular, toque em + e em “Ler código QR” e aponte a câmera para cá. O código e a chave não aparecem de novo.</p></div>
+        ${qrSvg(r.link, 'QR code para o aplicativo autenticador')}
+        <a class="btn o" href="${e(r.link)}">Estou no celular: abrir no autenticador</a>
+        <p class="sub">Se a câmera não ler, escolha “Inserir chave de configuração” no aplicativo e digite:</p>
         <div class="alerta ok"><b style="overflow-wrap:anywhere">${e(r.segredo.match(/.{4}/g).join(' '))}</b></div>
         <button type="button" class="btn o" data-acao="ligado">Já adicionei</button></section>`;
   } catch (err) {
     avisar(err.message, 5000);
     if (err.status === 424) pedirCodigo(true);
+    if (err.status === 401) pedirCodigo(false);
   } finally { b.disabled = false; }
 }
 const recado = (t) => `<section class="card"><h2 class="h2">Administrador</h2><p class="sub">${e(t)}</p></section>`;
@@ -59,11 +68,13 @@ async function lista() {
   try {
     const [{ usuarios }, x] = await Promise.all([painel.usuarios(), painel.cruzado()]);
     if (aberto) return;
+    const nomes = new Map(usuarios.map((u) => [u.numero, nomeDe(u)]));
     const maior = Math.max(1, ...x.dezenas);
     const ordem = x.dezenas.map((n, i) => [i + 1, n]).filter(([, n]) => n).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     main.innerHTML = `
       <section class="card"><div><h2 class="h2">Todos os usuários juntos</h2><p class="sub">Só você vê esta página.</p></div>
-        <button type="button" class="btn" data-acao="score">Escolher combinações por score</button>
+        <button type="button" class="btn" data-acao="competicao">Competição: quem acertou mais</button>
+        <button type="button" class="btn o" data-acao="score">Escolher combinações por score</button>
         <button type="button" class="btn o" data-acao="fechar">Fechar o painel</button>
         <div class="grade3"><div class="estat"><p>${fmt(usuarios.length)}</p><small>aparelhos</small></div>
           <div class="estat"><p>${fmt(x.jogos)}</p><small>jogos</small></div>
@@ -74,11 +85,11 @@ async function lista() {
     : '<p class="sub">Ninguém guardou jogos ainda.</p>'}</section>
       ${x.repetidos.length ? `<section class="card"><div><h2 class="h2">Jogos iguais entre aparelhos</h2><p class="sub">Se um deles sair, o prêmio é dividido entre elas.</p></div>
         <div class="lista">${x.repetidos.map((r) => `<div class="jogo" style="flex-direction:column;align-items:stretch">${bolas(r.dezenas, 'pp')}
-          <span class="sub">${r.aparelhos.map((n) => `Aparelho ${e(n)}`).join(', ')}</span></div>`).join('')}</div></section>` : ''}
+          <span class="sub">${r.aparelhos.map((n) => e(nomes.get(n) ?? `Aparelho ${n}`)).join(', ')}</span></div>`).join('')}</div></section>` : ''}
       <section class="card"><h2 class="h2">Aparelhos</h2>
-        <div class="lista">${usuarios.map((u) => `<div class="jogo"><div><b>Aparelho ${e(u.numero)}</b>
-          <p class="sub" style="font-size:12px">${fmt(u.salvos)} salvos · ${fmt(u.caderno)} no caderno<br>último envio ${dia(u.visto)}</p></div>
-          <button type="button" class="chip" data-abrir="${e(u.numero)}" aria-label="Ver os jogos do aparelho ${e(u.numero)}">Ver jogos</button></div>`).join('')}</div></section>`;
+        <div class="lista">${usuarios.map((u) => `<div class="jogo"><div><b>${e(nomeDe(u))}</b>
+          <p class="sub" style="font-size:12px">${u.apelido ? `Aparelho ${e(u.numero)} · ` : ''}${fmt(u.salvos)} salvos · ${fmt(u.caderno)} no caderno<br>último envio ${dia(u.visto)}</p></div>
+          <button type="button" class="chip" data-abrir="${e(u.numero)}" aria-label="Ver os jogos de ${e(nomeDe(u))}">Ver jogos</button></div>`).join('')}</div></section>`;
   } catch (err) { falhou(err); }
 }
 
@@ -86,10 +97,12 @@ async function aparelho(id) {
   aberto = id;
   main.innerHTML = `<section class="card">${carregando('Lendo os jogos…')}</section>`;
   try {
-    const { numero, dados } = await painel.dadosDe(id);
+    const { numero, apelido, dados } = await painel.dadosDe(id);
     if (aberto !== id) return;
     const vale = (v, rot) => (v == null ? '' : ` · ${rot} ${reais(v)}`);
-    main.innerHTML = `<section class="card"><div class="linha"><h2 class="h2">Aparelho ${e(numero)}</h2><button type="button" class="chip" data-acao="voltar">Voltar</button></div></section>
+    main.innerHTML = `<section class="card"><div class="linha"><h2 class="h2">${e(nomeDe({ numero, apelido }))}</h2><button type="button" class="chip" data-acao="voltar">Voltar</button></div>
+      <form data-form="apelido"><label class="l" for="nome">Apelido, para reconhecer a pessoa no painel</label>
+        <div class="linha"><input id="nome" name="nome" maxlength="30" autocomplete="off" value="${e(apelido ?? '')}" placeholder="Aparelho ${e(numero)}"><button type="submit" class="btn">Salvar</button></div></form></section>
       ${dados.salvos.colecoes.map((c) => `<section class="card"><h2 class="h2">Salvos: ${e(c.nome)}</h2><div class="lista">${c.jogos.map((j) => `
         <div class="jogo">${bolas(j.dezenas, 'pp')}<span class="sub" style="font-size:12px">${e(dataBR(j.criado))}</span></div>`).join('') || '<p class="sub">Vazia.</p>'}</div></section>`).join('')}
       <section class="card"><h2 class="h2">Caderno</h2><div class="lista">${dados.caderno.map((j) => `
@@ -104,6 +117,7 @@ async function clique(ev) {
   if (a) { await aparelho(a.dataset.abrir); return; }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
   if (acao === 'voltar') { aberto = null; await lista(); return; }
+  if (acao === 'competicao') { aberto = 'competicao'; abrirCompeticao(main, () => render(main)); return; }
   if (acao === 'score') { aberto = 'score'; abrirScore(main, () => render(main)); return; }
   if (acao === 'ligar') { pedirCodigo(true); return; }
   if (acao === 'ligado') { pedirCodigo(false); return; }
