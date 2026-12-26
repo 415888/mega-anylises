@@ -9,9 +9,11 @@ import { e, pad, fmt, reais, dataBR, bolas, avisar, carregando, MESES } from '..
 
 export const titulo = 'Administrador';
 let main, aberto = null;
+let destino;   // onde guardar as combinações por score; sem ele, nos Salvos do aparelho
 
-export async function render(el) {
-  main = el; aberto = null;
+/** O site do PC mostra este mesmo painel e manda o `destino` dele (static/admin.js). */
+export async function render(el, opcoes = {}) {
+  main = el; aberto = null; destino = opcoes.destino;
   main.onclick = clique;
   main.onchange = null;
   main.onsubmit = enviar;
@@ -151,8 +153,8 @@ async function clique(ev) {
   if (d) { await decidir(d); return; }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
   if (acao === 'voltar') { aberto = null; await lista(); return; }
-  if (acao === 'competicao') { aberto = 'competicao'; abrirCompeticao(main, () => render(main)); return; }
-  if (acao === 'score') { aberto = 'score'; abrirScore(main, () => render(main)); return; }
+  if (acao === 'competicao') { aberto = 'competicao'; abrirCompeticao(main, () => render(main, { destino })); return; }
+  if (acao === 'score') { aberto = 'score'; abrirScore(main, () => render(main, { destino }), destino); return; }
   if (acao === 'ligar') { pedirCodigo(true); return; }
   if (acao === 'ligado') { pedirCodigo(false); return; }
   if (acao === 'fechar') { await painel.fechar().catch((err) => avisar(err.message)); pedirCodigo(false); return; }

@@ -28,6 +28,21 @@ leitura. O atalho aparece para todos, mas o servidor não entrega nada sem os do
 celular do autenticador? Ligue de novo com o `CODIGO_ADMIN`. Ligue também a verificação em duas etapas na
 Cloudflare e no GitHub: quem entra neles controla o app.
 
+## Pelo site no computador
+
+O mesmo painel abre na aba **Administrador** do site no PC (`python run.py web` ou Docker), em
+`http://127.0.0.1:8000`. Os códigos são os mesmos, e o que você faz ali vale no app: os dados continuam na
+Cloudflare.
+
+- O servidor do PC só repassa os pedidos do painel (`web/admin_site.py`). Ele não guarda nem registra o
+  `CODIGO_ADMIN`, o código do autenticador ou a sessão, que fica num cookie do navegador fora do alcance das telas.
+- Só abre no próprio computador, por `127.0.0.1` ou `localhost`. Pela rede de casa, por um túnel ou num
+  servidor público a aba some e o servidor recusa: ali o código poderia ser visto.
+- As combinações por score vão para a aba **Salvos** do site. Só no modo servidor (`docker-compose.yml`,
+  com `MEGASENA_PUBLICO=1`) o site não guarda jogos.
+- O resultado da competição vem do banco do site. Se faltar o concurso, use **Buscar o resultado agora**.
+- Para testar com `npx wrangler dev`, defina `MEGASENA_APP_URL=http://127.0.0.1:8787`.
+
 ## Aceitar os aparelhos
 
 Só você decide quem entra. Todo aparelho novo aparece no painel em **Aparelhos esperando você**, com um código
@@ -98,6 +113,7 @@ saber quem é quem.
 | `src/megasena/web/pwa/competicao.js` | prazo, jogos que valem e ranking da competição |
 | `src/megasena/web/pwa/gosto.js` | sugestões a partir do gosto da pessoa e dos totais |
 | `src/megasena/web/pwa/telas/admin.js`, `telas/admin-score.js`, `telas/admin-competicao.js` | as telas do painel |
+| `src/megasena/web/admin_site.py`, `web/static/admin.*` | a aba Administrador do site no PC |
 
 - O aparelho grava primeiro nele mesmo e envia depois; sem internet, o envio espera.
 - O nome `Contas` (classe e endereço) vem da primeira versão, que tinha login. Trocar a classe exigiria

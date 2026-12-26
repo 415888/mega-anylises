@@ -2016,3 +2016,9 @@ window.levarJogoParaJogar = dezenas => {
   renderSelecao();
   trocarAba('p-jogar');
 };
+
+/* ================================== ADMINISTRADOR (página /administrador) */
+// Só no próprio PC: fora dele o servidor recusa o painel (web/admin_site.py).
+$('#aba-admin').hidden = !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+// O painel roda num quadro e chama isto depois de salvar combinações por score.
+window.recarregarSalvos = () => { carregarSalvos(); carregarStatus(); };

@@ -25,6 +25,8 @@ Todas as mudanças relevantes do projeto. O formato segue o
 - **Aceitar aparelhos**, no painel: os jogos de um aparelho só entram no painel, na competição e nos totais
   depois que o administrador o aceita. Recusar apaga os jogos dele do banco. A pessoa vê o código do
   aparelho em Privacidade, para o administrador reconhecer quem é.
+- **Aba Administrador no site do PC**: o mesmo painel em tela de computador, sobre os mesmos dados do app.
+  Só abre no próprio computador, e o servidor local não guarda os códigos nem a sessão.
 
 ### Dezenas inéditas da Mega da Virada
 - A aba **Análise** (site e celular) mostra as dezenas que nunca saíram na Virada, as edições e o que o

@@ -45,6 +45,7 @@
     <button class="aba" role="tab" data-painel="p-salvos"    aria-selected="false">Salvos</button>
     <button class="aba" role="tab" data-painel="p-caderno"   aria-selected="false">Caderno</button>
     <button class="aba" role="tab" data-painel="p-dados"     aria-selected="false">Dados &amp; motores</button>
+    <button class="aba" role="tab" data-painel="p-admin"     aria-selected="false" id="aba-admin" hidden>Administrador</button>
   </nav>
 </header>
 
@@ -330,6 +331,12 @@
 <section class="painel" id="p-roleta" role="tabpanel" hidden>
   <p class="roleta-abrir"><a href="/roleta" target="_blank" rel="noopener">Abrir a roleta em tela cheia ↗</a></p>
   <iframe id="roleta-quadro" class="roleta-quadro" src="/roleta" title="Roleta Qmaternion" loading="lazy"></iframe>
+</section>
+
+<!-- ======================================================== ADMINISTRADOR -->
+<section class="painel" id="p-admin" role="tabpanel" hidden>
+  <p class="roleta-abrir"><a href="/administrador" target="_blank" rel="noopener">Abrir em página própria ↗</a></p>
+  <iframe class="admin-quadro" src="/administrador" title="Painel do administrador do app" loading="lazy"></iframe>
 </section>
 
 <!-- =============================================================== SALVOS -->

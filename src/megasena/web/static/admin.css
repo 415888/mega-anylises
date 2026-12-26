@@ -1,0 +1,19 @@
+/* Aba Administrador do site: as telas vêm do app no celular (/app/app.css);
+   aqui só mudam as cores, para as do site, e a largura, para a do computador. */
+:root{
+  --verde:#4b721d;--verde-2:#5d8c24;--verde-esc:#3b5a17;
+  --fundo:#faf9f5;--texto:#1a1915;--sub:#55524a;--claro:#f2efe6;--borda:#d3cec0;
+  --titulo:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --nav-h:0px;
+}
+main{max-width:1280px;margin:0 auto;padding:4px 4px 24px}
+.card{border:1px solid #e5e1d6;border-radius:16px;padding:22px}
+.jogo{border-color:#e5e1d6}
+.bola,.estat p,.mapa60 span{font-family:ui-sans-serif,"Segoe UI",Inter,sans-serif}
+/* telas de um cartão só: entrada, autenticador e avisos */
+main:has(> .card:only-child){max-width:480px}
+
+@media (min-width:900px){
+  main:not(:has(> .card:only-child)){display:block;columns:2;column-gap:20px}
+  main:not(:has(> .card:only-child)) .card{margin-bottom:20px;break-inside:avoid}
+}

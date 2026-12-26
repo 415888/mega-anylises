@@ -763,6 +763,9 @@ tbody tr.marcada { background: var(--acento-fraco); }
 .roleta-abrir { margin: 0 0 8px; text-align: right; font-size: 14px; }
 .roleta-quadro { display: block; width: 100%; min-height: 900px; border: 0; border-radius: var(--r-md); background: #0b3a2c; }
 
+/* Aba Administrador: a página /administrador (static/admin.html) rola dentro do quadro. */
+.admin-quadro { display: block; width: 100%; height: calc(100vh - 210px); min-height: 560px; border: 0; }
+
 /* =====================================================================
    Caderno dos jogos feitos
    ===================================================================== */

@@ -8,10 +8,22 @@ import { e, fmt, pct, bolas, avisar, carregando } from '../util.js';
 const COLECAO = 'Score';
 const opc = { minimo: 9, quantos: 20, ordem: 'maiores' };
 const ORDENS = [['maiores', 'Maiores scores'], ['variados', 'Variados']];
-let main, voltar, dados, marcados, pedido = 0;
+let main, voltar, dados, marcados, pedido = 0, destino;
 
-export function abrirScore(el, aoVoltar) {
-  main = el; voltar = aoVoltar; dados = null; marcados = new Set();
+/** Onde os escolhidos ficam. O site do PC troca por outro, com as mesmas funções (static/admin.js). */
+const noAparelho = {
+  preparar: async () => {},
+  contem: (dezenas) => salvos.contem(dezenas),
+  async guardar(jogos) {
+    const col = salvos.colecoes().find((c) => c.nome.toLowerCase() === COLECAO.toLowerCase()) || salvos.criarColecao(COLECAO);
+    // Como as sugestões: jogo escolhido pelo app não ensina o gosto de ninguém.
+    for (const j of jogos) salvos.salvar(j, col.id, SUGESTAO);
+    return `${jogos.length} ${jogos.length === 1 ? 'jogo salvo' : 'jogos salvos'} em ${col.nome}.`;
+  },
+};
+
+export function abrirScore(el, aoVoltar, onde = noAparelho) {
+  main = el; voltar = aoVoltar; destino = onde; dados = null; marcados = new Set();
   main.onclick = clique;
   main.onsubmit = (ev) => { ev.preventDefault(); buscar(); };
   main.onchange = mudanca;
@@ -38,7 +50,7 @@ async function buscar() {
   alvo.innerHTML = carregando('Procurando as combinações…');
   dados = null; marcados.clear();
   try {
-    const r = await motor.get(`/api/score?minimo=${opc.minimo}&quantos=${opc.quantos}&ordem=${opc.ordem}`);
+    const [r] = await Promise.all([motor.get(`/api/score?minimo=${opc.minimo}&quantos=${opc.quantos}&ordem=${opc.ordem}`), destino.preparar()]);
     if (meu !== pedido || !alvo.isConnected) return;
     dados = r;
     desenhar(alvo);
@@ -63,7 +75,7 @@ function desenhar(alvo) {
     <p class="sub">${comparacao(dados)}</p>
     ${jogos.length ? `<label class="check"><input type="checkbox" id="marcar-todos">Marcar todas</label>
     <div class="lista">${jogos.map((j, i) => {
-    const ja = salvos.contem(j.numeros);
+    const ja = destino.contem(j.numeros);
     return `<label class="jogo marcavel bom"><input type="checkbox" data-jogo="${i}" ${ja ? 'disabled' : ''} aria-label="Escolher ${j.numeros.join(' ')}">
         <span style="display:flex;flex-direction:column;gap:4px">${bolas(j.numeros, 'pp')}
         <span class="sub" style="font-size:12px">score ${fmt(j.score_analise, 2)} · regional ${fmt(j.score_regional, 1)}${ja ? ' · já salvo' : ''}</span></span></label>`;
@@ -93,16 +105,15 @@ function mudanca(ev) {
 }
 function marcar(c) { if (c.checked) marcados.add(Number(c.dataset.jogo)); else marcados.delete(Number(c.dataset.jogo)); }
 
-function salvar() {
+async function salvar() {
+  const alvo = document.getElementById('res-score'), estes = dados;
+  main.querySelector('[data-acao="salvar"]').disabled = true;
   try {
-    const col = salvos.colecoes().find((c) => c.nome.toLowerCase() === COLECAO.toLowerCase()) || salvos.criarColecao(COLECAO);
-    const n = marcados.size;
-    // Como as sugestões: jogo escolhido pelo app não ensina o gosto de ninguém.
-    for (const i of marcados) salvos.salvar(dados.jogos[i].numeros, col.id, SUGESTAO);
-    avisar(`${n} ${n === 1 ? 'jogo salvo' : 'jogos salvos'} em ${col.nome}.`);
-  } catch (err) { avisar(err.message); }
+    avisar(await destino.guardar([...marcados].map((i) => estes.jogos[i].numeros)), 5000);
+  } catch (err) { avisar(err.message, 5000); }
+  if (dados !== estes || !alvo.isConnected) return;   // já buscou outra lista ou saiu daqui
   marcados.clear();
-  desenhar(document.getElementById('res-score'));
+  desenhar(alvo);
 }
 
 function clique(ev) {
