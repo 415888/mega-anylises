@@ -6,9 +6,10 @@ export async function render(main) {
     <section class="card"><h2 class="h2">O administrador vê os jogos que você salva</h2>
       <p class="sub">O app não tem login, anúncios nem ferramenta de rastreio. Caderno, Salvos e a cartela marcada ficam neste navegador, e os
         cálculos rodam no aparelho. Uma cópia do Caderno e dos Salvos vai para o banco do app, na Cloudflare.</p>
-      <p class="sub"><b>O que vai:</b> dezenas, coleções (com o nome que você deu), concurso, mês, valores e prêmios, um código sorteado para este aparelho e as datas do
-        primeiro e do último envio. <b>O que não vai:</b> seu nome e as anotações do Caderno.</p>
-      <p class="sub"><b>Quem vê:</b> só o administrador do app, uma pessoa, que compara os jogos de todos. Nenhum outro usuário vê os seus.</p>
+      <p class="sub"><b>O que vai:</b> dezenas, coleções (com o nome que você deu), concurso, mês, valores e prêmios, um código sorteado para este aparelho, as datas do
+        primeiro e do último envio e a hora em que cada jogo chegou. <b>O que não vai:</b> seu nome e as anotações do Caderno.</p>
+      <p class="sub"><b>Quem vê:</b> só o administrador do app, uma pessoa, que compara os jogos de todos, vê quem acertou mais em cada
+        concurso e pode dar um apelido ao seu aparelho. O apelido fica no banco e some se você apagar os jogos de lá. Nenhum outro usuário vê os seus jogos pelo app.</p>
       <p class="sub">Uma vez por dia, o servidor soma os jogos de todos e separa as dezenas em pouco, médio e muito escolhidas. Isso só é usado
         com 20 aparelhos ou mais, nas sugestões em <a href="#/salvos">Salvos</a>. O seu gosto pessoal é calculado no seu aparelho.</p>
       <p class="sub"><b>Para não enviar:</b> em <a href="#/dados">Dados &amp; motores</a>, toque em “Parar de enviar e apagar do banco”.
