@@ -12,7 +12,7 @@ const WEBR = '__WEBR__';
 const CACHE_R = `ms-r-${WEBR}`;            // o R (webR): só entra quando a pessoa usa
 
 const ARQUIVOS_CASCA = [
-  './', 'app.css', 'app.js', 'util.js', 'local.js', 'conta.js', 'dados-conta.js', 'motor.js', 'motor-worker.js',
+  './', 'app.css', 'app.js', 'util.js', 'local.js', 'conta.js', 'dados-conta.js', 'gosto.js', 'motor.js', 'motor-worker.js',
   'resultados.js', 'atualizacao.js',
   'manifest.webmanifest', 'fontes/inter.woff2', 'fontes/space-grotesk.woff2',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/apple-touch-icon.png',

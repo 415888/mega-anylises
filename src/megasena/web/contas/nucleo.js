@@ -3,14 +3,18 @@
 //
 // Quem lê o quê: toda rota descobre a conta pela sessão, nunca por um id vindo do pedido. A única
 // que aceita id é a do administrador, e o banco só admite um administrador.
+import { escolhidos } from '../pwa/gosto.js';
+import { cifrar, conferirCodigo, decifrar, novoSegredo } from './totp.js';
 import { cabe, contar, limpar, vazio } from '../pwa/dados-conta.js';
 
 const DIA = 86_400_000;
 const SESSAO = 60 * DIA;
 const CODIGO = DIA;                    // validade do código de nova senha
+const PAINEL = 30 * 60_000;            // o painel do administrador fecha sozinho
 const MAX_CORPO = 1_500_000;           // o SQLite do Durable Object aceita até 2 MB por linha
 export const TERMO = 1;                // versão do texto aceito no cadastro (telas/conta.js)
-export const MIN_CODIGO_ADMIN = 16;
+export const MIN_CODIGO_ADMIN = 24;
+export const MIN_PESSOAS = 20;         // com menos gente, um total poderia apontar para alguém
 
 const ESQUEMA = `
 CREATE TABLE IF NOT EXISTS conta (
@@ -18,11 +22,14 @@ CREATE TABLE IF NOT EXISTS conta (
   admin INTEGER NOT NULL DEFAULT 0, termo INTEGER NOT NULL, aceito_em INTEGER NOT NULL,
   criado INTEGER NOT NULL, visto INTEGER NOT NULL,
   rev INTEGER NOT NULL DEFAULT 0, dados TEXT, n_caderno INTEGER NOT NULL DEFAULT 0, n_salvos INTEGER NOT NULL DEFAULT 0,
-  codigo TEXT, codigo_ate INTEGER);
+  codigo TEXT, codigo_ate INTEGER,
+  totp TEXT, totp_passo INTEGER NOT NULL DEFAULT 0);
 CREATE UNIQUE INDEX IF NOT EXISTS um_admin ON conta (admin) WHERE admin = 1;
-CREATE TABLE IF NOT EXISTS sessao (token TEXT PRIMARY KEY, conta TEXT NOT NULL, ate INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessao (token TEXT PRIMARY KEY, conta TEXT NOT NULL, ate INTEGER NOT NULL,
+  painel_ate INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS sessao_conta ON sessao (conta);
-CREATE TABLE IF NOT EXISTS tentativa (chave TEXT PRIMARY KEY, n INTEGER NOT NULL, ate INTEGER NOT NULL);`;
+CREATE TABLE IF NOT EXISTS tentativa (chave TEXT PRIMARY KEY, n INTEGER NOT NULL, ate INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS total (dia INTEGER PRIMARY KEY, faixas TEXT);`;
 
 class Erro extends Error {
   constructor(status, texto) { super(texto); this.status = status; }
@@ -83,21 +90,64 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
   }
   async function contaDe(req) {
     const token = await tokenDe(req);
-    return token && um('SELECT c.* FROM sessao s JOIN conta c ON c.id = s.conta WHERE s.token = ? AND s.ate > ?', token, agora());
+    return token && um('SELECT c.*, s.token, s.painel_ate FROM sessao s JOIN conta c ON c.id = s.conta WHERE s.token = ? AND s.ate > ?', token, agora());
   }
   async function exigir(req) {
     const c = await contaDe(req);
     if (!c) throw new Erro(401, 'Entre na sua conta.');
     return c;
   }
-  async function exigirAdmin(req) {
+  async function exigirDono(req) {
     const c = await exigir(req);
     if (c.admin !== 1) throw new Erro(403, 'Só o administrador vê esta página.');
     return c;
   }
+  /** Além da sessão do administrador, o código do autenticador digitado há pouco nesta sessão. */
+  async function exigirAdmin(req) {
+    const c = await exigirDono(req);
+    if (!(c.painel_ate > agora())) throw new Erro(428, 'Digite o código do autenticador.');
+    return c;
+  }
+  async function exigirCodigoAdmin(codigo, ip) {
+    limitar(`admin:${ip}`, 5, 900_000);
+    limitar('admin', 50, 900_000);
+    if (!codigoValido || !await mesmo(String(codigo ?? '').trim(), codigoAdmin)) throw new Erro(403, 'Código incorreto.');
+  }
   const publica = (c) => ({ id: c.id, usuario: c.usuario, admin: c.admin === 1 });
   const temAdmin = () => !!um('SELECT 1 AS x FROM conta WHERE admin = 1');
   const dadosDe = (c) => (c.dados ? JSON.parse(c.dados) : vazio());
+
+  /** Ruído de Laplace: a presença de uma pessoa não dá para deduzir do resultado. */
+  function ruido(escala) {
+    const u = (crypto.getRandomValues(new Uint32Array(1))[0] + 0.5) / 2 ** 32 - 0.5;
+    return -escala * Math.sign(u) * Math.log(1 - 2 * Math.abs(u));
+  }
+  /** Para as sugestões: se cada dezena é pouco (0), médio (1) ou muito (2) escolhida. Sai uma vez por
+   *  dia, com ruído, sem nome nem contagem, e só com MIN_PESSOAS contas de mais de um dia. */
+  function faixasDoDia() {
+    const dia = Math.floor(agora() / DIA);
+    const pronto = um('SELECT faixas FROM total WHERE dia = ?', dia);
+    if (pronto) return JSON.parse(pronto.faixas);
+    const n = Array(60).fill(0);
+    let pessoas = 0;
+    for (const { id } of sql('SELECT id FROM conta WHERE n_caderno + n_salvos > 0 AND criado < ?', agora() - DIA)) {
+      const jogos = escolhidos(dadosDe(um('SELECT dados FROM conta WHERE id = ?', id)));
+      if (!jogos.length) continue;
+      pessoas++;
+      // Cada pessoa soma 1 no total, dividido entre as dezenas dela: ninguém pesa mais que ninguém.
+      const dela = jogos.flat();
+      for (const d of dela) n[d - 1] += 1 / dela.length;
+    }
+    let faixas = null;
+    if (pessoas >= MIN_PESSOAS) {
+      const ordem = n.map((v, i) => [v + ruido(1), i]).sort((a, b) => a[0] - b[0]);
+      faixas = Array(60);
+      ordem.forEach(([, i], pos) => { faixas[i] = Math.floor(pos / 20); });
+    }
+    sql('DELETE FROM total');
+    sql('INSERT INTO total (dia, faixas) VALUES (?, ?)', dia, JSON.stringify(faixas));
+    return faixas;
+  }
 
   const ROTAS = {
     'GET /contas/eu': async ({ req }) => {
@@ -154,6 +204,11 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
       return responder({ rev: c.rev, dados: dadosDe(c) });
     },
 
+    'GET /contas/gosto': async ({ req }) => {
+      await exigir(req);
+      return responder({ faixas: faixasDoDia() });
+    },
+
     /** Só grava em cima da revisão que o aparelho conhece; senão devolve a atual para ele juntar. */
     'PUT /contas/dados': async ({ req, corpo }) => {
       const c = await exigir(req);
@@ -179,13 +234,38 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     /** Uma vez só: quem tem o segredo do painel da Cloudflare vira o administrador. */
     'POST /contas/ser-admin': async ({ req, corpo, ip }) => {
       const c = await exigir(req);
-      limitar(`admin:${ip}`, 5, 900_000);
-      limitar('admin', 50, 900_000);
-      const certo = codigoValido && await mesmo(String(corpo.codigo ?? '').trim(), codigoAdmin);
-      if (!certo) throw new Erro(403, 'Código incorreto.');
+      await exigirCodigoAdmin(corpo.codigo, ip);
       if (temAdmin()) throw new Erro(409, 'O app já tem um administrador.');
       sql('UPDATE conta SET admin = 1 WHERE id = ?', c.id);
       return responder({ conta: { ...publica(c), admin: true } });
+    },
+
+    /** Liga (ou troca) o autenticador. O segredo aparece só nesta resposta e fecha os painéis abertos. */
+    'POST /contas/admin/autenticador': async ({ req, corpo, ip }) => {
+      const c = await exigirDono(req);
+      await exigirCodigoAdmin(corpo.codigo, ip);
+      const segredo = novoSegredo(), cifrado = await cifrar(segredo, codigoAdmin);
+      sql('UPDATE conta SET totp = ?, totp_passo = 0 WHERE id = ?', cifrado, c.id);
+      sql('UPDATE sessao SET painel_ate = 0 WHERE conta = ?', c.id);
+      return responder({ segredo, link: `otpauth://totp/Mega-Sena:${encodeURIComponent(c.usuario)}?secret=${segredo}&issuer=Mega-Sena` });
+    },
+    'POST /contas/admin/abrir': async ({ req, corpo }) => {
+      const c = await exigirDono(req);
+      limitar('totp', 10, 900_000);
+      const segredo = c.totp && await decifrar(c.totp, codigoAdmin);
+      if (!segredo) throw new Erro(424, 'Ligue o autenticador primeiro.');
+      const passo = await conferirCodigo(segredo, String(corpo.codigo ?? '').replace(/\s/g, ''), agora(), c.totp_passo);
+      // Lê o passo de novo: dois pedidos ao mesmo tempo não usam o mesmo código.
+      if (passo === null || um('SELECT totp_passo AS p FROM conta WHERE id = ?', c.id).p >= passo) throw new Erro(401, 'Código errado ou já usado. Espere o próximo.');
+      sql('UPDATE conta SET totp_passo = ? WHERE id = ?', passo, c.id);
+      sql('UPDATE sessao SET painel_ate = ? WHERE token = ?', agora() + PAINEL, c.token);
+      sql("DELETE FROM tentativa WHERE chave = 'totp'");
+      return responder({ ok: true });
+    },
+    'POST /contas/admin/fechar': async ({ req }) => {
+      const c = await exigirDono(req);
+      sql('UPDATE sessao SET painel_ate = 0 WHERE token = ?', c.token);
+      return responder({ ok: true });
     },
 
     'GET /contas/admin/usuarios': async ({ req }) => {
@@ -229,7 +309,7 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     },
   };
 
-  return async function atender(req) {
+  async function atender(req) {
     const url = new URL(req.url);
     try {
       const rota = ROTAS[`${req.method} ${url.pathname}`];
@@ -250,5 +330,11 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
       console.error('contas', err?.stack || err);
       return responder({ erro: 'O servidor falhou. Tente de novo.' }, 500);
     }
-  };
+  }
+  /** Apaga as tentativas vencidas (guardam o IP). Devolve quantas ainda valem. */
+  function limparTentativas() {
+    sql('DELETE FROM tentativa WHERE ate <= ?', agora());
+    return um('SELECT COUNT(*) AS n FROM tentativa').n;
+  }
+  return { atender, limparTentativas };
 }

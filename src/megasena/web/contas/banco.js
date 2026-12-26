@@ -3,14 +3,26 @@
 import { DurableObject } from 'cloudflare:workers';
 import { criarContas } from './nucleo.js';
 
+const HORA = 3_600_000;
+
 export class Contas extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.atender = criarContas({
+    this.contas = criarContas({
       sql: (q, ...v) => ctx.storage.sql.exec(q, ...v).toArray(),
       codigoAdmin: String(env.CODIGO_ADMIN || '').trim(),
     });
   }
 
-  fetch(req) { return this.atender(req); }
+  async fetch(req) {
+    const resposta = await this.contas.atender(req);
+    if (req.method === 'POST') await this.agendarLimpeza();
+    return resposta;
+  }
+
+  /** Mesmo sem ninguém usar o app, o IP das tentativas some do banco. */
+  async agendarLimpeza() {
+    if (await this.ctx.storage.getAlarm() === null) await this.ctx.storage.setAlarm(Date.now() + HORA);
+  }
+  async alarm() { if (this.contas.limparTentativas()) await this.ctx.storage.setAlarm(Date.now() + HORA); }
 }

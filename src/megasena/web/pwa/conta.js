@@ -154,6 +154,15 @@ export const conta = {
     guardado.apagar(null);
   },
 
+  /** Faixa de popularidade de cada dezena, ou null (sem conta, sem internet ou com pouca gente). */
+  async popularidade() {
+    if (!contaAtual()) return null;
+    return pedir('GET', 'gosto').then((r) => r.faixas, () => null);
+  },
+
+  autenticador: (codigo) => pedir('POST', 'admin/autenticador', { codigo }),
+  abrirPainel: (codigo) => pedir('POST', 'admin/abrir', { codigo }),
+  fecharPainel: () => pedir('POST', 'admin/fechar', {}),
   usuarios: () => pedir('GET', 'admin/usuarios'),
   cruzado: () => pedir('GET', 'admin/cruzado'),
   dadosDe: (id) => pedir('GET', `admin/dados?id=${encodeURIComponent(id)}`),

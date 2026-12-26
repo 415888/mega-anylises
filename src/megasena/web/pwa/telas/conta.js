@@ -64,6 +64,7 @@ function fora(c) {
       <div class="alerta parcial"><b>O administrador vê os seus jogos</b>
         <p class="sub">Ao criar a conta, seus Salvos e seu Caderno (com valores, prêmios e anotações) vão para o servidor do app. O administrador,
           uma só pessoa, vê esses dados e os compara com os dos outros usuários. Os outros usuários não veem nada seu.
+          O app também soma, sem nome, quais dezenas são mais escolhidas, para sugerir jogos menos repetidos.
           Você pode excluir a conta e os dados quando quiser. <a href="#/privacidade">Privacidade</a></p>
         <label class="check"><input type="checkbox" name="termo" required>Tenho 18 anos ou mais e concordo.</label></div>
       <button type="submit" class="btn largo">Criar conta</button>`,

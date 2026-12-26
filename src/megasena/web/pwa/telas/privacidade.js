@@ -21,7 +21,9 @@ export async function render(main) {
         A senha não é enviada: só um código calculado a partir dela.</p>
       <p class="sub">O administrador do app, uma só pessoa, vê esses dados e os compara com os dos outros usuários, para acompanhar o uso.
         Nenhum outro usuário vê os seus jogos nem o seu nome de usuário.</p>
-      <p class="sub">A conta usa um cookie, só para manter você conectado. Ao entrar, o servidor guarda o endereço IP por até 1 hora, para barrar
+      <p class="sub">Uma vez por dia, o servidor soma os jogos de todos, sem nome, e separa as dezenas em pouco, médio e muito escolhidas. Isso só é usado
+        com 20 pessoas ou mais, e serve para as sugestões em <a href="#/salvos">Salvos</a>. O seu gosto pessoal é calculado no seu aparelho.</p>
+      <p class="sub">A conta usa um cookie, só para manter você conectado. Ao entrar, o servidor guarda o endereço IP por até 2 horas, para barrar
         tentativas de adivinhar senhas.</p></section>
     <section class="card"><h2 class="h2">Como apagar ou guardar</h2>
       <p class="sub">Para apagar o que está no aparelho, limpe os dados deste site no navegador ou desinstale o app. Para apagar o que está no

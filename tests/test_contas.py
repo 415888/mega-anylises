@@ -17,11 +17,11 @@ ARNES = """
 import { DatabaseSync } from 'node:sqlite';
 import { criarContas, TERMO } from './contas/nucleo.js';
 import * as D from './pwa/dados-conta.js';
-const SEGREDO = 'segredo-do-dono-123';
+const SEGREDO = 'segredo-do-dono-com-32-caracteres';
 let agora = 1_800_000_000_000;
 const db = new DatabaseSync(':memory:');
 const sql = (q, ...v) => { const s = db.prepare(q); return /^\\s*SELECT/i.test(q) ? s.all(...v).map((x) => ({ ...x })) : (s.run(...v), []); };
-const atender = criarContas({ sql, agora: () => agora, codigoAdmin: SEGREDO });
+const { atender, limparTentativas } = criarContas({ sql, agora: () => agora, codigoAdmin: SEGREDO });
 const chave = (s) => Buffer.from(s.padEnd(32, '.')).toString('hex').slice(0, 64);
 function navegador(ip = '1.1.1.1') {
   let cookie = '';
@@ -47,6 +47,15 @@ const anotado = (id, dezenas, observacao = null) => ({ id, ano: 2026, mes: 12, t
   valor_pago: null, premio: null, observacao, cota: null });
 const dados = (jogos, caderno = []) => D.limpar({ caderno, salvos: { colecoes: [{ id: 'favoritos', nome: 'Favoritos', jogos }] } });
 const A = [1, 2, 13, 24, 35, 46], B = [5, 12, 28, 33, 41, 57], C = [7, 8, 19, 30, 51, 60];
+const { codigoDoPasso } = await import('./contas/totp.js');
+const virarAdmin = async (p) => {
+  const r = await p('POST', 'ser-admin', { codigo: SEGREDO });
+  const { segredo } = await p('POST', 'admin/autenticador', { codigo: SEGREDO });
+  p.segredo = segredo;
+  p.codigo = (d = 0) => codigoDoPasso(segredo, Math.floor(agora / 30000) + d);
+  p.abriu = await p('POST', 'admin/abrir', { codigo: await p.codigo() });
+  return r;
+};
 const s = {};
 """
 
@@ -99,7 +108,7 @@ await ana('PUT', 'dados', { rev: 0, dados: dados([jogo('a1', A), jogo('a2', B)],
 await bia('PUT', 'dados', { rev: 0, dados: dados([jogo('b1', A)]) });
 s.errado = (await ana('POST', 'ser-admin', { codigo: 'chute' })).status;
 s.livre = (await dono('GET', 'eu')).admin_livre;
-s.certo = await dono('POST', 'ser-admin', { codigo: SEGREDO });
+s.certo = await virarAdmin(dono);
 s.segundo = (await ana('POST', 'ser-admin', { codigo: SEGREDO })).status;
 s.livreDepois = (await ana('GET', 'eu')).admin_livre;
 s.usuarios = (await dono('GET', 'admin/usuarios')).usuarios;
@@ -122,7 +131,7 @@ try { sql("UPDATE conta SET admin = 1 WHERE usuario = 'ana'"); s.dois = true; } 
 def test_senha_codigo_de_troca_e_limite_de_tentativas(js):
     s = js("""
 const dono = await nova('dono'), ana = await nova('Ana.Silva');
-await dono('POST', 'ser-admin', { codigo: SEGREDO });
+await virarAdmin(dono);
 s.cookie = ana.set;
 s.repetido = (await navegador()('POST', 'criar', { usuario: 'ana.silva', chave: chave('x'), termo: TERMO })).status;
 s.semTermo = (await navegador()('POST', 'criar', { usuario: 'caio', chave: chave('x') })).status;
@@ -144,6 +153,7 @@ const ladrao = navegador('6.6.6.6');
 for (let i = 0; i < 12; i++) s.chutes.push((await ladrao('POST', 'entrar', { usuario: 'ana.silva', chave: chave('chute' + i) })).status);
 s.certaBloqueada = (await ladrao('POST', 'entrar', { usuario: 'ana.silva', chave: chave('n') })).status;
 s.outroIp = (await navegador('2.2.2.2')('POST', 'entrar', { usuario: 'ana.silva', chave: chave('n') })).status;
+agora += 3600e3; s.tentativas = limparTentativas();
 s.guardado = JSON.stringify(sql('SELECT * FROM conta')) + JSON.stringify(sql('SELECT * FROM sessao'));
 s.chave = chave('n'); s.token = ana.set.split(/[=;]/)[1];
 """)
@@ -153,7 +163,41 @@ s.chave = chave('n'); s.token = ana.set.split(/[=;]/)[1];
     assert (s["codigoErrado"], s["segredoNaoServeParaOutros"], s["troca"]) == (401, 401, 200)
     assert (s["sessaoAntiga"], s["deNovo"], s["vencido"], s["adminPeloSegredo"]) == (401, 401, 401, 200)
     assert s["chutes"] == [401] * 10 + [429] * 2 and s["certaBloqueada"] == 429 and s["outroIp"] == 200
+    assert s["tentativas"] == 0   # o IP não fica guardado
     assert s["chave"] not in s["guardado"] and s["token"] not in s["guardado"]
+
+
+def test_painel_pede_o_autenticador_e_fecha_sozinho(js):
+    s = js("""
+s.rfc = await codigoDoPasso('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 1);   // RFC 6238, T = 59 s
+const dono = await nova('dono'), ana = await nova('ana');
+await dono('POST', 'ser-admin', { codigo: SEGREDO });
+s.semCodigo = (await dono('GET', 'admin/usuarios')).status;
+s.semLigar = (await dono('POST', 'admin/abrir', { codigo: '000000' })).status;
+s.ligarSemSegredo = (await dono('POST', 'admin/autenticador', { codigo: 'x' })).status;
+s.anaLiga = (await ana('POST', 'admin/autenticador', { codigo: SEGREDO })).status;
+const { segredo } = await dono('POST', 'admin/autenticador', { codigo: SEGREDO });
+s.vazou = JSON.stringify(sql('SELECT * FROM conta')).includes(segredo);
+const cod = (d = 0) => codigoDoPasso(segredo, Math.floor(agora / 30000) + d);
+s.velho = (await dono('POST', 'admin/abrir', { codigo: await cod(-5) })).status;
+s.abre = (await dono('POST', 'admin/abrir', { codigo: await cod() })).status;
+s.aberto = (await dono('GET', 'admin/usuarios')).status;
+s.repetido = (await dono('POST', 'admin/abrir', { codigo: await cod() })).status;
+const outro = navegador();
+await outro('POST', 'entrar', { usuario: 'dono', chave: chave('dono') });
+s.outroAparelho = (await outro('GET', 'admin/usuarios')).status;
+agora += 31 * 60e3;
+s.fechou = (await dono('GET', 'admin/usuarios')).status;
+s.chutes = [];
+for (let i = 0; i < 12; i++) s.chutes.push((await dono('POST', 'admin/abrir', { codigo: 'errado' })).status);
+s.certoBloqueado = (await dono('POST', 'admin/abrir', { codigo: await cod() })).status;
+""")
+    assert s["rfc"] == "287082"
+    assert (s["semCodigo"], s["semLigar"], s["ligarSemSegredo"], s["anaLiga"]) == (428, 424, 403, 403)
+    assert s["vazou"] is False and s["velho"] == 401
+    assert (s["abre"], s["aberto"], s["repetido"]) == (200, 200, 401)
+    assert s["outroAparelho"] == 428 and s["fechou"] == 428
+    assert s["chutes"] == [401] * 10 + [429] * 2 and s["certoBloqueado"] == 429
 
 
 def test_outro_site_nao_age_pela_pessoa_e_excluir_apaga_tudo(js):
@@ -194,6 +238,55 @@ s.lixo = D.limpar({ caderno: [{ id: '<b>', dezenas: A }, { id: 'ok', ano: 2026, 
     assert s["ids"] == [["Favoritos", ["n1"]], ["Virada", ["v1"]]]
     assert s["obs"] == ["editado"] and s["mesmoJogo"] == 1
     assert s["lixo"]["caderno"] == [] and [j["id"] for j in s["lixo"]["salvos"]["colecoes"][0]["jogos"]] == ["c"]
+
+
+def test_totais_anonimos_so_com_gente_suficiente_e_uma_vez_por_dia(js):
+    s = js("""
+const { MIN_PESSOAS } = await import('./contas/nucleo.js');
+const gente = [];
+const entra = async (i) => {
+  const p = await nova(`pessoa${i}`, `9.9.9.${i}`);
+  await p('PUT', 'dados', { rev: 0, dados: dados([jogo('j', A)]) });
+  gente.push(p);
+};
+for (let i = 1; i < MIN_PESSOAS; i++) await entra(i);
+s.semConta = (await navegador()('GET', 'gosto')).status;
+agora += 2 * 86400e3;
+s.pouca = await gente[0]('GET', 'gosto');
+await entra(MIN_PESSOAS);
+s.mesmoDia = await gente[0]('GET', 'gosto');
+agora += 86400e3 / 2;
+s.contaNova = await gente[0]('GET', 'gosto');
+agora += 2 * 86400e3;
+s.cheio = await gente[0]('GET', 'gosto');
+s.repete = await gente[1]('GET', 'gosto');
+""")
+    assert s["semConta"] == 401
+    assert s["pouca"]["faixas"] is None and s["mesmoDia"]["faixas"] is None and s["contaNova"]["faixas"] is None
+    assert set(s["cheio"]) == {"status", "faixas"} and sorted(s["cheio"]["faixas"]) == [0] * 20 + [1] * 20 + [2] * 20
+    assert s["repete"]["faixas"] == s["cheio"]["faixas"]   # sem sortear o ruído de novo
+
+
+def test_sugestao_segue_o_gosto_e_evita_as_populares(js):
+    s = js("""
+const G = await import('./pwa/gosto.js');
+let x = 7; const acaso = () => (x = (x * 48271) % 2147483647) / 2147483647;
+const d = dados([jogo('a', A), { ...jogo('b', B), origem: G.SUGESTAO }], [anotado('c', A), anotado('d', C), anotado('e', B)]);
+s.meus = G.escolhidos(d);
+const meus = Array.from({ length: 10 }, () => A);
+const conta = (l) => l.flat().filter((n) => A.includes(n)).length / l.length;
+s.gosto = conta(G.candidatos(meus, null, acaso));
+s.semGosto = conta(G.candidatos([], null, acaso));
+const faixas = Array.from({ length: 60 }, (_, i) => (i < 20 ? 2 : i < 40 ? 1 : 0));
+const l = G.candidatos([], faixas, acaso);
+const nota = (j) => j.reduce((t, n) => t + faixas[n - 1], 0);
+s.notas = [nota(l[0]), nota(l.at(-1))];
+s.validos = l.every((j) => j.length === 6 && new Set(j).size === 6 && j.every((n) => n >= 1 && n <= 60));
+s.naoRepete = G.candidatos([A], null, acaso).every((j) => j.join() !== A.join());
+""")
+    assert s["meus"] == [[1, 2, 13, 24, 35, 46], [7, 8, 19, 30, 51, 60]]
+    assert s["gosto"] > 2 * s["semGosto"]
+    assert s["notas"][0] < s["notas"][1] and s["validos"] and s["naoRepete"]
 
 
 def test_termo_do_aviso_e_o_mesmo_no_app_e_no_servidor():
