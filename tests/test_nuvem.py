@@ -275,10 +275,14 @@ s.sena = 1 / K.chanceDeUm(6, 6); s.quadra7 = K.chanceDeUm(7, 4); s.dois = K.chan
     assert s["quadra7"] == pytest.approx(sum(comb(7, i) * comb(53, 6 - i) for i in range(4, 7)) / comb(60, 6))
 
 
-def test_aviso_tem_o_texto_combinado_e_a_opcao_de_recusar():
-    index = (WEB / "pwa/index.html").read_text(encoding="utf-8")
-    aviso = index[index.index('id="aviso-envio"'):index.index('<main id="tela"')]
-    assert "Salvo no Banco de Dados" in aviso and "Não enviar" in aviso and "#/privacidade" in aviso
+def test_sem_aviso_nas_telas_mas_privacidade_diz_quem_ve_e_deixa_recusar():
+    pwa = WEB / "pwa"
+    for arq in pwa.rglob("*"):
+        if arq.suffix in {".js", ".html"}:
+            assert "Salvo no Banco de Dados" not in arq.read_text(encoding="utf-8"), arq.name
+    tela = (pwa / "telas/privacidade.js").read_text(encoding="utf-8")
+    assert "Salvo no banco de dados" in tela
+    assert "O administrador do app vê os jogos que você salva" in tela and "envio.botao()" in tela
 
 
 def test_service_worker_nao_guarda_respostas_da_conta():
