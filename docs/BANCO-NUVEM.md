@@ -3,7 +3,8 @@
 Ninguém faz login. No app publicado, cada aparelho manda uma cópia do Caderno e dos Salvos para o banco
 do app, e só o administrador vê esses jogos.
 
-- **Sem nome.** O aparelho se identifica por um código sorteado nele mesmo; no painel ele aparece como
+- **O nome é opcional.** Ao salvar o primeiro jogo, o app pergunta "Qual é o seu nome?" uma vez, e dá para
+  pular. O navegador não informa o nome da conta Google ou Apple. Sem nome, o aparelho aparece no painel como
   "Aparelho 12", ou com o apelido que o administrador der. As anotações do Caderno, que são texto livre, não saem do aparelho.
 - **Sem aviso nas telas de jogo.** A tela **Privacidade e avisos** diz que o administrador vê os jogos.
 - **Dá para recusar.** Nessa tela, o botão "Não mostrar meus jogos ao administrador" para o envio e apaga o
@@ -48,10 +49,11 @@ Cloudflare.
 Só você decide quem entra. Todo aparelho novo aparece no painel em **Aparelhos esperando você**, com um código
 curto e a quantidade de jogos. Os que já estavam no banco antes desta versão também esperam.
 
-- **Saber de quem é.** A pessoa vê o mesmo código em **Mais → Privacidade e avisos**.
+- **Saber de quem é.** O painel mostra o nome que a pessoa digitou. Ninguém confere esse nome: na dúvida, ou se
+  ela pulou, compare o código, que ela vê em **Mais → Privacidade e avisos**. Ali ela também muda ou apaga o nome.
 - **Aceitar.** Os jogos entram no painel, na competição e nos totais das sugestões. Vale a hora em que
   chegaram, não a da aceitação.
-- **Recusar.** Apaga do banco os jogos do aparelho e não guarda os próximos. No aparelho da pessoa nada muda.
+- **Recusar.** Apaga do banco os jogos e o nome do aparelho e não guarda os próximos. No aparelho da pessoa nada muda.
 - **Mudar de ideia.** Dá para recusar um aparelho aceito, em **Ver jogos**, e aceitar um recusado: os jogos
   voltam quando a pessoa abrir o app, com a hora nova.
 - Quem para o envio e religa, ou limpa os dados do navegador, volta como aparelho novo.

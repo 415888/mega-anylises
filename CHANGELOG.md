@@ -8,7 +8,7 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ### Banco de jogos e painel do administrador
 - No app publicado, sem login: uma cópia do Caderno e dos Salvos de cada aparelho vai para o banco na
-  Cloudflare, sem nome e sem as anotações. A tela de Privacidade diz quem vê os jogos e tem o
+  Cloudflare, sem as anotações. A tela de Privacidade diz quem vê os jogos e tem o
   botão para parar o envio e apagar a cópia.
 - Só o administrador vê os jogos, juntos e por aparelho, em **Mais → Administrador**, com o `CODIGO_ADMIN` e o
   código de um aplicativo autenticador. O painel fecha em 30 minutos. Como abrir: `docs/BANCO-NUVEM.md`.
@@ -27,6 +27,8 @@ Todas as mudanças relevantes do projeto. O formato segue o
   aparelho em Privacidade, para o administrador reconhecer quem é.
 - **Aba Administrador no site do PC**: o mesmo painel em tela de computador, sobre os mesmos dados do app.
   Só abre no próprio computador, e o servidor local não guarda os códigos nem a sessão.
+- **Nome da pessoa no painel**: ao salvar o primeiro jogo, o app pergunta "Qual é o seu nome?" uma vez, com opção
+  de pular. O administrador vê o nome ao aceitar o aparelho. Dá para mudar ou apagar em Privacidade.
 
 ### Dezenas inéditas da Mega da Virada
 - A aba **Análise** (site e celular) mostra as dezenas que nunca saíram na Virada, as edições e o que o

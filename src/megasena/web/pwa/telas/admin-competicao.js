@@ -6,7 +6,8 @@ import { atualizar as buscarResultados } from '../atualizacao.js';
 import { deBrasilia, prazo } from '../competicao.js';
 import { e, pad, fmt, pct, dataBR, bola, bolas, carregando } from '../util.js';
 
-export const nomeDe = (a) => a.apelido || `Aparelho ${a.numero}`;
+/** O apelido dado pelo administrador vale mais que o nome digitado pela pessoa. */
+export const nomeDe = (a) => a.apelido || a.nome || `Aparelho ${a.numero}`;
 const FONTES = [['todos', 'Caderno e Salvos'], ['caderno', 'Só Caderno']];
 let main, voltar, ultimo, concurso, fonte = 'todos', pedido = 0;
 let seguir = true;            // mostra sempre o concurso mais novo, até o administrador escolher outro

@@ -2,10 +2,10 @@
 // Cada aparelho se identifica por um código sorteado aqui, que não diz quem é a pessoa. A tela
 // de Privacidade diz quem vê os jogos, e o botão dela para o envio e apaga o que já foi.
 import { tudo } from './local.js';
-import { codigoCurto, limpar } from './dados-envio.js';
+import { codigoCurto, limpar, limparNome } from './dados-envio.js';
 
 const K = 'ms.envio.v1';
-// { chave, desligado, apagar: falta apagar no banco, pendente }
+// { chave, nome ('' = pulou; sem o campo = falta perguntar), desligado, apagar: falta apagar no banco, pendente }
 const ler = () => { try { return JSON.parse(localStorage.getItem(K)) || {}; } catch { return {}; } };
 const gravar = (parte) => { localStorage.setItem(K, JSON.stringify({ ...ler(), ...parte })); };
 
@@ -52,7 +52,7 @@ function enviar() {
         await pedir('DELETE', 'jogos', null, chaveDoAparelho());
         gravar({ apagar: false, chave: null });   // se religar, começa como um aparelho novo
       } else {
-        await pedir('PUT', 'jogos', { dados: limpar(tudo()) }, chaveDoAparelho());
+        await pedir('PUT', 'jogos', { dados: limpar(tudo()), ...(s.nome === undefined ? {} : { nome: s.nome }) }, chaveDoAparelho());
         if (n === mudancas) gravar({ pendente: false });
       }
     } catch { /* fica para a próxima vez que abrir, voltar ao app ou a internet voltar */ }
@@ -90,6 +90,16 @@ export const envio = {
   botao() {
     const s = this.estado();
     return s.ligado ? `<button type="button" class="chip" data-acao="envio">${s.desligado ? 'Mostrar meus jogos ao administrador' : 'Não mostrar meus jogos ao administrador'}</button>` : '';
+  },
+  /** Já há jogo para o administrador ver e a pessoa ainda não disse o nome nem pulou? */
+  faltaNome() { const s = ler(); return ligado && !s.desligado && s.nome === undefined && temJogos(); },
+  nome: () => ler().nome,
+  definirNome(v) {
+    const nome = limparNome(v), s = ler();
+    if (nome === s.nome) return;
+    mudancas++;
+    gravar({ nome, ...(s.desligado || !(s.chave || temJogos()) ? {} : { pendente: true }) });
+    enviar();
   },
   /** O código que o administrador vê ao aceitar este aparelho, ou '' se ele não envia nada. */
   async codigo() {

@@ -77,11 +77,11 @@ async function lista() {
     const ordem = x.dezenas.map((n, i) => [i + 1, n]).filter(([, n]) => n).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     main.innerHTML = `
       ${pendentes.length ? `<section class="card"><div><h2 class="h2">Aparelhos esperando você (${fmt(pendentes.length)})</h2>
-        <p class="sub">Os jogos só entram no painel depois que você aceita. Para saber de quem é, peça o código que a pessoa vê em Mais → Privacidade.</p></div>
-        <div class="lista">${pendentes.map((u) => `<div class="jogo" style="flex-direction:column;align-items:stretch"><div><b>${e(u.codigo)}</b>
-          <p class="sub" style="font-size:12px">Aparelho ${e(u.numero)} · ${fmt(u.salvos)} salvos · ${fmt(u.caderno)} no caderno<br>chegou em ${dia(u.criado)}</p></div>
-          <div class="fila"><button type="button" class="btn" data-aceitar="${e(u.numero)}" aria-label="Aceitar o aparelho ${e(u.codigo)}">Aceitar</button>
-            <button type="button" class="btn o" data-recusar="${e(u.numero)}" aria-label="Recusar o aparelho ${e(u.codigo)}">Recusar</button></div></div>`).join('')}</div></section>` : ''}
+        <p class="sub">Os jogos só entram no painel depois que você aceita. O nome é o que a pessoa digitou. Na dúvida, peça o código que ela vê em Mais → Privacidade.</p></div>
+        <div class="lista">${pendentes.map((u) => `<div class="jogo" style="flex-direction:column;align-items:stretch"><div><b>${e(u.nome || 'Sem nome')}</b>
+          <p class="sub" style="font-size:12px">Código <b>${e(u.codigo)}</b> · aparelho ${e(u.numero)}<br> ${fmt(u.salvos)} salvos · ${fmt(u.caderno)} no caderno<br>chegou em ${dia(u.criado)}</p></div>
+          <div class="fila"><button type="button" class="btn" data-aceitar="${e(u.numero)}" aria-label="Aceitar ${e(u.nome || 'o aparelho')} ${e(u.codigo)}">Aceitar</button>
+            <button type="button" class="btn o" data-recusar="${e(u.numero)}" aria-label="Recusar ${e(u.nome || 'o aparelho')} ${e(u.codigo)}">Recusar</button></div></div>`).join('')}</div></section>` : ''}
       <section class="card"><div><h2 class="h2">Todos os usuários juntos</h2><p class="sub">Só você vê esta página.</p></div>
         <button type="button" class="btn" data-acao="competicao">Competição: quem acertou mais</button>
         <button type="button" class="btn o" data-acao="score">Escolher combinações por score</button>
@@ -98,7 +98,7 @@ async function lista() {
           <span class="sub">${r.aparelhos.map((n) => e(nomes.get(n) ?? `Aparelho ${n}`)).join(', ')}</span></div>`).join('')}</div></section>` : ''}
       <section class="card"><h2 class="h2">Aparelhos</h2>
         <div class="lista">${usuarios.map((u) => `<div class="jogo"><div><b>${e(nomeDe(u))}</b>
-          <p class="sub" style="font-size:12px">${u.apelido ? `Aparelho ${e(u.numero)} · ` : ''}${fmt(u.salvos)} salvos · ${fmt(u.caderno)} no caderno<br>último envio ${dia(u.visto)}</p></div>
+          <p class="sub" style="font-size:12px">${u.apelido || u.nome ? `Aparelho ${e(u.numero)} · ` : ''}${u.apelido && u.nome ? `disse ser ${e(u.nome)} · ` : ''}${fmt(u.salvos)} salvos · ${fmt(u.caderno)} no caderno<br>último envio ${dia(u.visto)}</p></div>
           <button type="button" class="chip" data-abrir="${e(u.numero)}" aria-label="Ver os jogos de ${e(nomeDe(u))}">Ver jogos</button></div>`).join('') || '<p class="sub">Nenhum aceito ainda.</p>'}</div></section>
       ${recusados.length ? `<section class="card"><div><h2 class="h2">Recusados</h2><p class="sub">Os jogos foram apagados e os novos não são guardados.</p></div>
         <div class="lista">${recusados.map((u) => `<div class="jogo"><div><b>${e(u.apelido || u.codigo)}</b><p class="sub" style="font-size:12px">Aparelho ${e(u.numero)}</p></div>
@@ -110,12 +110,12 @@ async function aparelho(id) {
   aberto = id;
   main.innerHTML = `<section class="card">${carregando('Lendo os jogos…')}</section>`;
   try {
-    const { numero, apelido, dados } = await painel.dadosDe(id);
+    const { numero, apelido, nome, dados } = await painel.dadosDe(id);
     if (aberto !== id) return;
     const vale = (v, rot) => (v == null ? '' : ` · ${rot} ${reais(v)}`);
-    main.innerHTML = `<section class="card"><div class="linha"><h2 class="h2">${e(nomeDe({ numero, apelido }))}</h2><button type="button" class="chip" data-acao="voltar">Voltar</button></div>
-      <form data-form="apelido"><label class="l" for="nome">Apelido, para reconhecer a pessoa no painel</label>
-        <div class="linha"><input id="nome" name="nome" maxlength="30" autocomplete="off" value="${e(apelido ?? '')}" placeholder="Aparelho ${e(numero)}"><button type="submit" class="btn">Salvar</button></div></form></section>
+    main.innerHTML = `<section class="card"><div class="linha"><h2 class="h2">${e(nomeDe({ numero, apelido, nome }))}</h2><button type="button" class="chip" data-acao="voltar">Voltar</button></div>
+      <form data-form="apelido"><label class="l" for="nome">Apelido, só para você${nome ? `. A pessoa disse ser ${e(nome)}` : ''}</label>
+        <div class="linha"><input id="nome" name="nome" maxlength="30" autocomplete="off" value="${e(apelido ?? '')}" placeholder="${e(nome || `Aparelho ${numero}`)}"><button type="submit" class="btn">Salvar</button></div></form></section>
       ${dados.salvos.colecoes.map((c) => `<section class="card"><h2 class="h2">Salvos: ${e(c.nome)}</h2><div class="lista">${c.jogos.map((j) => `
         <div class="jogo">${bolas(j.dezenas, 'pp')}<span class="sub" style="font-size:12px">${e(dataBR(j.criado))}</span></div>`).join('') || '<p class="sub">Vazia.</p>'}</div></section>`).join('')}
       <section class="card"><h2 class="h2">Caderno</h2><div class="lista">${dados.caderno.map((j) => `

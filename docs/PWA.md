@@ -6,7 +6,7 @@ concursos e o próprio código Python do projeto vão juntos para a Cloudflare P
 celular calcula sozinho com o [Pyodide](https://pyodide.org) (Python para WebAssembly).
 
 - Quem recebe o link abre, instala e usa, sem login.
-- Caderno e Salvos ficam no navegador de cada pessoa, com backup em CSV e JSON. Uma cópia sem nome vai
+- Caderno e Salvos ficam no navegador de cada pessoa, com backup em CSV e JSON. Uma cópia, com o nome que a pessoa quiser dar, vai
   para o banco do app, com aviso e opção de recusar: ver [BANCO-NUVEM.md](BANCO-NUVEM.md).
 - Depois da primeira abertura, funciona **sem internet** (service worker).
 - O site antigo (`python run.py web`, em `/`) continua igual. Ele também serve o app novo
