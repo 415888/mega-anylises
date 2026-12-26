@@ -2,8 +2,8 @@
 // O build gera dist-pwa/ (python run.py pwa construir) e o `npx wrangler deploy`
 // sobe essa pasta. As contas do app rodam no aparelho (Pyodide).
 // Código de servidor: o /mcp, para usar o app pelo Claude, ChatGPT ou Gemini, e o /contas/,
-// com o banco das contas (Durable Object com SQLite, criado pelo próprio deploy).
-// Detalhes em docs/PWA.md, docs/MCP.md e docs/CONTAS.md.
+// com o banco de jogos (Durable Object com SQLite, criado pelo próprio deploy).
+// Detalhes em docs/PWA.md, docs/MCP.md e docs/BANCO-NUVEM.md.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mega-anylises-app",

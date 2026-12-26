@@ -1,7 +1,7 @@
 // Casca do app: rotas por #hash, barra de baixo, folha "Mais" e service worker.
 import { motor } from './motor.js';
-import { caderno, cartela, contaAtual } from './local.js';
-import { conta } from './conta.js';
+import { caderno, cartela, sairDaConta } from './local.js';
+import { envio } from './envio.js';
 import { vigiar } from './atualizacao.js';
 import { e, avisar, compartilhar } from './util.js';
 
@@ -15,10 +15,11 @@ const TELAS = {
   bolao: () => import('./telas/bolao.js'),
   dados: () => import('./telas/dados.js'),
   privacidade: () => import('./telas/privacidade.js'),
-  conta: () => import('./telas/conta.js'),
   admin: () => import('./telas/admin.js'),
 };
-const DA_FOLHA = new Set(['roleta', 'salvos', 'bolao', 'dados', 'privacidade', 'conta', 'admin']);
+const DA_FOLHA = new Set(['roleta', 'salvos', 'bolao', 'dados', 'privacidade', 'admin']);
+
+sairDaConta();
 
 /** Estado compartilhado entre telas: a seleção da cartela vira o conjunto do Buscar. */
 export const app = {
@@ -69,12 +70,7 @@ async function mostrar() {
 
 // -- folha "Mais" ----------------------------------------------------------
 const veu = document.getElementById('mais');
-function mostrarAtalhos() {
-  const c = contaAtual();
-  document.getElementById('atalho-admin').hidden = !c?.admin;
-  document.getElementById('atalho-conta').lastChild.textContent = c ? c.usuario : 'Entrar';
-}
-function abrirMais() { mostrarAtalhos(); veu.hidden = false; document.getElementById('fechar-mais').focus(); }
+function abrirMais() { veu.hidden = false; document.getElementById('fechar-mais').focus(); }
 function fecharMais() { veu.hidden = true; }
 document.getElementById('abrir-mais').addEventListener('click', abrirMais);
 document.getElementById('fechar-mais').addEventListener('click', fecharMais);
@@ -123,10 +119,15 @@ window.addEventListener('ms:resultados', (ev) => {
 });
 vigiar();
 
-// -- conta -----------------------------------------------------------------
-window.addEventListener('ms:conta', () => { app.sel = cartela.ler(); mostrarAtalhos(); atual?.aoSincronizar?.(); });
-window.addEventListener('ms:dados', () => atual?.aoSincronizar?.());
-conta.ligar();
+// -- aviso do banco de jogos -----------------------------------------------
+const aviso = document.getElementById('aviso-envio');
+envio.ligar(() => { aviso.hidden = false; });
+document.getElementById('envio-ok').addEventListener('click', () => { aviso.hidden = true; envio.aceitar(); });
+document.getElementById('envio-nao').addEventListener('click', () => {
+  aviso.hidden = true;
+  envio.desligar();
+  avisar('Certo: seus jogos ficam só neste aparelho.');
+});
 
 // -- service worker (instalar e abrir sem internet) -------------------------
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

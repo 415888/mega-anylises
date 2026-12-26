@@ -97,8 +97,8 @@ Caderno, Roleta de 6 a 12 lados, Salvos e Dados). O site antigo continua igual.
 - **No PC**: `python run.py web` e abra `http://127.0.0.1:8000/app/`.
 - **Na internet, sem custo**: `python run.py pwa construir` monta um site estático em
   `dist-pwa/` para a Cloudflare Pages. O celular roda o mesmo código Python com o Pyodide,
-  funciona sem internet depois da primeira vez, e Caderno e Salvos ficam no aparelho. A conta é opcional e guarda os
-  dois no servidor, visíveis só para a pessoa e para o administrador ([docs/CONTAS.md](docs/CONTAS.md)).
+  funciona sem internet depois da primeira vez, e Caderno e Salvos ficam no aparelho.
+  Uma cópia sem nome vai para o banco do app, que só o administrador vê ([docs/BANCO-NUVEM.md](docs/BANCO-NUVEM.md)).
 
 Passo a passo em [docs/PWA.md](docs/PWA.md). Para escolher os números por voz no Claude, ChatGPT ou Gemini,
 veja [docs/MCP.md](docs/MCP.md). Para rodar a API num servidor próprio

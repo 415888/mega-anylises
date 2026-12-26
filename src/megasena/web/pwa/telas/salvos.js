@@ -1,8 +1,8 @@
 // Salvos: coleções de jogos guardadas no aparelho, e os jogos gerados nesta sessão.
 import { motor } from '../motor.js';
-import { conta } from '../conta.js';
+import { envio } from '../envio.js';
 import { MIN_JOGOS, SUGESTAO, candidatos, escolhidos } from '../gosto.js';
-import { guardado, contaAtual, salvos, soltos, exportarTudo, importarTudo } from '../local.js';
+import { tudo, salvos, soltos, exportarTudo, importarTudo } from '../local.js';
 import { e, bola, avisar, baixar, escolherArquivo, dataBR, fmt } from '../util.js';
 
 export const titulo = 'Salvos';
@@ -21,9 +21,6 @@ export async function render(el, app) {
   main.onsubmit = criar;
   desenhar();
 }
-
-/** Chegaram jogos de outro aparelho da mesma conta: não mexe no meio de uma escolha. */
-export function aoSincronizar() { if (!marcados && !criando) desenhar(); }
 
 function desenhar() {
   const cols = salvos.colecoes();
@@ -57,7 +54,7 @@ function desenhar() {
       <div><h2 class="h2">Sugestão no seu gosto</h2><p class="sub">O app aprende com as dezenas que você salva e anota, e evita as que mais gente escolhe.
         A chance de ganhar é a mesma de qualquer jogo; só tende a dividir o prêmio com menos gente.</p></div>
       ${sugestao ? `<div class="bolas">${sugestao.dezenas.map((n) => bola(n, 'p')).join('')}</div>
-        <p class="sub">${sugestao.comTotais ? 'Feita com o seu gosto e com os totais sem nome dos usuários.' : 'Feita só com o seu gosto: os totais entram para quem tem conta, quando houver 20 pessoas ou mais.'}</p>
+        <p class="sub">${sugestao.comTotais ? 'Feita com o seu gosto e com os totais sem nome dos usuários.' : 'Feita só com o seu gosto: os totais entram quando 20 pessoas ou mais enviarem jogos.'}</p>
         <div class="grade2"><button type="button" class="btn o" data-acao="sugerir">Outra</button><button type="button" class="btn" data-acao="salvar-sugestao">Salvar</button></div>`
     : '<button type="button" class="btn largo" data-acao="sugerir">Sugerir um jogo</button>'}</section>
     <section class="card" aria-label="Jogos não salvos">
@@ -153,11 +150,11 @@ async function analisarSalvos() {
 
 /** O primeiro candidato que passa nas regras do app. */
 async function sugerir(b) {
-  const meus = escolhidos(guardado.ler(contaAtual()?.id ?? null));
+  const meus = escolhidos(tudo());
   if (meus.length < MIN_JOGOS) { avisar(`Salve ou anote pelo menos ${MIN_JOGOS} jogos seus para o app aprender o seu gosto.`, 5000); return; }
   b.disabled = true; b.textContent = 'Escolhendo…';
   try {
-    const faixas = await conta.popularidade();
+    const faixas = await envio.popularidade();
     let achou = null;
     for (const d of candidatos(meus, faixas).slice(0, 60)) {
       if (!salvos.contem(d) && (await motor.post('/api/validate', { dezenas: d })).ok) { achou = d; break; }
