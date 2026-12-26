@@ -82,6 +82,11 @@
           <span>★ Virada · <span id="legenda-freq">▲ top 10 · ▼ bottom 10</span></span>
         </div>
 
+        <label class="alternador" style="margin-bottom:12px"
+          title="Vale para Sortear 6, para a validação do jogo e para a aba Buscar">
+          <input type="checkbox" class="c-bonus" autocomplete="off">
+          Regra bônus: exatamente 1 dezena inédita da Virada (★)
+        </label>
         <div class="linha-botoes">
           <button class="botao botao-sutil" id="b-limpar">Limpar seleção</button>
           <button class="botao botao-sutil" id="b-aleatorio">Sortear 6</button>
@@ -182,11 +187,11 @@
 
       <div class="campo">
         <label class="alternador">
-          <input type="checkbox" id="c-virada" checked>
-          Priorizar 1 inédita da Virada (★) por jogo
+          <input type="checkbox" class="c-bonus" autocomplete="off">
+          Regra bônus
         </label>
-        <p class="dica">Jogos com uma dezena que nunca saiu na Virada vêm primeiro; nenhum leva duas ou mais.
-          É preferência de montagem: a chance de cada jogo é a mesma.</p>
+        <p class="dica">Marcada, só vale jogo com exatamente uma dezena que nunca saiu na Mega da Virada (★); as
+          outras 5 seguem as demais regras. Não muda a chance de cada jogo.</p>
       </div>
 
       <div class="linha-botoes">

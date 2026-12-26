@@ -350,7 +350,7 @@ def cmd_simulate(args) -> int:
         print(f"\nPeso das dezenas: {args.ano} ({aj.concursos} concursos; desvio "
               f"{aj.desvio:.2f} contra {aj.desvio_acaso:.2f} do acaso, p {aj.p_dispersao:.3f})")
     r = engine.simular(args.n, top_k=args.top, seed=args.seed, pesos=pesos,
-                       prioridade_virada=not args.sem_prioridade_virada)
+                       regra_bonus=args.regra_bonus)
 
     print(f"\nMonte Carlo — backend {r.backend}")
     print(f"  avaliados ... {r.avaliados:,}".replace(",", "."))
@@ -400,7 +400,7 @@ def cmd_combine(args) -> int:
         return 1
 
     r = engine.combinacoes(pool, top_k=args.top, impares=args.impares, primos=args.primos,
-                           prioridade_virada=not args.sem_prioridade_virada)
+                           regra_bonus=args.regra_bonus)
     print(f"\nEnumeração C({len(pool)},6) — backend {r.backend}")
     print(f"  avaliadas ... {r.avaliados:,}".replace(",", "."))
     print(f"  aprovadas ... {r.aprovados:,}".replace(",", "."))
@@ -417,7 +417,7 @@ def cmd_diagnose(args) -> int:
     engine = _motor(args)
     pool = sorted({int(n) for n in args.pool})
     diag = engine.auxiliar(pool, top_k=args.top, impares=args.impares, primos=args.primos,
-                           prioridade_virada=not args.sem_prioridade_virada)
+                           regra_bonus=args.regra_bonus)
     r = diag.resultado
 
     print(f"\nPool de {len(pool)} dezenas -> {r.avaliados} combinações")
@@ -490,7 +490,7 @@ def cmd_benchmark(args) -> int:
     for nome in backends:
         engine = _motor(args, backend=nome)
         r = engine.combinacoes(pool, top_k=10, impares=args.impares, primos=args.primos,
-                               excluir_salvos=False, prioridade_virada=False)
+                               excluir_salvos=False)
         assinatura = (r.aprovados, tuple(j.numeros for j in r.top))
 
         if referencia is None:
@@ -506,7 +506,7 @@ def cmd_benchmark(args) -> int:
     print("\nMonte Carlo (100.000 jogos):")
     for nome in backends:
         engine = _motor(args, backend=nome)
-        r = engine.simular(100_000, top_k=5, seed=42, prioridade_virada=False)
+        r = engine.simular(100_000, top_k=5, seed=42)
         print(f"  {nome:<8} {r.aprovados:>7,} aprovados  {r.segundos:>8.3f}s  "
               f"taxa {r.taxa_aprovacao*100:.4f}%".replace(",", "."))
     return 0
@@ -1113,8 +1113,8 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--ano", type=int, default=None,
                    help="sorteia com o peso das frequências deste ano (validado: não supera o acaso)")
     s.add_argument("--salvar", action="store_true")
-    s.add_argument("--sem-prioridade-virada", action="store_true",
-                   help="não prioriza 1 dezena inédita da Virada por jogo (nem limita a 1)")
+    s.add_argument("--regra-bonus", action="store_true",
+                   help="regra bônus: cada jogo leva exatamente 1 dezena que nunca saiu na Virada")
     s.set_defaults(func=cmd_simulate)
 
     c = sub.add_parser("combine", help="enumera combinações de um pool")
@@ -1125,8 +1125,8 @@ def construir_parser() -> argparse.ArgumentParser:
     c.add_argument("--primos", type=int, choices=range(4), default=None,
                    help="exige exatamente N primos")
     c.add_argument("--salvar", action="store_true")
-    c.add_argument("--sem-prioridade-virada", action="store_true",
-                   help="não prioriza 1 dezena inédita da Virada por jogo (nem limita a 1)")
+    c.add_argument("--regra-bonus", action="store_true",
+                   help="regra bônus: cada jogo leva exatamente 1 dezena que nunca saiu na Virada")
     c.set_defaults(func=cmd_combine)
 
     d = sub.add_parser("diagnose", help="explica por que um pool não gera jogos")
@@ -1134,8 +1134,8 @@ def construir_parser() -> argparse.ArgumentParser:
     d.add_argument("--top", type=int, default=10)
     d.add_argument("--impares", type=int, choices=range(4), default=None)
     d.add_argument("--primos", type=int, choices=range(4), default=None)
-    d.add_argument("--sem-prioridade-virada", action="store_true",
-                   help="não prioriza 1 dezena inédita da Virada por jogo (nem limita a 1)")
+    d.add_argument("--regra-bonus", action="store_true",
+                   help="regra bônus: cada jogo leva exatamente 1 dezena que nunca saiu na Virada")
     d.set_defaults(func=cmd_diagnose)
 
     a = sub.add_parser("analyze", help="análise estatística")

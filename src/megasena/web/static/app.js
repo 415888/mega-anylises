@@ -395,6 +395,29 @@ function binomial(n, k) {
 }
 
 /* ============================================================== VALIDAÇÃO */
+/* Regra bônus: uma dezena inédita da Virada e outras 5 que passem nas demais regras. */
+async function sortearComBonus() {
+  const ineditas = estado.matriz.filter(d => d.virada).map(d => d.n);
+  const outras = estado.matriz.filter(d => !d.virada).map(d => d.n);
+  if (!ineditas.length) { torrada('Todas as dezenas já saíram na Virada: a regra bônus não se aplica.', 'erro'); return; }
+  const tira = (lista, k) => lista.map(n => [Math.random(), n]).sort((a, b) => a[0] - b[0]).slice(0, k).map(x => x[1]);
+  const p = paramsRegras();
+  const achado = await comCarregamento($('#b-aleatorio'), async () => {
+    for (let s = 0, pedidos = 0; s < 20000 && pedidos < 60; s++) {
+      const dezenas = [...tira(ineditas, 1), ...tira(outras, 5)];
+      // a regra 10 aprova poucos sorteios: confere aqui antes de perguntar ao motor
+      if (p.impares !== undefined && dezenas.filter(n => n % 2).length !== p.impares) continue;
+      if (p.primos !== undefined && dezenas.filter(n => estado.matriz[n - 1].primo).length !== p.primos) continue;
+      pedidos++;
+      if ((await post('/validate', { dezenas, ...p })).ok) return dezenas;
+    }
+    throw new Error('Não achei um jogo que passe nas regras. Tente de novo ou mude a regra opcional.');
+  });
+  if (!achado) return;
+  estado.selecionadas = new Set(achado);
+  renderSelecao();
+}
+
 async function validarJogo() {
   const dezenas = [...estado.selecionadas].sort((a, b) => a - b);
   const r = await comCarregamento($('#b-validar'), () => post('/validate', { dezenas, ...paramsRegras() }));
@@ -437,7 +460,7 @@ async function salvarJogoAtual() {
 /* ================================================================= BUSCAS */
 // Pétreas sempre valem; da lista opcional, no máximo uma vai para a API.
 function paramsRegras() {
-  const p = { regra_opcional: estado.regraOpcional, prioridade_virada: $('#c-virada').checked };
+  const p = { regra_opcional: estado.regraOpcional, regra_bonus: estado.regraBonus };
   if (estado.regraOpcional === 'impares') {
     if (estado.imparesExato !== null) p.impares = estado.imparesExato;
     if (estado.primosExato !== null) p.primos = estado.primosExato;
@@ -597,8 +620,8 @@ function tabelaJogos(jogos, idTabela) {
   const linhas = jogos.map((j, i) => `
     <tr>
       <td class="num">${i + 1}</td>
-      <td><div class="jogo">${j.numeros.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}${j.inedita_virada
-        ? `<span class="selo virada" style="margin:0" title="nunca saiu na Mega da Virada">★ ${dd(j.inedita_virada)}</span>` : ''}</div></td>
+      <td><div class="jogo">${j.numeros.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}${j.ineditas_virada.length
+        ? `<span class="selo virada" style="margin:0" title="nunca saiu na Mega da Virada">★ ${j.ineditas_virada.map(dd).join(' ')}</span>` : ''}</div></td>
       <td class="num">${fmtDec(j.score_analise, 3)}</td>
       <td class="num">${fmtDec(j.score_regional)}</td>
       <td class="num">${j.perfil.t10}/${j.perfil.b10}</td>
@@ -1866,14 +1889,17 @@ function ligarEventos() {
     pintarMatriz({});
   });
 
+  // a caixa aparece em Jogar e em Buscar: é a mesma regra, então as duas andam juntas
+  $$('.c-bonus').forEach(caixa => caixa.addEventListener('change', () => {
+    estado.regraBonus = caixa.checked;
+    $$('.c-bonus').forEach(c => { c.checked = caixa.checked; });
+    $('#res-validacao').innerHTML = '';   // o jogo foi validado com a outra regra
+  }));
+
   $('#b-aleatorio').addEventListener('click', () => {
-    // uma dezena inédita da Virada e cinco das outras
-    const embaralha = lista => lista.map(d => d.n).sort(() => Math.random() - .5);
-    const nums = new Set(embaralha(estado.matriz.filter(d => d.virada)).slice(0, 1));
-    for (const n of embaralha(estado.matriz.filter(d => !d.virada))) {
-      if (nums.size === 6) break;
-      nums.add(n);
-    }
+    if (estado.regraBonus) { sortearComBonus(); return; }
+    const nums = new Set();
+    while (nums.size < 6) nums.add(1 + Math.floor(Math.random() * 60));
     estado.selecionadas = nums;
     renderSelecao();
   });

@@ -138,6 +138,7 @@ class Dezenas(BaseModel):
         default=None, ge=0, le=3, validation_alias=AliasChoices("impares", "impares_puros")
     )
     primos: int | None = Field(default=None, ge=0, le=3)
+    regra_bonus: bool = False
 
     @field_validator("dezenas")
     @classmethod
@@ -158,8 +159,8 @@ class PedidoPool(BaseModel):
     primos: int | None = Field(default=None, ge=0, le=3)
     excluir_salvos: bool = True
     regra_opcional: RegraOpcional | None = None
-    # no máximo 1 dezena inédita da Virada por jogo, e jogos com 1 primeiro
-    prioridade_virada: bool = True
+    # exatamente 1 dezena que nunca saiu na Mega da Virada; soma-se à opcional
+    regra_bonus: bool = False
 
     @field_validator("pool")
     @classmethod
@@ -181,7 +182,7 @@ class PedidoSimulacao(BaseModel):
     primos: int | None = Field(default=None, ge=0, le=3)
     # Monte Carlo por ano: sorteia com o peso das frequências daquele ano
     ano: int | None = Field(default=None, ge=1996, le=2100)
-    prioridade_virada: bool = True
+    regra_bonus: bool = False
 
 
 class PedidoBackend(BaseModel):
@@ -299,8 +300,7 @@ def _serializar_busca(
                 **j.as_dict(),
                 "perfil": engine.perfil(j.numeros),
                 "salvo": engine.repo.contem(j.numeros),
-                "inedita_virada": next(
-                    (n for n in j.numeros if n in engine.ruleset.virada), None),
+                "ineditas_virada": [n for n in j.numeros if n in engine.ruleset.virada],
             }
             for j in r.top
         ],
@@ -452,7 +452,7 @@ def criar_app(
     def validar(pedido: Dezenas) -> dict[str, Any]:
         v = _regras_ou_422(
             motor.validar, pedido.dezenas, pedido.impares, pedido.regra_opcional,
-            pedido.primos
+            pedido.primos, pedido.regra_bonus
         )
         saida: dict[str, Any] = {
             "ok": v.ok,
@@ -479,7 +479,7 @@ def criar_app(
             primos=pedido.primos,
             excluir_salvos=pedido.excluir_salvos,
             regra_opcional=pedido.regra_opcional,
-            prioridade_virada=pedido.prioridade_virada,
+            regra_bonus=pedido.regra_bonus,
         )
         return _serializar_busca(r, motor)
 
@@ -507,7 +507,7 @@ def criar_app(
             impares=pedido.impares,
             primos=pedido.primos,
             pesos=pesos,
-            prioridade_virada=pedido.prioridade_virada,
+            regra_bonus=pedido.regra_bonus,
         )
         return {**_serializar_busca(r, motor, amostral=True), "ano": pedido.ano}
 
@@ -520,7 +520,7 @@ def criar_app(
             impares=pedido.impares,
             primos=pedido.primos,
             regra_opcional=pedido.regra_opcional,
-            prioridade_virada=pedido.prioridade_virada,
+            regra_bonus=pedido.regra_bonus,
         )
         return {
             **_serializar_busca(d.resultado, motor),

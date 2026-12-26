@@ -134,27 +134,32 @@ function gerarJogos(args, ctx) {
   const excluir = lerDezenas(args.excluir ?? [], 'excluir', 0, 54);
   const impares = args.impares === undefined ? null : lerInteiro(args.impares, 'impares', 0, 6);
   const primos = args.primos === undefined ? null : lerInteiro(args.primos, 'primos', 0, 6);
+  const bonus = args.regra_bonus ?? false;
+  if (typeof bonus !== 'boolean') throw new ErroDeUso('"regra_bonus" deve ser true ou false.');
   const nosDois = incluir.filter((n) => excluir.includes(n));
   if (nosDois.length) throw new ErroDeUso(`Dezena pedida e excluída ao mesmo tempo: ${falar(nosDois)}.`);
   const urna = [];
   for (let n = 1; n <= 60; n++) if (!incluir.includes(n) && !excluir.includes(n)) urna.push(n);
   if (urna.length + incluir.length < 6) throw new ErroDeUso('Sobraram menos de 6 dezenas. Exclua menos.');
 
-  // Preferência do app: uma dezena que nunca saiu na Mega da Virada por jogo, e nunca duas.
-  // Se não der com uma, tenta sem nenhuma. O que a pessoa pediu em incluir/excluir vale mais.
+  // Regra bônus, só quando pedida: exatamente uma dezena que nunca saiu na Mega da Virada; as outras seguem as regras.
   const inedita = new Set(ctx.base.ineditas);
-  const novas = urna.filter((n) => inedita.has(n)), outras = urna.filter((n) => !inedita.has(n));
   const vagas = 6 - incluir.length;
-  const sorteios = (incluir.some((n) => inedita.has(n)) ? [0] : [1, 0])
-    .filter((q) => novas.length >= q && outras.length >= vagas - q)
-    .map((q) => () => [...sortear(q, novas), ...sortear(vagas - q, outras)]);
-  if (!sorteios.length) sorteios.push(() => sortear(vagas, urna));
+  let completar = () => sortear(vagas, urna);
+  if (bonus) {
+    const pedidas = incluir.filter((n) => inedita.has(n));
+    if (pedidas.length > 1) throw new ErroDeUso(`A regra bônus aceita só uma dezena que nunca saiu na Mega da Virada; vieram ${falar(pedidas)}.`);
+    const novas = urna.filter((n) => inedita.has(n)), outras = urna.filter((n) => !inedita.has(n));
+    const q = 1 - pedidas.length;
+    if (novas.length < q) throw new ErroDeUso('A regra bônus precisa de uma dezena que nunca saiu na Mega da Virada, e todas foram excluídas.');
+    if (outras.length < vagas - q) throw new ErroDeUso('Sobraram poucas dezenas para completar o jogo com a regra bônus. Exclua menos.');
+    completar = () => [...sortear(q, novas), ...sortear(vagas - q, outras)];
+  }
 
   const jogos = new Map();
-  let k = 0;
   // Dois limites: sorteios baratos, para filtros raros, e consultas às regras (~0,5 ms cada),
   // para caber no tempo de CPU do plano grátis da Cloudflare. As regras aprovam ~93% dos jogos.
-  for (const completar of sorteios) for (let s = 0; s < 5000 && k < 25 && jogos.size < quantidade; s++) {
+  for (let s = 0, k = 0; s < 5000 && k < 25 && jogos.size < quantidade; s++) {
     const d = [...incluir, ...completar()].sort((a, b) => a - b);
     const c = composicao(d);
     if ((impares !== null && c.impares !== impares) || (primos !== null && c.primos !== primos)) continue;
@@ -167,7 +172,7 @@ function gerarJogos(args, ctx) {
   if (!lista.length) throw new ErroDeUso('Não achei jogo que atenda a esses pedidos e às regras fixas do app. Tire alguma dezena obrigatória ou mude a quantidade de ímpares ou primos.');
   const partes = lista.map((j, i) => `${lista.length > 1 ? `Jogo ${i + 1}` : 'Jogo'}: ${falar(j.dezenas)}. Abrir no app: ${j.link}`);
   if (lista.length < quantidade) partes.push(`Só achei ${lista.length} de ${quantidade} com esses pedidos.`);
-  partes.push(`Sorteio ao acaso entre os jogos que passam nas regras do app, de preferência com uma dezena que nunca saiu na Mega da Virada. ${ACASO}`);
+  partes.push(`Sorteio ao acaso entre os jogos que passam nas regras do app${bonus ? ', com a regra bônus: exatamente uma dezena que nunca saiu na Mega da Virada' : ''}. ${ACASO}`);
   return { texto: partes.join('\n'), dados: { jogos: lista } };
 }
 
@@ -234,13 +239,14 @@ export const FERRAMENTAS = [
   {
     name: 'gerar_jogos', title: 'Gerar jogos ao acaso',
     description: 'Sorteia de 1 a 10 jogos de 6 dezenas da Mega-Sena que passam nas regras do app, com dezenas obrigatórias, dezenas excluídas '
-      + 'e quantidade exata de ímpares ou primos, se a pessoa pedir. Também serve para completar um jogo começado. De preferência, cada jogo leva uma dezena que nunca saiu na Mega da Virada, e não mais que uma. Cada jogo vem com o link para abrir no app. Não prevê sorteios.',
+      + 'e quantidade exata de ímpares ou primos, se a pessoa pedir. Também serve para completar um jogo começado. Cada jogo vem com o link para abrir no app. Não prevê sorteios.',
     inputSchema: objeto({
       quantidade: { type: 'integer', minimum: 1, maximum: 10, description: 'Quantos jogos gerar (padrão 1)' },
       incluir: listaDe(0, 5, 'Dezenas que todo jogo deve ter'),
       excluir: listaDe(0, 54, 'Dezenas que nenhum jogo pode ter'),
       impares: { type: 'integer', minimum: 0, maximum: 6, description: 'Quantidade exata de dezenas ímpares' },
       primos: { type: 'integer', minimum: 0, maximum: 6, description: 'Quantidade exata de dezenas primas' },
+      regra_bonus: { type: 'boolean', description: 'Regra bônus: cada jogo leva exatamente uma dezena que nunca saiu na Mega da Virada. Use true só se a pessoa pedir (padrão false)' },
     }),
     annotations: { ...LEITURA, idempotentHint: false }, executar: gerarJogos,
   },

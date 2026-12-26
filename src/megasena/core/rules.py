@@ -114,6 +114,16 @@ class RuleSet:
         mudancas["primos_exato"] = primos if regra == "impares" else None
         return replace(self, **mudancas)
 
+    def com_bonus(self) -> "RuleSet":
+        """Regra bônus: exatamente 1 dezena inédita da Virada; as outras 5 seguem as demais regras.
+
+        Soma-se à regra opcional escolhida. Usa os limites da regra Virada, que os
+        motores C++ e Julia já conhecem.
+        """
+        from dataclasses import replace
+
+        return replace(self, virada_min=1, virada_max=1)
+
     def to_dict(self) -> dict[str, Any]:
         """Serialização consumida pelos backends nativos (C++, Julia)."""
         return {
@@ -285,6 +295,12 @@ def validar(nums: Sequence[int], rs: RuleSet = RULESET_PADRAO) -> Validacao:
     if rs.virada:
         c = sum(1 for n in nums if n in rs.virada)
         if c < rs.virada_min or c > rs.virada_max:
+            if rs.virada_min == rs.virada_max == 1:
+                return Validacao(
+                    False,
+                    f"Regra bônus: precisa ter exatamente 1 dezena que nunca saiu na Virada (tem {c}).",
+                    codigo=Motivo.VIRADA,
+                )
             return Validacao(
                 False,
                 f"Regra Virada: precisa ter de {rs.virada_min} a {rs.virada_max} números "

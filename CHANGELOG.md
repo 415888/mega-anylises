@@ -9,9 +9,9 @@ Todas as mudanças relevantes do projeto. O formato segue o
 ### Dezenas inéditas da Mega da Virada
 - A aba **Análise** (site e celular) mostra as dezenas que nunca saíram na Virada, as edições e o que o
   acaso prevê. A lista vem do banco e se atualiza sozinha depois de cada Virada (`/api/virada`).
-- **Buscar**, **Sortear 6** e **Gerar** priorizam uma inédita por jogo e nunca põem duas ou mais. Em Buscar
-  dá para desligar; na linha de comando, `--sem-prioridade-virada`.
-- O `gerar_jogos` do MCP segue a mesma preferência; o que a pessoa pedir em incluir/excluir vale mais.
+- Caixa **Regra bônus**, em Jogar e em Buscar, desmarcada no início: marcada, só vale jogo com
+  exatamente uma inédita, e as outras 5 dezenas seguem as demais regras. Vale para buscar, sortear e
+  validar. Na linha de comando, `--regra-bonus`; no `gerar_jogos` do MCP, `regra_bonus`, se a pessoa pedir.
 - Corrigido: a lista fixa ainda trazia 09 e 13, que saíram na Virada de 2025 (concurso 2955).
 
 ### Escolher números por voz com IA (MCP)

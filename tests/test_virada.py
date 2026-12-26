@@ -1,4 +1,4 @@
-"""Dezenas inéditas da Mega da Virada: lista vinda do banco e prioridade nos jogos."""
+"""Dezenas inéditas da Mega da Virada: lista vinda do banco e regra bônus nos jogos."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -57,28 +57,29 @@ def test_motor_atualiza_a_lista_depois_de_uma_virada(tmp_path, engine_temporario
     assert 7 not in engine_temporario.sincronizar_virada(caminho)
 
 
-def test_enumeracao_prioriza_uma_e_nunca_duas(engine_temporario):
-    todos = engine_temporario.combinacoes(POOL_MISTO, top_k=5000)
-    assert todos.aprovados == len(todos.top)
-    quantas = [_qtd(j.numeros) for j in todos.top]
-    assert set(quantas) == {0, 1}
-    assert quantas == sorted(quantas, reverse=True)      # as com uma vêm antes
-    # o Top-K curto é exatamente o começo da lista completa
-    for k in (1, 5, quantas.count(1) + 2):
-        curto = engine_temporario.combinacoes(POOL_MISTO, top_k=k)
-        assert [j.numeros for j in curto.top] == [j.numeros for j in todos.top[:k]]
-        assert curto.aprovados == todos.aprovados
+def test_bonus_aprova_exatamente_os_jogos_com_uma_inedita(engine_temporario):
+    livres = engine_temporario.combinacoes(POOL_MISTO, top_k=5005)
+    bonus = engine_temporario.combinacoes(POOL_MISTO, top_k=5005, regra_bonus=True)
+    esperado = [j.numeros for j in livres.top if _qtd(j.numeros) == 1]
+    assert esperado and [j.numeros for j in bonus.top] == esperado
+    assert bonus.aprovados == len(esperado) < livres.aprovados
 
 
-def test_conjunto_sem_inedita_ainda_gera_jogos(engine_temporario):
+def test_bonus_soma_com_a_regra_opcional(engine_temporario):
+    r = engine_temporario.combinacoes(POOL_MISTO, top_k=100, impares=2, regra_bonus=True)
+    assert r.top and all(_qtd(j.numeros) == 1 and sum(n % 2 for n in j.numeros) == 2 for j in r.top)
+
+
+def test_conjunto_sem_inedita_nao_gera_e_explica(engine_temporario):
     pool = [n for n in range(1, 61) if n not in VIRADA_NAO_CAIU][::4]
-    diag = engine_temporario.auxiliar(pool)
-    assert diag.resultado.top and all(_qtd(j.numeros) == 0 for j in diag.resultado.top)
-    assert any("inédita" in s for s in diag.sugestoes)
+    assert engine_temporario.auxiliar(pool).resultado.aprovados
+    diag = engine_temporario.auxiliar(pool, regra_bonus=True)
+    assert diag.resultado.aprovados == 0
+    assert any("Regra bônus" in s for s in diag.sugestoes)
 
 
-def test_desligar_volta_ao_comportamento_antigo(engine_temporario):
-    livre = engine_temporario.combinacoes(POOL_MISTO, top_k=15, prioridade_virada=False)
+def test_sem_a_regra_bonus_nada_muda(engine_temporario):
+    livre = engine_temporario.combinacoes(POOL_MISTO, top_k=15)
     puro = PythonBackend().enumerar(POOL_MISTO, top_k=15, rs=engine_temporario.regras(),
                                     cfg=engine_temporario.score_cfg)
     assert [j.numeros for j in livre.top] == [j.numeros for j in puro.top]
@@ -86,8 +87,9 @@ def test_desligar_volta_ao_comportamento_antigo(engine_temporario):
 
 
 @pytest.mark.parametrize("regra", [None, "virada", "freq", "score"])
-def test_simulacao_prioriza_uma(engine_temporario, regra):
-    r = engine_temporario.simular(3000, top_k=20, regra_opcional=regra)
+def test_simulacao_com_bonus(engine_temporario, regra):
+    r = engine_temporario.simular(3000, top_k=20, regra_opcional=regra,
+                                  regra_bonus=True)
     assert len(r.top) == 20 and all(_qtd(j.numeros) == 1 for j in r.top)
 
 
@@ -100,10 +102,28 @@ def test_api_virada_e_busca(tmp_path, engine_temporario):
     assert r["ineditas_esperadas"] == pytest.approx(60 * 0.9 ** len(r["edicoes"]))
     marcadas = [d["n"] for d in cliente.get("/api/matriz").json()["dezenas"] if d["virada"]]
     assert marcadas == r["ineditas"]
-    top = cliente.post("/api/combine", json={"pool": POOL_MISTO, "top_k": 5}).json()["top"]
-    assert all(j["inedita_virada"] in j["numeros"] for j in top)
+    top = cliente.post("/api/combine", json={"pool": POOL_MISTO, "top_k": 5,
+                                             "regra_bonus": True}).json()["top"]
+    assert top and all(len(j["ineditas_virada"]) == 1 for j in top)
 
 
 def test_api_virada_sem_banco(tmp_path, monkeypatch, engine_temporario):
     monkeypatch.setattr(config, "ARQUIVO_DB", tmp_path / "nao-existe.db")
     assert TestClient(criar_app(engine_temporario)).get("/api/virada").status_code == 404
+
+
+def test_validar_um_jogo_com_a_regra_bonus(engine_temporario):
+    cliente = TestClient(criar_app(engine_temporario))
+
+    def validar(dezenas, bonus):
+        return cliente.post("/api/validate", json={"dezenas": dezenas, "regra_bonus": bonus}).json()
+
+    quantas = {}
+    for j in engine_temporario.combinacoes(POOL_MISTO, top_k=5005).top:
+        quantas.setdefault(_qtd(j.numeros), list(j.numeros))
+    assert {0, 1, 2} <= set(quantas)
+    for q, dezenas in quantas.items():
+        assert validar(dezenas, False)["ok"]
+        r = validar(dezenas, True)
+        assert r["ok"] == (q == 1)
+        assert r["ok"] or f"(tem {q})" in r["motivo"]

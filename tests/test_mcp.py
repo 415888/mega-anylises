@@ -120,38 +120,36 @@ def test_gerar_jogos_respeita_o_pedido_e_as_regras(js):
 
 
 def test_gerar_nao_favorece_dezenas(js):
-    """Qui-quadrado em 3.000 jogos, à parte para as inéditas da Virada (uma por jogo) e para as
-    outras. Ao acaso puro daria perto do número de dezenas do grupo; as regras do app pesam um
-    pouco, então o limite tem folga e só pega um sorteio torto."""
+    """Qui-quadrado das 60 dezenas em 3.000 jogos. Ao acaso puro daria perto de 59; as regras do
+    app pesam um pouco, então o limite tem folga e só pega um sorteio torto."""
     vezes = js("""
       const v = Array(61).fill(0);
       for (let i = 0; i < 300; i++)
         for (const j of (await chamar('gerar_jogos', { quantidade: 10 })).structuredContent.jogos) j.dezenas.forEach((n) => { v[n]++; });
       console.log(JSON.stringify(v.slice(1)));""")
-    ineditas = set(js.base["ineditas"])
-    for grupo in (ineditas, set(range(1, 61)) - ineditas):
-        do_grupo = [vezes[n - 1] for n in grupo]
-        esperado = sum(do_grupo) / len(grupo)
-        assert sum((v - esperado) ** 2 / esperado for v in do_grupo) < 2.5 * len(grupo) + 10
+    esperado = sum(vezes) / 60
+    assert sum((v - esperado) ** 2 / esperado for v in vezes) < 150
 
 
-def test_gerar_prioriza_uma_inedita_da_virada(js):
+def test_regra_bonus_poe_exatamente_uma_inedita_e_so_quando_pedida(js):
     ineditas = js.base["ineditas"]
-    outras = [n for n in range(1, 61) if n not in ineditas]
-    livre, sem, duas, forcado = js(CHAMAR_CADA, [
-        ["gerar_jogos", {"quantidade": 10}],
-        ["gerar_jogos", {"quantidade": 5, "excluir": ineditas}],
-        ["gerar_jogos", {"quantidade": 5, "incluir": ineditas[:2]}],
-        ["gerar_jogos", {"quantidade": 5, "incluir": outras[:1] + outras[20:21], "excluir": outras[40:]}]])
+    livre, pedida, *desligada = js(CHAMAR_CADA, [
+        ["gerar_jogos", {"quantidade": 10, "regra_bonus": True}],
+        ["gerar_jogos", {"quantidade": 5, "regra_bonus": True, "incluir": ineditas[:1]}],
+        *[["gerar_jogos", {"quantidade": 10}]] * 5])
 
     def quantas(r):
         jogos = r["structuredContent"]["jogos"]
         assert jogos and all(j["ineditas_virada"] == [n for n in j["dezenas"] if n in ineditas] for j in jogos)
         return {len(j["ineditas_virada"]) for j in jogos}
 
-    assert quantas(livre) == {1} and quantas(forcado) == {1}
-    assert quantas(sem) == {0}
-    assert quantas(duas) == {2}      # o pedido da pessoa vale mais, e nenhuma terceira entra
+    assert quantas(livre) == {1} and quantas(pedida) == {1}
+    assert len(set().union(*map(quantas, desligada))) > 1
+
+    erros = js(CHAMAR_CADA, [["gerar_jogos", {"regra_bonus": True, "incluir": ineditas[:2]}],
+                             ["gerar_jogos", {"regra_bonus": True, "excluir": ineditas}]])
+    assert all(r["isError"] for r in erros)
+    assert "só uma" in erros[0]["content"][0]["text"] and "excluídas" in erros[1]["content"][0]["text"]
 
 
 @pytest.mark.parametrize("nome, args, trecho", [
@@ -162,6 +160,7 @@ def test_gerar_prioriza_uma_inedita_da_virada(js):
     ("gerar_jogos", {"incluir": [7], "excluir": [7]}, "ao mesmo tempo"),
     ("gerar_jogos", {"incluir": [1, 2, 3]}, "Não achei"),
     ("gerar_jogos", {"quantidade": 11}, "1 a 10"),
+    ("gerar_jogos", {"regra_bonus": "sim"}, "true ou false"),
     ("consultar_resultado", {"concurso": 99999}, "não está na base"),
     ("conferir_jogo", {"dezenas": [1, 2, 3]}, "6 a 20"),
     ("estatisticas_dezenas", {"ano": 2099}, "2099"),
