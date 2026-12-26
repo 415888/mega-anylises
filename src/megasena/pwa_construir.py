@@ -9,6 +9,7 @@ O site sai com tudo de que o celular precisa para calcular sozinho:
     motor/megasena.zip               este pacote Python, sem a GUI nem o site antigo
     motor/dados/                     megasena.db e historico_oficial.json
     motor/megasena_kernel.wasm       o kernel C++ em WebAssembly (python run.py pwa wasm)
+    motor/mcp.json                   sorteios e regras para o servidor MCP (web/mcp/)
     pyodide/                         Python para WebAssembly e só os pacotes usados
     r/                               o R para WebAssembly (webR), os pacotes jsonlite e
                                      nortest e native/r/stats_tests.R. Só é baixado
@@ -71,7 +72,7 @@ FORA_DO_WEBR = ("index.html", "repl.", "assets/", ".map", "vfs/usr/share/",
                 "/help.", "/html.", "/demo.", "/doc.")
 
 # Partes do pacote que o celular não usa.
-FORA_DO_ZIP = ("ui", "web/static", "web/pwa", "__pycache__")
+FORA_DO_ZIP = ("ui", "web/static", "web/pwa", "web/mcp", "__pycache__")
 LIMITE_ARQUIVO = 25 * 1024 * 1024   # limite por arquivo da Cloudflare Pages
 
 CABECALHOS = """\
@@ -281,6 +282,36 @@ def dados_do_banco(banco: Path, destino: Path) -> list[str]:
     return ["megasena.db", "historico_oficial.json"]
 
 
+def dados_do_mcp(banco: Path) -> dict:
+    """O que o servidor MCP (web/mcp/) precisa: sorteios, preço e as regras fixas.
+
+    As regras vão no formato do kernel C++, então o assistente de IA, o celular e o PC
+    aprovam os mesmos jogos.
+    """
+    from .core.constants import UNIVERSO
+    from .core.historical import VIRADA_NAO_CAIU
+    from .core.reasons import ROTULO_CURTO
+    from .core.rules import RULESET_PETREAS
+    from .core.scoring import payload_nativo
+    from .db import ler_resultado, ler_viradas
+
+    edicoes = ler_viradas(banco)
+    ineditas = (set(UNIVERSO) - {n for ed in edicoes for n in ed["dezenas"]}
+                if edicoes else VIRADA_NAO_CAIU)
+    with closing(sqlite3.connect(banco)) as con:
+        linhas = con.execute("SELECT numero, data_sorteio, d1, d2, d3, d4, d5, d6"
+                             " FROM concurso ORDER BY numero").fetchall()
+        preco = con.execute("SELECT valor FROM preco_aposta ORDER BY a_partir_de DESC LIMIT 1").fetchone()[0]
+    return {
+        "sorteios": [[n, data, "".join(f"{d:02d}" for d in sorted(ds))] for n, data, *ds in linhas],
+        "ultimo": ler_resultado(banco),
+        "preco": preco,
+        "ineditas": sorted(ineditas),
+        "config": payload_nativo(RULESET_PETREAS),
+        "motivos": {str(int(k)): v for k, v in ROTULO_CURTO.items()},
+    }
+
+
 def construir(saida: Path, banco: Path, pyodide_de: Path | None = None,
               sem_pyodide: bool = False, log=print, sem_r: bool = False) -> dict:
     saida = Path(saida).resolve()
@@ -307,6 +338,9 @@ def construir(saida: Path, banco: Path, pyodide_de: Path | None = None,
     # O último concurso pronto: a primeira tela não espera o Python carregar.
     (motor / "inicio.json").write_text(json.dumps(
         {"resultado": ler_resultado(motor / "dados" / "megasena.db")}, ensure_ascii=False), encoding="utf-8")
+
+    (motor / "mcp.json").write_text(json.dumps(
+        dados_do_mcp(motor / "dados" / "megasena.db"), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     index = saida / "index.html"
     url = os.environ.get("MEGASENA_PWA_URL", URL_PUBLICA).rstrip("/") + "/"

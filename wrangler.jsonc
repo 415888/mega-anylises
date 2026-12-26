@@ -1,12 +1,16 @@
 // Publicação do app no celular (PWA) como Worker de arquivos estáticos na Cloudflare.
 // O build gera dist-pwa/ (python run.py pwa construir) e o `npx wrangler deploy`
-// sobe essa pasta. Não há código de servidor: as contas rodam no aparelho (Pyodide).
-// Detalhes em docs/PWA.md.
+// sobe essa pasta. As contas do app rodam no aparelho (Pyodide).
+// O único código de servidor é o /mcp, para usar o app pelo Claude, ChatGPT ou Gemini.
+// Detalhes em docs/PWA.md e docs/MCP.md.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mega-anylises-app",
+  "main": "src/megasena/web/mcp/worker.js",
   "compatibility_date": "2026-12-21",
   "assets": {
-    "directory": "./dist-pwa"
+    "directory": "./dist-pwa",
+    "binding": "ASSETS",
+    "run_worker_first": ["/mcp"]
   }
 }

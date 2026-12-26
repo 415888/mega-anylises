@@ -11,7 +11,15 @@ Todas as mudanças relevantes do projeto. O formato segue o
   acaso prevê. A lista vem do banco e se atualiza sozinha depois de cada Virada (`/api/virada`).
 - **Buscar**, **Sortear 6** e **Gerar** priorizam uma inédita por jogo e nunca põem duas ou mais. Em Buscar
   dá para desligar; na linha de comando, `--sem-prioridade-virada`.
+- O `gerar_jogos` do MCP segue a mesma preferência; o que a pessoa pedir em incluir/excluir vale mais.
 - Corrigido: a lista fixa ainda trazia 09 e 13, que saíram na Virada de 2025 (concurso 2955).
+
+### Escolher números por voz com IA (MCP)
+- O app ganhou um endereço MCP (`/mcp`) para o Claude, o ChatGPT e o Gemini: a pessoa fala as dezenas no
+  modo de voz do assistente e recebe a conferência das regras, o custo e um link que abre a cartela
+  marcada. Também gera jogos, consulta resultados, confere jogos e mostra estatísticas. Só leitura,
+  sem login. Como conectar: `docs/MCP.md`.
+- O link `#/jogar?d=05-12-28-33-41-57` abre a aba Jogar com as dezenas marcadas.
 
 ### Fórmula média de Markov
 - Aba Análise, cartão "Contra o acaso": estima cada concurso a partir do anterior e mostra, em toda a
