@@ -113,7 +113,7 @@ s.noAparelho = JSON.stringify(D.limpar({ caderno: [anotado('a3', A, 'Nome da Tia
 """)
     assert s["abriu"] == 200
     assert {u["numero"]: (u["salvos"], u["caderno"]) for u in s["usuarios"]} == {1: (2, 1), 2: (1, 0)}
-    assert set(s["usuarios"][0]) == {"numero", "criado", "visto", "salvos", "caderno", "apelido", "codigo", "estado"}
+    assert set(s["usuarios"][0]) == {"numero", "criado", "visto", "salvos", "caderno", "apelido", "nome", "codigo", "estado"}
     x = s["cruzado"]
     assert (x["jogos"], x["diferentes"]) == (3, 2)   # o jogo salvo e anotado no mesmo aparelho conta uma vez
     assert x["repetidos"] == [{"dezenas": [1, 2, 13, 24, 35, 46], "aparelhos": [1, 2]}]
@@ -160,6 +160,28 @@ s.novo = await estados();
     assert s["depois"] == [[1, [1], 200, 403], {"1": "aceito", "2": "recusado"}] and s["guardado"] is False
     assert s["avisa"] == [False, True, False] and s["voltou"] == [2, [1, 2], 200, 200]
     assert s["novo"] == {"2": "aceito", "3": "pendente"}   # quem apagou e voltou a enviar espera de novo
+
+
+def test_nome_digitado_aparece_no_painel_e_some_ao_recusar_ou_apagar(js):
+    s = js("""
+const a = aparelho(1), b = aparelho(2), dono = navegador();
+const envia = (p, nome) => p('PUT', 'jogos', { dados: dados([jogo('x', A)]), nome });
+await envia(a, '  Ana\\n\\u202e  <b>Souza ' + 'x'.repeat(60)); await envia(b, 'Beto');
+await abrirPainel(dono);
+const nomes = async () => Object.fromEntries((await dono('GET', 'admin/usuarios')).usuarios.map((u) => [u.numero, u.nome]));
+s.pendentes = await nomes();
+await dono('POST', 'admin/aceite', { numero: 1, aceito: true });
+await envia(a, undefined); s.versaoVelha = (await dono('GET', 'admin/dados?numero=1')).nome;
+s.competicao = (await dono('GET', 'admin/competicao?concurso=3100')).ranking[0].nome;
+await envia(a, ''); s.apagou = (await nomes())[1];
+await dono('POST', 'admin/aceite', { numero: 2, aceito: false });
+await envia(b, 'Beto'); s.recusado = sql('SELECT * FROM nome').length;
+await envia(a, 'Ana'); await a('DELETE', 'jogos'); s.sobrou = sql('SELECT * FROM nome').length;
+""")
+    ana = s["pendentes"]["1"]
+    assert ana.startswith("Ana <b>Souza xx") and len(ana) == 40 and s["pendentes"]["2"] == "Beto"
+    assert s["versaoVelha"] == ana and s["competicao"] == ana
+    assert (s["apagou"], s["recusado"], s["sobrou"]) == (None, 0, 0)
 
 
 def test_painel_pede_os_dois_codigos_e_fecha_sozinho(js):

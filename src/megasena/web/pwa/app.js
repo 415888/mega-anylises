@@ -2,6 +2,7 @@
 import { motor } from './motor.js';
 import { caderno, cartela, sairDaConta } from './local.js';
 import { envio } from './envio.js';
+import { vigiarNome } from './nome.js';
 import { vigiar } from './atualizacao.js';
 import { e, avisar, compartilhar } from './util.js';
 
@@ -119,6 +120,7 @@ window.addEventListener('ms:resultados', (ev) => {
 });
 vigiar();
 
+vigiarNome();
 envio.ligar();   // cópia dos jogos para o banco do app
 
 // -- service worker (instalar e abrir sem internet) -------------------------

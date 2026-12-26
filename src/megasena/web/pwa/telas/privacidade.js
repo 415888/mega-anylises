@@ -1,11 +1,13 @@
 // Privacidade e avisos: o que o app guarda, onde, e o que ele não é.
 import { envio } from '../envio.js';
-import { avisar } from '../util.js';
+import { perguntarNome } from '../nome.js';
+import { avisar, e } from '../util.js';
 
 export const titulo = 'Privacidade e avisos';
 
 export async function render(main) {
   main.onclick = async (ev) => {
+    if (ev.target.closest('[data-acao="nome"]')) { await perguntarNome(); desenharBotao(); return; }
     const b = ev.target.closest('[data-acao="envio"]');
     if (!b) return;
     b.disabled = true;
@@ -16,8 +18,8 @@ export async function render(main) {
   };
   main.innerHTML = `
     <section class="card"><h2 class="h2">Salvo no banco de dados</h2>
-      <p class="sub" style="font-size:12px">O administrador do app vê os jogos que você salva e anota no Caderno, com valores e prêmios, e compara os acertos de todos. Seu nome e as
-        anotações não aparecem para ele, e nenhum outro usuário vê os seus jogos. As dezenas mais escolhidas por todos, sem dizer por quem,
+      <p class="sub" style="font-size:12px">O administrador do app vê os jogos que você salva e anota no Caderno, com valores e prêmios, e compara os acertos de todos. Vê também o
+        nome que você digitou, se digitou. As anotações não aparecem para ele, e nenhum outro usuário vê os seus jogos. As dezenas mais escolhidas por todos, sem dizer por quem,
         ajudam nas sugestões em <a href="#/salvos">Salvos</a>.</p>
       <div id="botao-envio"></div></section>
     <section class="card"><h2 class="h2">Outros acessos</h2>
@@ -52,5 +54,8 @@ export function sair() { window.removeEventListener('ms:envio', desenharBotao); 
 async function desenharBotao() {
   const codigo = await envio.codigo();
   const el = document.getElementById('botao-envio');
-  if (el) el.innerHTML = `${codigo ? `<p class="sub" style="font-size:12px">Código deste aparelho, para o administrador reconhecer você: <b>${codigo}</b></p>` : ''}${envio.botao()}`;
+  const nome = envio.nome();
+  if (el) el.innerHTML = `${codigo ? `<p class="sub" style="font-size:12px">${nome ? `Seu nome: <b>${e(nome)}</b>` : 'Você não disse o seu nome.'}
+      <button type="button" class="chip" data-acao="nome">${nome ? 'Mudar ou apagar' : 'Dizer o nome'}</button></p>
+    <p class="sub" style="font-size:12px">Código deste aparelho, para o administrador reconhecer você: <b>${codigo}</b></p>` : ''}${envio.botao()}`;
 }

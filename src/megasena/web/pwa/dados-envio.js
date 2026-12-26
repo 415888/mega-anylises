@@ -5,6 +5,7 @@ import { validarJogoFeito } from './local.js';
 export const MAX_CADERNO = 3000;
 export const MAX_SALVOS = 5000;
 const MAX_COLECOES = 100;
+export const MAX_NOME = 40;
 
 const FAVORITOS = () => ({ id: 'favoritos', nome: 'Favoritos', jogos: [] });
 export const vazio = () => ({ caderno: [], salvos: { colecoes: [FAVORITOS()] } });
@@ -41,6 +42,9 @@ export function cabe(d) {
   const n = contar(d);
   return n.caderno <= MAX_CADERNO && n.salvos <= MAX_SALVOS && d.salvos.colecoes.length <= MAX_COLECOES;
 }
+
+/** O nome que a pessoa digitou, numa linha só e sem caracteres invisíveis. */
+export const limparNome = (v) => [...String(v ?? '').replace(/\s/g, ' ').replace(/\p{C}/gu, '').replace(/ +/g, ' ').trim()].slice(0, MAX_NOME).join('').trim();
 
 /** Código curto para o administrador reconhecer o aparelho: o começo do resumo que fica no banco. */
 export const codigoCurto = (resumo) => `${resumo.slice(0, 3)}-${resumo.slice(3, 6)}`.toUpperCase();
