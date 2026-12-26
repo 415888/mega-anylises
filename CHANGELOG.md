@@ -7,7 +7,7 @@ Todas as mudanças relevantes do projeto. O formato segue o
 ## [Não lançado]
 
 ### Endereço novo do app
-- O app publicado passa para `https://mega-anylises-app.nossamega.workers.dev`: prévia do link, aba
+- O app publicado passa para `https://mega-anylises-app.mega-anylises-appworkersdev.workers.dev`: prévia do link, aba
   Administrador do PC, link para outras pessoas e MCP. Como mudar de endereço sem perder jogos: `docs/PWA.md`.
 
 ### Banco de jogos e painel do administrador
