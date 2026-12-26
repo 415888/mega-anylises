@@ -1,7 +1,7 @@
 // Casca do app: rotas por #hash, barra de baixo, folha "Mais" e service worker.
 import { motor } from './motor.js';
 import { caderno, cartela, sairDaConta } from './local.js';
-import { envio } from './envio.js';
+import { envio, painel } from './envio.js';
 import { vigiarNome } from './nome.js';
 import { vigiar } from './atualizacao.js';
 import { e, avisar, compartilhar } from './util.js';
@@ -71,7 +71,12 @@ async function mostrar() {
 
 // -- folha "Mais" ----------------------------------------------------------
 const veu = document.getElementById('mais');
-function abrirMais() { veu.hidden = false; document.getElementById('fechar-mais').focus(); }
+function abrirMais() {
+  // Só no aparelho em que o painel já foi aberto. Isto esconde o botão; quem protege os dados é o servidor.
+  document.getElementById('atalho-admin').hidden = !painel.jaAbriu();
+  veu.hidden = false;
+  document.getElementById('fechar-mais').focus();
+}
 function fecharMais() { veu.hidden = true; }
 document.getElementById('abrir-mais').addEventListener('click', abrirMais);
 document.getElementById('fechar-mais').addEventListener('click', fecharMais);

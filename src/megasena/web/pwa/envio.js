@@ -4,7 +4,7 @@
 import { tudo } from './local.js';
 import { codigoCurto, limpar, limparNome } from './dados-envio.js';
 
-const K = 'ms.envio.v1';
+const K = 'ms.envio.v1', K_ADMIN = 'ms.admin.v1';
 // { chave, nome ('' = pulou; sem o campo = falta perguntar), desligado, apagar: falta apagar no banco, pendente }
 const ler = () => { try { return JSON.parse(localStorage.getItem(K)) || {}; } catch { return {}; } };
 const gravar = (parte) => { localStorage.setItem(K, JSON.stringify({ ...ler(), ...parte })); };
@@ -123,7 +123,12 @@ export const envio = {
 /** Painel do administrador. */
 export const painel = {
   autenticador: (codigo) => pedir('POST', 'admin/autenticador', { codigo }),
-  abrir: (codigo, seis) => pedir('POST', 'admin/abrir', { codigo, seis }),
+  async abrir(codigo, seis) {
+    await pedir('POST', 'admin/abrir', { codigo, seis });
+    try { localStorage.setItem(K_ADMIN, '1'); } catch { /* sem armazenamento, o atalho não aparece */ }
+  },
+  /** O painel já foi aberto neste aparelho? Só decide se o atalho aparece no menu. */
+  jaAbriu() { try { return localStorage.getItem(K_ADMIN) === '1'; } catch { return false; } },
   fechar: () => pedir('POST', 'admin/fechar'),
   usuarios: () => pedir('GET', 'admin/usuarios'),
   cruzado: () => pedir('GET', 'admin/cruzado'),

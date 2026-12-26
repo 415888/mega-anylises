@@ -14,8 +14,8 @@ Todas as mudanças relevantes do projeto. O formato segue o
 - No app publicado, sem login: uma cópia do Caderno e dos Salvos de cada aparelho vai para o banco na
   Cloudflare, sem as anotações. A tela de Privacidade diz quem vê os jogos e tem o
   botão para parar o envio e apagar a cópia.
-- Só o administrador vê os jogos, juntos e por aparelho, em **Mais → Administrador**, com o `CODIGO_ADMIN` e o
-  código de um aplicativo autenticador. O painel fecha em 30 minutos. Como abrir: `docs/BANCO-NUVEM.md`.
+- Só o administrador vê os jogos, juntos e por aparelho, com o `CODIGO_ADMIN` e o código de um
+  aplicativo autenticador. O botão Administrador só aparece no aparelho em que ele já entrou. O painel fecha em 30 minutos. Como abrir: `docs/BANCO-NUVEM.md`.
 - Para ligar o autenticador pelo computador, a tela mostra um QR code, desenhado no próprio navegador.
 - As contas com usuário e senha saíram. Os jogos de quem tinha entrado voltam para o aparelho.
 - **Sugestão no seu gosto**, em Salvos: aprende com as dezenas que a própria pessoa escolhe e evita as que
