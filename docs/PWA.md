@@ -147,6 +147,26 @@ O endereço fica `https://mega-anylises-app.<sua-conta>.workers.dev`. Sem o buil
 `wrangler deploy` para com "Could not detect a directory containing static files".
 Um domínio próprio é opcional (**Custom domains** no projeto).
 
+### Trocar o endereço
+
+O `<sua-conta>` do endereço é o subdomínio da conta: **Workers & Pages → Change**, ao lado de **Your
+subdomain**. A troca vale para todos os Workers da conta. A Cloudflare não documenta o que acontece com o
+endereço antigo; conte que ele para de funcionar.
+
+1. **Antes da troca**, em cada aparelho com jogos: **Salvos → Backup (JSON)**. O arquivo leva os Salvos e o
+   Caderno. Os dados ficam presos ao endereço, e o app no endereço novo abre vazio.
+2. Troque o subdomínio e confira se o endereço novo abre.
+3. Troque o endereço no código (`config.py`, `pwa_construir.py`, `pwa/util.js` e `docs/MCP.md`) e faça o merge.
+   No PC, atualize o código antes de usar a aba Administrador, que manda o `CODIGO_ADMIN` para esse endereço.
+4. Em cada aparelho: abra o endereço novo, instale o app de novo e use **Salvos → Restaurar backup** uma vez
+   só (restaurar de novo repete os jogos do Caderno).
+5. No painel, aceite os aparelhos, que chegam com código novo, e depois recuse os antigos, para os jogos não
+   contarem em dobro. Recusar apaga do banco os jogos do aparelho antigo, com a hora em que chegaram: ele sai
+   da competição dos concursos passados.
+
+O banco, o `CODIGO_ADMIN` e o autenticador continuam os mesmos. Links de bolão já enviados e conectores MCP
+usam o endereço antigo: mande e conecte de novo.
+
 ### Instalar no celular
 
 - **Android (Chrome)**: abrir o link → menu ⋮ → **Instalar app**.

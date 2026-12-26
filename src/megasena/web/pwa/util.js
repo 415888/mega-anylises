@@ -80,7 +80,7 @@ export function baixar(nome, conteudo, tipoMime = 'text/plain') {
 /** Endereço do app sem a tela atual, para mandar a outra pessoa. */
 export const enderecoDoApp = () => new URL('./', location.href.split('#')[0].split('?')[0]).href;
 
-const ENDERECO_PUBLICO = 'https://mega-anylises-app.wendler-engineer.workers.dev/';
+const ENDERECO_PUBLICO = 'https://mega-anylises-app.nossamega.workers.dev/';
 /** Como enderecoDoApp, mas serve para outra pessoa: o endereço do PC (localhost ou da rede
  *  de casa) só abre ali, então vai o do app publicado. */
 export const enderecoParaOutros = () => (location.protocol === 'https:' ? enderecoDoApp() : ENDERECO_PUBLICO);
