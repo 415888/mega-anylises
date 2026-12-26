@@ -898,6 +898,58 @@ def cmd_inferencia_bayes(args) -> int:
     return 0
 
 
+def cmd_inferencia_markov(args) -> int:
+    import json
+
+    from .inferencia import carregar_amostra, checar_dados
+    from .inferencia.markov import resumo_markov
+
+    if args.b < 1:
+        print("[erro] simulacoes deve ser pelo menos 1", file=sys.stderr)
+        return 1
+    amostra = carregar_amostra(args.banco or config.ARQUIVO_DB, de=args.de, ate=args.ate)
+    if not checar_dados(amostra).pronto:
+        print("[erro] a amostra não está pronta; rode `python run.py inferencia dados`.",
+              file=sys.stderr)
+        return 1
+    try:
+        r = resumo_markov(amostra, inicio=args.inicio, b=args.b, seed=args.seed)
+    except ValueError as exc:
+        print(f"[erro] {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+
+    jogo = lambda g: " ".join(f"{n:02d}" for n in g)  # noqa: E731
+    print(f"\nFÓRMULA MÉDIA DE MARKOV  (concursos {r['primeiro_concurso']} a {r['ultimo_concurso']})")
+    print("  próxima[i] = média[i] + φ[i] × (atual[i] − média[i])")
+    print(f"\n  {'dezena':<8}{'média':>8}{'acaso':>8}{'φ':>9}   IC 95% de φ")
+    for f in r["formula"]:
+        print(f"  {f['posicao']}ª{'':<6}{f['media']:>8.2f}{f['media_teorica']:>8.2f}{f['phi']:>+9.4f}"
+              f"   {f['ic95_phi'][0]:+.4f} a {f['ic95_phi'][1]:+.4f}")
+    d = r["dependencia"]
+    print(f"\n  existe memória? (contra {d['embaralhamentos']} embaralhamentos da ordem)")
+    print(f"    fórmula por posição:  p = {d['memoria']['p_mc']:.4f}  (Holm {d['memoria']['p_holm']:.4f})")
+    print(f"    matriz 60×60:         p = {d['matriz']['p_mc']:.4f}  (Holm {d['matriz']['p_holm']:.4f})")
+    v = r["validacao"]
+    print(f"\n  validação em {v['jogos']} concursos, desde o {v['primeiro_concurso']}, só com o passado")
+    print(f"  {'modelo':<34}{'distância':>10}{'perto':>8}{'acertos/jogo':>14}{'p Holm':>9}")
+    for m in v["modelos"]:
+        print(f"  {m['nome']:<34}{m['distancia']:>10.3f}{m['perto']:>8.2f}"
+              f"{m['media_acertos']:>14.4f}{m['p_holm']:>9.4f}")
+    a = v["acaso"]
+    print(f"  {'Jogo aleatório (esperado)':<34}{a['distancia']:>10.3f}{a['perto']:>8.2f}"
+          f"{a['media_acertos']:>14.4f}")
+    print(f"  distância: erro médio por dezena; perto: dezenas (de 6) a até {v['perto']} do resultado")
+    g = v["ganho_memoria"]
+    print(f"  Markov − padrão fixo: {g['distancia']:+.4f} (IC 95% {g['ic95'][0]:+.4f} a {g['ic95'][1]:+.4f})")
+    p = r["proximo"]
+    print(f"\n  concurso {p['concurso']} pela fórmula: {jogo(p['jogo'])}   pela matriz: {jogo(p['jogo_matriz'])}")
+    print("  (a chance é a de qualquer jogo: 1 em 50.063.860)")
+    return 0
+
+
 def cmd_inferencia_hipoteses(args) -> int:
     from .inferencia import HIPOTESES, valores_esperados
 
@@ -1183,6 +1235,18 @@ def construir_parser() -> argparse.ArgumentParser:
                     help="Mega-Senas honestas para a verificação preditiva (padrão 500)")
     ib.add_argument("--json", action="store_true", help="saída em JSON")
     ib.set_defaults(func=cmd_inferencia_bayes)
+
+    im = infs.add_parser("markov", help="etapa 8: fórmula média de Markov, do concurso n ao n+1")
+    im.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    im.add_argument("--de", type=int, help="primeiro concurso da amostra")
+    im.add_argument("--ate", type=int, help="último concurso da amostra")
+    im.add_argument("--inicio", type=int, default=100,
+                    help="concursos usados só como histórico antes de validar (padrão 100)")
+    im.add_argument("-b", "--simulacoes", dest="b", type=int, default=500,
+                    help="embaralhamentos do teste de memória (padrão 500)")
+    im.add_argument("--seed", type=int, default=42, help="semente (reprodutível)")
+    im.add_argument("--json", action="store_true", help="saída em JSON")
+    im.set_defaults(func=cmd_inferencia_markov)
 
     return p
 

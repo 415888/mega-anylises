@@ -709,6 +709,32 @@ def criar_app(
             raise HTTPException(404, str(exc)) from exc
         return cache_bayes[chave]
 
+    # -- fórmula média de Markov (etapa 8) ----------------------------------
+    cache_markov: dict[tuple, dict[str, Any]] = {}
+
+    @app.get("/api/markov")
+    def markov(simulacoes: int = 500, seed: int = 42) -> dict[str, Any]:
+        """Fórmula do concurso n para o n+1, teste de memória e validação
+        concurso a concurso contra o padrão fixo e jogos aleatórios."""
+        from ..inferencia import carregar_amostra
+        from ..inferencia.markov import resumo_markov
+
+        if not 50 <= simulacoes <= 5000:
+            raise HTTPException(422, "simulacoes deve estar entre 50 e 5.000")
+        try:
+            chave = (str(config.ARQUIVO_DB), config.ARQUIVO_DB.stat().st_mtime, simulacoes, seed)
+            if chave not in cache_markov:
+                try:
+                    resultado = resumo_markov(carregar_amostra(config.ARQUIVO_DB),
+                                              b=simulacoes, seed=seed)
+                except ValueError as exc:
+                    raise HTTPException(422, str(exc)) from exc
+                cache_markov.clear()
+                cache_markov[chave] = resultado
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return cache_markov[chave]
+
     # -- Monte Carlo por ano ----------------------------------------------
     cache_amostra: dict[tuple, Any] = {}
     cache_validacao: dict[tuple, dict[str, Any]] = {}
