@@ -1,10 +1,12 @@
-// Worker da Cloudflare: atende /mcp no mesmo endereço do app. O resto do site continua sendo
+// Worker da Cloudflare: atende /mcp e /contas/ no mesmo endereço do app. O resto do site continua sendo
 // só arquivos estáticos e não passa por aqui (ver run_worker_first no wrangler.jsonc).
 
 import modulo from '../../../../native/wasm/megasena_kernel.wasm';
 import { criarKernelCpp } from '../pwa/kernel-wasi.js';
 import { FERRAMENTAS, INSTRUCOES } from './ferramentas.js';
 import { atender } from './protocolo.js';
+
+export { Contas } from '../contas/banco.js';
 
 const SERVIDOR = {
   info: { name: 'mega-sena', title: 'Mega-Sena: análise e simulação', version: '1.0.0' },
@@ -29,6 +31,7 @@ async function lerBase(env, origem) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/contas/')) return env.CONTAS.getByName('contas').fetch(request);
     if (url.pathname !== '/mcp') return new Response('Não encontrado\n', { status: 404 });
     const contexto = { app: `${url.origin}/`, kernel, get base() { return base; } };
     if (request.method === 'POST') {

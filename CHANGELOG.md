@@ -6,6 +6,12 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Contas e painel do administrador
+- No app publicado, conta opcional com usuário e senha: Caderno e Salvos ficam guardados no servidor e
+  aparecem em todos os aparelhos da pessoa. Ninguém vê os jogos de outro usuário.
+- Um único administrador vê os jogos de todos, juntos e por pessoa, em **Mais → Administrador**. Quem
+  cria a conta é avisado e precisa concordar. Como ativar: `docs/CONTAS.md`.
+
 ### Dezenas inéditas da Mega da Virada
 - A aba **Análise** (site e celular) mostra as dezenas que nunca saíram na Virada, as edições e o que o
   acaso prevê. A lista vem do banco e se atualiza sozinha depois de cada Virada (`/api/virada`).

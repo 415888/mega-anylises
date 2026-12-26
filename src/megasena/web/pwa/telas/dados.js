@@ -1,7 +1,7 @@
 // Dados & motores: tamanho do banco, de onde vêm os cálculos e o espaço usado no aparelho.
 import { motor } from '../motor.js';
 import { atualizar as buscarResultados } from '../atualizacao.js';
-import { caderno, salvos } from '../local.js';
+import { caderno, salvos, contaAtual } from '../local.js';
 import { e, fmt, dataBR, carregando, avisar } from '../util.js';
 
 export const titulo = 'Dados';
@@ -92,7 +92,7 @@ async function desenharAparelho() {
   } catch { /* nem todo navegador informa */ }
   const el = document.getElementById('aparelho');
   if (!el) return;
-  el.innerHTML = `<div><h2 class="h2">No aparelho</h2><p class="sub">O app é aberto, sem conta. Caderno e Salvos ficam só neste navegador; use os backups em Caderno e Salvos.</p></div>
+  el.innerHTML = `<div><h2 class="h2">No aparelho</h2><p class="sub">${contaAtual() ? 'Caderno e Salvos ficam neste navegador e na sua <a href="#/conta">conta</a>.' : 'Sem conta, Caderno e Salvos ficam só neste navegador; use os backups ou crie uma <a href="#/conta">conta</a>.'}</p></div>
     <div class="lv"><span>Jogos no caderno</span><b>${fmt(caderno.todos().length)}</b></div>
     <div class="lv"><span>Jogos salvos</span><b>${fmt(salvos.total())}</b></div>
     ${espaco}`;

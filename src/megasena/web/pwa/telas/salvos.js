@@ -19,6 +19,9 @@ export async function render(el, app) {
   desenhar();
 }
 
+/** Chegaram jogos de outro aparelho da mesma conta: não mexe no meio de uma escolha. */
+export function aoSincronizar() { if (!marcados && !criando) desenhar(); }
+
 function desenhar() {
   const cols = salvos.colecoes();
   if (!cols.some((c) => c.id === colAtual)) colAtual = cols[0].id;

@@ -1,8 +1,9 @@
 // Publicação do app no celular (PWA) como Worker de arquivos estáticos na Cloudflare.
 // O build gera dist-pwa/ (python run.py pwa construir) e o `npx wrangler deploy`
 // sobe essa pasta. As contas do app rodam no aparelho (Pyodide).
-// O único código de servidor é o /mcp, para usar o app pelo Claude, ChatGPT ou Gemini.
-// Detalhes em docs/PWA.md e docs/MCP.md.
+// Código de servidor: o /mcp, para usar o app pelo Claude, ChatGPT ou Gemini, e o /contas/,
+// com o banco das contas (Durable Object com SQLite, criado pelo próprio deploy).
+// Detalhes em docs/PWA.md, docs/MCP.md e docs/CONTAS.md.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mega-anylises-app",
@@ -11,6 +12,12 @@
   "assets": {
     "directory": "./dist-pwa",
     "binding": "ASSETS",
-    "run_worker_first": ["/mcp"]
+    "run_worker_first": ["/mcp", "/contas/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "CONTAS", "class_name": "Contas" }] },
+  "migrations": [{ "tag": "contas-v1", "new_sqlite_classes": ["Contas"] }],
+  // As prévias de PR usam um banco separado do banco do app.
+  "previews": {
+    "durable_objects": { "bindings": [{ "name": "CONTAS", "class_name": "Contas" }] }
   }
 }

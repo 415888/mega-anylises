@@ -1,13 +1,13 @@
 # App no celular (PWA) na Cloudflare Pages
 
-O app do celular é um **site estático**: não há servidor rodando (a exceção é o `/mcp`, usado só
-por assistentes de IA; ver [MCP.md](MCP.md)). As telas, o banco de
+O app do celular é um **site estático**: não há servidor rodando (as exceções são o `/mcp`, usado só
+por assistentes de IA, ver [MCP.md](MCP.md), e o `/contas/`, ver [CONTAS.md](CONTAS.md)). As telas, o banco de
 concursos e o próprio código Python do projeto vão juntos para a Cloudflare Pages, e o
 celular calcula sozinho com o [Pyodide](https://pyodide.org) (Python para WebAssembly).
 
-- Sem conta e sem login: quem recebe o link abre, instala e usa.
-- Caderno e Salvos ficam **só no aparelho** de cada pessoa (navegador), com backup em
-  CSV e JSON. Nada pessoal vai para a nuvem.
+- Quem recebe o link abre, instala e usa, sem conta.
+- Sem conta, Caderno e Salvos ficam **só no aparelho** de cada pessoa (navegador), com backup em
+  CSV e JSON. Com a conta opcional, também ficam no servidor: ver [CONTAS.md](CONTAS.md).
 - Depois da primeira abertura, funciona **sem internet** (service worker).
 - O site antigo (`python run.py web`, em `/`) continua igual. Ele também serve o app novo
   em `http://127.0.0.1:8000/app/`, usando o servidor local em vez do Pyodide.
