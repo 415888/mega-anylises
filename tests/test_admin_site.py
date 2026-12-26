@@ -114,6 +114,14 @@ def test_so_abre_no_proprio_pc(site, cabecalhos):
     assert r.status_code == 404
 
 
+def test_abre_pelo_docker_do_pc(nuvem, monkeypatch):
+    # A porta publicada pelo Docker chega com o IP da rede dele; quem diz que é o próprio PC é o endereço aberto.
+    monkeypatch.setattr(config, "APP_URL", nuvem)
+    docker = TestClient(criar_app(), base_url=PC, client=("172.18.0.1", 50000))
+    assert docker.get("/administrador").status_code == 200
+    assert docker.get("/contas/admin/usuarios").status_code == 401
+
+
 def test_so_repassa_o_painel_e_nao_segue_desvio(site):
     for rota in ("/contas/jogos", "/contas/estado", "/contas/admin/..%2Fjogos"):
         assert site.get(rota).status_code == 404

@@ -38,8 +38,8 @@ Cloudflare.
   `CODIGO_ADMIN`, o código do autenticador ou a sessão, que fica num cookie do navegador fora do alcance das telas.
 - Só abre no próprio computador, por `127.0.0.1` ou `localhost`. Pela rede de casa, por um túnel ou num
   servidor público a aba some e o servidor recusa: ali o código poderia ser visto.
-- As combinações por score vão para a aba **Salvos** do site. No Docker em modo público
-  (`MEGASENA_PUBLICO=1`) o site não guarda jogos; salve pelo celular.
+- As combinações por score vão para a aba **Salvos** do site. Só no modo servidor (`docker-compose.yml`,
+  com `MEGASENA_PUBLICO=1`) o site não guarda jogos.
 - O resultado da competição vem do banco do site. Se faltar o concurso, use **Buscar o resultado agora**.
 - Para testar com `npx wrangler dev`, defina `MEGASENA_APP_URL=http://127.0.0.1:8787`.
 
