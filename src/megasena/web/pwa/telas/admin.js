@@ -1,6 +1,7 @@
 // Painel do administrador: os jogos de todos juntos e os de cada pessoa. Só leitura.
 // Quem barra os outros é o servidor (web/contas/nucleo.js); aqui só se desenha.
 import { conta } from '../conta.js';
+import { abrirScore } from './admin-score.js';
 import { e, pad, fmt, reais, dataBR, bolas, avisar, carregando, MESES } from '../util.js';
 
 export const titulo = 'Administrador';
@@ -9,6 +10,7 @@ let main, aberto = null;
 export async function render(el) {
   main = el; aberto = null;
   main.onclick = clique;
+  main.onchange = null;
   main.onsubmit = enviar;
   await lista();
 }
@@ -58,6 +60,7 @@ async function lista() {
     const ordem = x.dezenas.map((n, i) => [i + 1, n]).filter(([, n]) => n).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     main.innerHTML = `
       <section class="card"><div><h2 class="h2">Todos os usuários juntos</h2><p class="sub">Só você vê esta página.</p></div>
+        <button type="button" class="btn" data-acao="score">Escolher combinações por score</button>
         <button type="button" class="btn o" data-acao="fechar">Fechar o painel</button>
         <div class="grade3"><div class="estat"><p>${fmt(usuarios.length)}</p><small>contas</small></div>
           <div class="estat"><p>${fmt(x.jogos)}</p><small>jogos</small></div>
@@ -100,6 +103,7 @@ async function clique(ev) {
   if (a) { await pessoa(a.dataset.abrir); return; }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
   if (acao === 'voltar') { aberto = null; await lista(); return; }
+  if (acao === 'score') { aberto = 'score'; abrirScore(main, () => render(main)); return; }
   if (acao === 'ligar') { pedirCodigo(true); return; }
   if (acao === 'ligado') { pedirCodigo(false); return; }
   if (acao === 'fechar') { await conta.fecharPainel().catch((err) => avisar(err.message)); pedirCodigo(false); return; }

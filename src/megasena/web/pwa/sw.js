@@ -18,7 +18,7 @@ const ARQUIVOS_CASCA = [
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/apple-touch-icon.png',
   'telas/jogar.js', 'telas/buscar.js', 'telas/analise.js', 'telas/caderno.js',
   'telas/roleta.js', 'telas/salvos.js', 'telas/dados.js', 'telas/bolao.js', 'bolao-calculo.js', 'telas/privacidade.js',
-  'telas/conta.js', 'telas/admin.js',
+  'telas/conta.js', 'telas/admin.js', 'telas/admin-score.js',
   'r-aparelho.js', 'kernel-wasi.js', 'link-cartela.js',
 ];
 
