@@ -350,6 +350,12 @@ def test_sem_aviso_nas_telas_mas_privacidade_diz_quem_ve_e_deixa_recusar():
     assert "O administrador do app vê os jogos que você salva" in tela and "envio.botao()" in tela
 
 
+def test_atalho_do_administrador_comeca_escondido():
+    index = (WEB / "pwa/index.html").read_text(encoding="utf-8")
+    assert index.count("#/admin") == 1 and 'href="#/admin" id="atalho-admin" hidden>' in index
+    assert "hidden = !painel.jaAbriu()" in (WEB / "pwa/app.js").read_text(encoding="utf-8")
+
+
 def test_service_worker_nao_guarda_respostas_da_conta():
     sw = (WEB / "pwa/sw.js").read_text(encoding="utf-8")
     assert sw.index("rel.startsWith('contas/')") < sw.index("if (DEV) { ev.respondWith")
