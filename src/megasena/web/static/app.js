@@ -1115,6 +1115,76 @@ function renderBayes(r) {
     </div>`;
 }
 
+/* ============================== FÓRMULA MÉDIA DE MARKOV (etapa 8, inferencia/markov.py) */
+async function rodarMarkov(botao) {
+  const caixa = $('#res-markov');
+  caixa.innerHTML = `<div class="vazio"><span class="icone">◔</span>Percorrendo a sequência de concursos…</div>`;
+  try {
+    const r = await comCarregamento(botao, () => api('/markov'));
+    if (!r) { caixa.innerHTML = ''; return; }
+    renderMarkov(r);
+  } catch (erro) {
+    caixa.innerHTML = `<div class="aviso erro">${escapar(erro.message)}</div>`;
+  }
+}
+
+function renderMarkov(r) {
+  const v = r.validacao, d = r.dependencia, g = v.ganho_memoria, px = r.proximo;
+  const comSinal = (x, casas) => (x < 0 ? '−' : '+') + fmtDec(Math.abs(x), casas);
+  const bolas = jogo => `<div class="jogo">${jogo.map(n =>
+    `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div>`;
+  const cadeia = v.modelos.find(m => m.codigo === 'markov');
+  const temMemoria = d.memoria.p_holm < 0.05 || d.matriz.p_holm < 0.05;
+  const ajuda = g.ic95[1] < 0;
+  const acerta = cadeia.p_holm < 0.05;
+
+  const linhasF = r.formula.map(f => `<tr><td>${f.posicao}ª dezena</td>
+      <td class="num">${fmtDec(f.media, 2)}</td><td class="num">${fmtDec(f.media_teorica, 2)}</td>
+      <td class="num">${comSinal(f.phi, 3)}</td>
+      <td class="num">${comSinal(f.ic95_phi[0], 3)} a ${comSinal(f.ic95_phi[1], 3)}</td></tr>`).join('');
+  const linhasM = v.modelos.map(m => `<tr><td>${escapar(m.nome)}</td>
+      <td class="num">${fmtDec(m.distancia, 2)}</td><td class="num">${fmtDec(m.perto, 2)}</td>
+      <td class="num">${fmtDec(m.media_acertos, 3)}</td><td class="num">${fmtP(m.p_holm)}</td>
+      <td>${seloDecisao(m.p_holm < 0.05, 'acerta mais', 'igual ao acaso')}</td></tr>`).join('')
+    + `<tr><td><em>Jogo aleatório (esperado)</em></td><td class="num">${fmtDec(v.acaso.distancia, 2)}</td>
+      <td class="num">${fmtDec(v.acaso.perto, 2)}</td><td class="num">${fmtDec(v.acaso.media_acertos, 3)}</td>
+      <td class="num">–</td><td></td></tr>`;
+
+  $('#res-markov').innerHTML = `
+    <p class="cartao-sub">${fmt(r.concursos)} concursos (${r.primeiro_concurso} a ${r.ultimo_concurso}) · seed ${r.seed}</p>
+    <div class="aviso ${temMemoria || ajuda || acerta ? '' : 'ok'}">
+      <strong>A fórmula erra ${fmtDec(cadeia.distancia, 1)} por dezena, em média</strong>, contra
+      ${fmtDec(v.acaso.distancia, 1)} de um jogo aleatório.
+      ${ajuda ? 'Parte do ganho vem do concurso anterior.'
+        : 'O ganho vem de ficar no centro de cada posição, não do concurso anterior: o padrão fixo chega à mesma distância.'}
+      Em dezenas certas, faz ${fmtDec(cadeia.media_acertos, 3)} por jogo; o acaso faz 0,600.</div>
+
+    <h3 class="secao-titulo">A fórmula</h3>
+    <p class="cartao-sub"><strong>próxima = média + φ × (atual − média)</strong>, para cada posição, com as dezenas em
+      ordem crescente. φ é a memória da cadeia: 0 = o concurso atual não informa nada; 1 = repete o atual.</p>
+    <div class="rolavel"><table><thead><tr><th>Posição</th><th class="num">média</th><th class="num">média no acaso</th>
+      <th class="num">φ</th><th class="num">IC 95% de φ</th></tr></thead><tbody>${linhasF}</tbody></table></div>
+    <p class="cartao-sub">Existe memória? Comparando com ${fmt(d.embaralhamentos)} embaralhamentos da ordem dos concursos:
+      fórmula por posição p = ${fmtP(d.memoria.p_mc)}, matriz de transição 60×60 p = ${fmtP(d.matriz.p_mc)}
+      ${seloDecisao(temMemoria, 'sinal para investigar', 'sem memória detectável')}</p>
+
+    <h3 class="secao-titulo">O quanto chega perto</h3>
+    <p class="cartao-sub">${fmt(v.jogos)} concursos, do ${fmt(v.primeiro_concurso)} em diante, cada um estimado só com os
+      anteriores. Distância: erro médio por dezena. Perto: dezenas, de 6, a até ${v.perto} do resultado.</p>
+    <div class="rolavel"><table><thead><tr><th>Modelo</th><th class="num">distância</th><th class="num">perto</th>
+      <th class="num">acertos/jogo</th><th class="num">p Holm</th><th>acertos</th></tr></thead>
+      <tbody>${linhasM}</tbody></table></div>
+    <p class="cartao-sub">Markov menos padrão fixo: ${comSinal(g.distancia, 4)} de distância
+      (IC 95% ${comSinal(g.ic95[0], 4)} a ${comSinal(g.ic95[1], 4)}).</p>
+
+    <h3 class="secao-titulo">Concurso ${fmt(px.concurso)} pela fórmula</h3>
+    <div class="grade grade-2">
+      <div><p class="cartao-sub">Fórmula média</p>${bolas(px.jogo)}</div>
+      <div><p class="cartao-sub">Matriz de transição</p>${bolas(px.jogo_matriz)}</div>
+    </div>
+    <p class="cartao-sub">Estes jogos têm a mesma chance de qualquer outro: 1 em 50.063.860.</p>`;
+}
+
 /* Padrões (ímpares sem primo, pares sem primo, primos) no período analisado:
    real × acaso, e quais passariam de 1% — base para uma condição de contorno. */
 function cartaoPadroesGrupos(r) {
@@ -1858,6 +1928,7 @@ function ligarEventos() {
   $('#sel-ano-analise').addEventListener('change', mostrarDatas);
   $('#b-inferencia').addEventListener('click', e => rodarInferencia(e.currentTarget));
   $('#b-bayes').addEventListener('click', e => rodarBayes(e.currentTarget));
+  $('#b-markov').addEventListener('click', e => rodarMarkov(e.currentTarget));
 
   $('#b-importar').addEventListener('click', importarPlanilha);
 

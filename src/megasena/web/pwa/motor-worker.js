@@ -19,7 +19,7 @@ const BASE = new URL('./', self.location.href);
 const progresso = (texto, frac) => self.postMessage({ tipo: 'progresso', texto, frac });
 
 // Rotas que usam o SciPy: esperam o pacote terminar de carregar.
-const PRECISA_SCIPY = ['/api/inferencia', '/api/bayes', '/api/por-ano', '/api/analyze', '/api/simulate'];
+const PRECISA_SCIPY = ['/api/inferencia', '/api/bayes', '/api/markov', '/api/por-ano', '/api/analyze', '/api/simulate'];
 
 const PYTHON_INICIO = `
 import os, sys, json, asyncio

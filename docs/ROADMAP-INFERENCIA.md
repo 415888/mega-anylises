@@ -28,6 +28,7 @@ impressa por `python run.py inferencia hipoteses`.
 | 5 | **Qmaternion** | `inferencia qmaternion`: cartões X1–X6 (contagem e paridade de Walsh) contra a hipergeométrica, p exato + p MC + Holm; adivinhador dos cartões; `05_qmaternion.R` | **feito** |
 | 6 | **Simulador e interface** | IC de Wilson (e exato) no lugar do Wald em todos os motores; `/api/inferencia`; painel "Contra o acaso" na aba Análise | **feito** |
 | 7 | **Bayes com MCMC** | `inferencia bayes` e `/api/bayes`: posteriori Dirichlet de cada dezena (priori fixa exata + hierárquica por MCMC), fator de Bayes honesto × viciado, MCMC de jogos sob as regras com R̂ e tamanho efetivo; bloco "Bayes com MCMC" no cartão "Contra o acaso" | **feito** |
+| 8 | **Fórmula média de Markov** | `inferencia markov` e `/api/markov`: estimativa do concurso n+1 a partir do n (por posição e por matriz 60×60), teste de memória por embaralhamento e validação concurso a concurso; bloco "Fórmula média de Markov" no cartão "Contra o acaso" | **feito** |
 
 ## Etapa 1 — como rodar
 
@@ -316,6 +317,43 @@ acaso, p = 0,109 (1.000 simulações). Os pesos de um ano **não** ajudam no
 seguinte. A forma de sino das frequências é exatamente o que o acaso gera: em
 2024, 2025 e 2026 o desvio observado (3,96; 3,27; 3,76) fica dentro do que o
 acaso produz (p 0,20; 0,34; 0,61).
+
+## Etapa 8 — fórmula média de Markov
+
+Pergunta: existe uma fórmula que, a partir do concurso n, chegue perto do n+1?
+Com as dezenas em ordem crescente, para cada posição i:
+
+    x̂(n+1, i) = m_i + φ_i · (x(n, i) − m_i)
+
+`m_i` é a média da posição e `φ_i` a memória da cadeia (AR(1), mínimos
+quadrados). Num sorteio honesto φ = 0 e m_i = i·61/7. A segunda fórmula é a
+matriz de transição 60×60, P(j sai em n+1 | i saiu em n), suavizada para 10%.
+
+```bash
+python run.py inferencia markov
+curl "http://127.0.0.1:8000/api/markov"
+```
+
+**Memória.** O teste embaralha a ordem dos concursos: mantém os resultados e as
+frequências e destrói só a sequência. Comparar a matriz com 10% em todas as
+células seria enganoso (p ≈ 0,02), porque o desvio de frequência da Etapa 2 (26
+fria, 10 quente) apareceria como se fosse dependência entre concursos.
+
+**Validação.** Cada concurso do 101 ao 3.099 é estimado só com os anteriores.
+
+| Modelo | distância por dezena | acertos por jogo |
+|---|---|---|
+| Fórmula média de Markov | 6,964 | 0,603 |
+| Padrão fixo 09-17-26-35-44-52 | 6,966 | 0,596 |
+| Matriz de transição 60×60 | 9,278 | 0,595 |
+| Repetir o concurso anterior | 9,688 | 0,581 |
+| Jogo aleatório (esperado) | 9,703 | 0,600 |
+
+A fórmula fica 28% mais perto que um jogo aleatório, mas o padrão fixo também:
+o ganho vem de ficar no centro de cada posição, não do concurso anterior
+(diferença −0,002, IC 95% −0,008 a +0,005). Os seis φ têm IC 95% que inclui 0, o
+teste de memória não rejeita o acaso em nenhuma das duas fórmulas (p = 0,35 e
+0,49) e nenhuma acerta mais dezenas que um jogo aleatório.
 
 ## Resumo do roadmap
 
