@@ -2,11 +2,11 @@
 // Não depende da Cloudflare: recebe o SQL, o relógio e o código do administrador (ver banco.js).
 //
 // Quem lê o quê: um aparelho só grava e apaga o próprio registro, achado por um código secreto que ele
-// mesmo sorteou. Ler jogos, só pelo painel do administrador.
+// mesmo sorteou. Ler jogos, só pelo painel do administrador, e só dos aparelhos que ele aceitou.
 import { escolhidos } from '../pwa/gosto.js';
 import { chegadas, classificar, inscritos } from '../pwa/competicao.js';
 import { cifrar, conferirCodigo, decifrar, novoSegredo } from './totp.js';
-import { cabe, contar, limpar, vazio } from '../pwa/dados-envio.js';
+import { cabe, codigoCurto, contar, limpar, vazio } from '../pwa/dados-envio.js';
 
 const DIA = 86_400_000;
 const PAINEL = 30 * 60_000;            // o painel do administrador fecha sozinho
@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS aparelho (
   dados TEXT NOT NULL, n_caderno INTEGER NOT NULL, n_salvos INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS chegada (numero INTEGER PRIMARY KEY, jogos TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS apelido (numero INTEGER PRIMARY KEY, nome TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS aceite (numero INTEGER PRIMARY KEY, aceito INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS dono (um INTEGER PRIMARY KEY CHECK (um = 1), totp TEXT NOT NULL, passo INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS painel (token TEXT PRIMARY KEY, ate INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tentativa (chave TEXT PRIMARY KEY, n INTEGER NOT NULL, ate INTEGER NOT NULL);
@@ -77,6 +78,9 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     limitar(`admin:${ip}`, 10, 900_000);
     if (!await mesmo(String(codigo ?? '').trim(), codigoAdmin)) throw new Erro(403, 'CODIGO_ADMIN incorreto.');
   }
+  /** Aparelho sem linha em `aceite` está pendente. Os jogos dele esperam no banco, fora de tudo. */
+  const ACEITOS = 'SELECT numero FROM aceite WHERE aceito = 1';
+  const estadoDe = (numero) => ({ 1: 'aceito', 0: 'recusado' })[um('SELECT aceito FROM aceite WHERE numero = ?', numero)?.aceito] ?? 'pendente';
   const dadosDe = (x) => (x?.dados ? JSON.parse(x.dados) : vazio());
 
   /** Quando cada jogo do aparelho chegou. Antes desta tabela existir, vale a hora do último envio. */
@@ -91,14 +95,14 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     return -escala * Math.sign(u) * Math.log(1 - 2 * Math.abs(u));
   }
   /** Para as sugestões: se cada dezena é pouco (0), médio (1) ou muito (2) escolhida. Sai uma vez por
-   *  dia, com ruído, sem nome nem contagem, e só com MIN_PESSOAS aparelhos de mais de um dia. */
+   *  dia, com ruído, sem nome nem contagem, e só com MIN_PESSOAS aparelhos aceitos de mais de um dia. */
   function faixasDoDia() {
     const dia = Math.floor(agora() / DIA);
     const pronto = um('SELECT faixas FROM total WHERE dia = ?', dia);
     if (pronto) return JSON.parse(pronto.faixas);
     const n = Array(60).fill(0);
     let pessoas = 0;
-    for (const { numero } of sql('SELECT numero FROM aparelho WHERE n_caderno + n_salvos > 0 AND criado < ?', agora() - DIA)) {
+    for (const { numero } of sql(`SELECT numero FROM aparelho WHERE n_caderno + n_salvos > 0 AND criado < ? AND numero IN (${ACEITOS})`, agora() - DIA)) {
       const jogos = escolhidos(dadosDe(um('SELECT dados FROM aparelho WHERE numero = ?', numero)));
       if (!jogos.length) continue;
       pessoas++;
@@ -118,7 +122,12 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
   }
 
   const ROTAS = {
-    'GET /contas/estado': async () => responder({ ligado: true }),
+    /** `reenviar`: o administrador aceitou depois de recusar, e os jogos já tinham sido apagados. */
+    'GET /contas/estado': async ({ req }) => {
+      const a = req.headers.get('x-aparelho') && um('SELECT numero FROM aparelho WHERE chave = ?', await aparelhoDe(req));
+      const reenviar = !!a && estadoDe(a.numero) === 'aceito' && !um('SELECT 1 AS x FROM chegada WHERE numero = ?', a.numero);
+      return responder({ ligado: true, reenviar });
+    },
 
     /** O aparelho manda tudo o que tem; o registro anterior dele é trocado. */
     'PUT /contas/jogos': async ({ req, corpo, ip }) => {
@@ -128,6 +137,7 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
       limitar(`envio:${ip}`, 600, 3_600_000);
       const v = [t, JSON.stringify(dados), n.caderno, n.salvos, chave];
       const antes = um('SELECT numero, visto, dados FROM aparelho WHERE chave = ?', chave);
+      if (antes && estadoDe(antes.numero) === 'recusado') return responder({ ok: true });   // nada é guardado
       const chegou = chegadas(dados, antes ? chegadasDe(antes) : {}, t);
       if (antes) {
         sql('UPDATE aparelho SET visto = ?, dados = ?, n_caderno = ?, n_salvos = ? WHERE chave = ?', ...v);
@@ -142,7 +152,7 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     /** A pessoa desligou o envio: o que ela mandou some do banco. */
     'DELETE /contas/jogos': async ({ req }) => {
       const chave = await aparelhoDe(req);
-      for (const t of ['chegada', 'apelido']) sql(`DELETE FROM ${t} WHERE numero IN (SELECT numero FROM aparelho WHERE chave = ?)`, chave);
+      for (const t of ['chegada', 'apelido', 'aceite']) sql(`DELETE FROM ${t} WHERE numero IN (SELECT numero FROM aparelho WHERE chave = ?)`, chave);
       sql('DELETE FROM aparelho WHERE chave = ?', chave);
       return responder({ ok: true });
     },
@@ -182,13 +192,28 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
 
     'GET /contas/admin/usuarios': async ({ req }) => {
       await exigirAdmin(req);
-      return responder({ usuarios: sql(`SELECT a.numero, criado, visto, n_caderno AS caderno, n_salvos AS salvos, p.nome AS apelido
-        FROM aparelho a LEFT JOIN apelido p ON p.numero = a.numero ORDER BY visto DESC`) });
+      const todos = sql(`SELECT a.numero, chave, criado, visto, n_caderno AS caderno, n_salvos AS salvos, p.nome AS apelido
+        FROM aparelho a LEFT JOIN apelido p ON p.numero = a.numero ORDER BY visto DESC`);
+      return responder({ usuarios: todos.map(({ chave, ...a }) => ({ ...a, codigo: codigoCurto(chave), estado: estadoDe(a.numero) })) });
+    },
+    /** O administrador aceita ou recusa um aparelho. Recusar apaga os jogos que ele mandou. */
+    'POST /contas/admin/aceite': async ({ req, corpo }) => {
+      await exigirAdmin(req);
+      const numero = Number(corpo.numero) || 0;
+      if (typeof corpo.aceito !== 'boolean') throw new Erro(400, 'Diga se aceita ou recusa.');
+      if (!um('SELECT 1 AS x FROM aparelho WHERE numero = ?', numero)) throw new Erro(404, 'Aparelho não encontrado.');
+      sql('INSERT INTO aceite (numero, aceito) VALUES (?, ?) ON CONFLICT (numero) DO UPDATE SET aceito = excluded.aceito', numero, corpo.aceito ? 1 : 0);
+      if (!corpo.aceito) {
+        sql('UPDATE aparelho SET dados = ?, n_caderno = 0, n_salvos = 0 WHERE numero = ?', JSON.stringify(vazio()), numero);
+        sql('DELETE FROM chegada WHERE numero = ?', numero);
+      }
+      return responder({ ok: true });
     },
     'GET /contas/admin/dados': async ({ req, url }) => {
       await exigirAdmin(req);
       const a = um('SELECT numero, dados FROM aparelho WHERE numero = ?', Number(url.searchParams.get('numero')) || 0);
       if (!a) throw new Erro(404, 'Aparelho não encontrado.');
+      if (estadoDe(a.numero) !== 'aceito') throw new Erro(403, 'Aceite o aparelho para ver os jogos.');
       return responder({ numero: a.numero, apelido: um('SELECT nome FROM apelido WHERE numero = ?', a.numero)?.nome ?? null, dados: dadosDe(a) });
     },
     /** O nome que o administrador dá a um aparelho. Vazio tira o apelido. */
@@ -212,7 +237,7 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
       const limite = q.get('limite') ? Number(q.get('limite')) : agora();
       if (!Number.isFinite(limite)) throw new Erro(400, 'Prazo inválido.');
       const lista = [];
-      for (const { numero } of sql('SELECT numero FROM aparelho ORDER BY numero')) {
+      for (const { numero } of sql(`${ACEITOS} ORDER BY numero`)) {
         const a = um('SELECT numero, visto, dados FROM aparelho WHERE numero = ?', numero), hora = chegadasDe(a);
         const seus = inscritos({ dados: dadosDe(a), chegou: (k) => hora[k] ?? a.visto, concurso, limite, soCaderno: q.get('fonte') === 'caderno' });
         if (!seus.jogos.length && !seus.atrasados) continue;
@@ -226,7 +251,7 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
       await exigirAdmin(req);
       const dezenas = Array(60).fill(0), porJogo = new Map();
       let total = 0, marcadas = 0;
-      for (const { numero } of sql('SELECT numero FROM aparelho ORDER BY numero')) {
+      for (const { numero } of sql(`${ACEITOS} ORDER BY numero`)) {
         const d = dadosDe(um('SELECT dados FROM aparelho WHERE numero = ?', numero));
         // O mesmo jogo salvo e anotado no mesmo aparelho conta uma vez.
         const dela = new Set([...d.salvos.colecoes.flatMap((x) => x.jogos), ...d.caderno].map((j) => j.dezenas.join('-')));

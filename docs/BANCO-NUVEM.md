@@ -28,6 +28,19 @@ leitura. O atalho aparece para todos, mas o servidor não entrega nada sem os do
 celular do autenticador? Ligue de novo com o `CODIGO_ADMIN`. Ligue também a verificação em duas etapas na
 Cloudflare e no GitHub: quem entra neles controla o app.
 
+## Aceitar os aparelhos
+
+Só você decide quem entra. Todo aparelho novo aparece no painel em **Aparelhos esperando você**, com um código
+curto e a quantidade de jogos. Os que já estavam no banco antes desta versão também esperam.
+
+- **Saber de quem é.** A pessoa vê o mesmo código em **Mais → Privacidade e avisos**.
+- **Aceitar.** Os jogos entram no painel, na competição e nos totais das sugestões. Vale a hora em que
+  chegaram, não a da aceitação.
+- **Recusar.** Apaga do banco os jogos do aparelho e não guarda os próximos. No aparelho da pessoa nada muda.
+- **Mudar de ideia.** Dá para recusar um aparelho aceito, em **Ver jogos**, e aceitar um recusado: os jogos
+  voltam quando a pessoa abrir o app, com a hora nova.
+- Quem para o envio e religa, ou limpa os dados do navegador, volta como aparelho novo.
+
 ## Sugestões que aprendem
 
 Em **Salvos → Sugestão no seu gosto**, o app sorteia jogos com mais peso para as dezenas que a própria
@@ -35,7 +48,7 @@ pessoa costuma escolher (conta feita no aparelho) e prefere as dezenas que menos
 de ganhar é a mesma de qualquer jogo. O que muda é a tendência de dividir o prêmio com menos gente.
 
 A popularidade sai uma vez por dia, em três faixas (pouco, médio e muito escolhida), com ruído estatístico
-e só com 20 aparelhos ou mais. Um usuário não consegue deduzir dela o jogo de outro. Jogos sugeridos pelo
+e só com 20 aparelhos aceitos ou mais. Um usuário não consegue deduzir dela o jogo de outro. Jogos sugeridos pelo
 app não entram no aprendizado.
 
 ## Combinações por score
