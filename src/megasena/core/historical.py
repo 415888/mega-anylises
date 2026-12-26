@@ -18,7 +18,10 @@ DEZ_NAO_CAIU = frozenset(
     }
 )
 
-VIRADA_NAO_CAIU = frozenset({7, 8, 9, 13, 26, 28, 39, 44, 54, 60})
+# Dezenas que nunca saíram na Mega da Virada, edições 2009 a 2025. É só a
+# reserva para quando não há banco: com ele, o motor recalcula a cada edição
+# (ver MegaSenaEngine.sincronizar_virada).
+VIRADA_NAO_CAIU = frozenset({7, 8, 26, 28, 39, 44, 54, 60})
 
 MAIS_12M_POR_MES = {
     "JAN": {15, 19, 39, 46},

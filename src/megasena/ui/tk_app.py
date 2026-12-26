@@ -37,6 +37,7 @@ CORES = {
 class MegaSenaApp:
     def __init__(self, engine: MegaSenaEngine | None = None):
         self.engine = engine or MegaSenaEngine()
+        self.engine.sincronizar_virada()
         self.ultimo_jogo: list[int] | None = None
 
         self._pisca = {"ativo": False, "ligado": False, "nums": [], "modo": "jogo"}

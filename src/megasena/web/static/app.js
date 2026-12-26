@@ -437,7 +437,7 @@ async function salvarJogoAtual() {
 /* ================================================================= BUSCAS */
 // Pétreas sempre valem; da lista opcional, no máximo uma vai para a API.
 function paramsRegras() {
-  const p = { regra_opcional: estado.regraOpcional };
+  const p = { regra_opcional: estado.regraOpcional, prioridade_virada: $('#c-virada').checked };
   if (estado.regraOpcional === 'impares') {
     if (estado.imparesExato !== null) p.impares = estado.imparesExato;
     if (estado.primosExato !== null) p.primos = estado.primosExato;
@@ -597,7 +597,8 @@ function tabelaJogos(jogos, idTabela) {
   const linhas = jogos.map((j, i) => `
     <tr>
       <td class="num">${i + 1}</td>
-      <td><div class="jogo">${j.numeros.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div></td>
+      <td><div class="jogo">${j.numeros.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}${j.inedita_virada
+        ? `<span class="selo virada" style="margin:0" title="nunca saiu na Mega da Virada">★ ${dd(j.inedita_virada)}</span>` : ''}</div></td>
       <td class="num">${fmtDec(j.score_analise, 3)}</td>
       <td class="num">${fmtDec(j.score_regional)}</td>
       <td class="num">${j.perfil.t10}/${j.perfil.b10}</td>
@@ -727,6 +728,32 @@ function mostrarDatas() {
   const personalizado = $('#sel-ano-analise').value === 'personalizado';
   $('#campo-datas').hidden = !personalizado;
   $('#campo-datas-fim').hidden = !personalizado;
+}
+
+/* Dezenas que nunca saíram na Mega da Virada, lidas das edições do banco. */
+async function carregarVirada() {
+  const alvo = $('#res-virada');
+  try {
+    const r = await api('/virada');
+    const eds = r.edicoes;
+    const ult = eds[eds.length - 1];
+    alvo.innerHTML = `
+      <p class="cartao-sub">${eds.length} edições, de ${eds[0].ano} a ${ult.ano} (concursos ${fmt(eds[0].concurso)} a ${fmt(ult.concurso)}).</p>
+      ${r.ineditas.length
+        ? `<div class="jogo">${r.ineditas.map(n => `<span class="bola ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div>`
+        : '<div class="aviso ok">Todas as 60 dezenas já saíram na Virada.</div>'}
+      <p class="dica" style="margin-top:12px">${r.ineditas.length} dezenas inéditas; em ${eds.length} sorteios honestos o acaso
+        deixaria cerca de ${fmtDec(r.ineditas_esperadas, 0)} de fora.${r.ineditas.length
+        ? ` Elas não estão "devendo": a chance de sair ao menos uma na próxima Virada é ${fmtPct(r.chance_sair_alguma, 0)},
+          a mesma de quaisquer outras ${r.ineditas.length} dezenas.` : ''}</p>
+      <details><summary class="dica" style="cursor:pointer">Ver as ${eds.length} edições</summary>
+        <div class="rolavel"><table><thead><tr><th>Virada</th><th class="num">Concurso</th><th>Dezenas</th></tr></thead>
+        <tbody>${[...eds].reverse().map(d => `<tr><td>${d.ano}</td><td class="num">${fmt(d.concurso)}</td>
+          <td><div class="jogo">${d.dezenas.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div></td></tr>`).join('')}
+        </tbody></table></div></details>`;
+  } catch (erro) {
+    alvo.innerHTML = `<div class="aviso">${escapar(erro.message)}</div>`;
+  }
 }
 
 async function analisar(fonte, botao) {
@@ -1770,8 +1797,13 @@ function ligarEventos() {
   });
 
   $('#b-aleatorio').addEventListener('click', () => {
-    const nums = new Set();
-    while (nums.size < 6) nums.add(1 + Math.floor(Math.random() * 60));
+    // uma dezena inédita da Virada e cinco das outras
+    const embaralha = lista => lista.map(d => d.n).sort(() => Math.random() - .5);
+    const nums = new Set(embaralha(estado.matriz.filter(d => d.virada)).slice(0, 1));
+    for (const n of embaralha(estado.matriz.filter(d => !d.virada))) {
+      if (nums.size === 6) break;
+      nums.add(n);
+    }
     estado.selecionadas = nums;
     renderSelecao();
   });
@@ -1876,6 +1908,7 @@ function conferirEstilos() {
   carregarProbabilidades();
   carregarAnosMC();
   carregarValorAposta();
+  carregarVirada();
   atualizarResultados();
 })();
 

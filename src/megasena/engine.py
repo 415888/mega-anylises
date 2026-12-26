@@ -7,10 +7,11 @@ interfaces só apresentam o resultado.
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from . import config
 from .backends import obter_backend
@@ -60,6 +61,7 @@ class MegaSenaEngine:
         # e passa a vir do banco quando `sincronizar_frequencia` é chamado.
         self.frequencia: dict | None = None
         self._chave_frequencia: tuple | None = None
+        self._chave_virada: tuple | None = None
 
     # -- backend -----------------------------------------------------------
     @property
@@ -100,6 +102,27 @@ class MegaSenaEngine:
         self.frequencia = {k: v for k, v in info.items() if k != "freq"}
         self.frequencia["freq"] = [info["freq"][n] for n in UNIVERSO]
         return self.frequencia
+
+    def sincronizar_virada(self, caminho_db: str | Path | None = None) -> frozenset[int]:
+        """Recalcula as dezenas inéditas na Virada com as edições do banco.
+
+        Sem banco, ou com um banco em que falta alguma edição, mantém o
+        conjunto que já havia. Só relê quando o arquivo muda.
+        """
+        from .db import ler_viradas
+
+        caminho = Path(caminho_db or config.ARQUIVO_DB)
+        try:
+            chave = (str(caminho), caminho.stat().st_mtime_ns)
+        except OSError:
+            return self.ruleset.virada
+        if chave != self._chave_virada:
+            self._chave_virada = chave
+            edicoes = ler_viradas(caminho)
+            if edicoes:
+                saiu = {n for ed in edicoes for n in ed["dezenas"]}
+                self.ruleset = replace(self.ruleset, virada=frozenset(UNIVERSO) - saiu)
+        return self.ruleset.virada
 
     @property
     def ano_frequencia(self) -> int:
@@ -156,6 +179,31 @@ class MegaSenaEngine:
             f"(impNP={i}, parNP={p}, prim={r})"
         )
 
+    # -- prioridade da Virada ----------------------------------------------
+    def _com_prioridade(
+        self, rs: RuleSet, top_k: int, rodar: Callable[[RuleSet], ResultadoBusca]
+    ) -> ResultadoBusca:
+        """Jogos com UMA dezena inédita da Virada primeiro, e nunca com duas ou mais.
+
+        O máximo de uma é regra: entra nas contagens e nos motivos. A prioridade
+        só muda a ordem da lista: jogos sem nenhuma inédita completam o Top-K
+        quando faltam jogos com uma. Usa os limites da regra Virada, que os
+        motores Python, C++ e Julia já conhecem.
+        """
+        def tem_uma(j: JogoPontuado) -> bool:
+            return any(n in rs.virada for n in j.numeros)
+
+        r = rodar(replace(rs, virada_min=0, virada_max=1))
+        if not rs.virada or all(tem_uma(j) for j in r.top):
+            return r
+        com_uma = [j for j in r.top if tem_uma(j)]
+        if r.aprovados > top_k:   # a lista não tem todos os aprovados: busca os que faltam
+            extra = rodar(replace(rs, virada_min=1, virada_max=1))
+            com_uma = extra.top
+            r.segundos += extra.segundos
+        r.top = (com_uma + [j for j in r.top if not tem_uma(j)])[:top_k]
+        return r
+
     # -- casos de uso ------------------------------------------------------
     def combinacoes(
         self,
@@ -165,16 +213,21 @@ class MegaSenaEngine:
         excluir_salvos: bool = True,
         regra_opcional: str | None = None,
         primos: int | None = None,
+        prioridade_virada: bool = True,
     ) -> ResultadoBusca:
         """Enumera C(len(pool), 6) e devolve o Top-K aprovado."""
         rs = self.regras(impares, regra_opcional, primos)
-        return self.backend.enumerar(
-            pool,
-            top_k=top_k,
-            rs=rs,
-            cfg=self.score_cfg,
-            excluir=self.repo.chaves() if excluir_salvos else set(),
-        )
+
+        def rodar(regras: RuleSet) -> ResultadoBusca:
+            return self.backend.enumerar(
+                pool,
+                top_k=top_k,
+                rs=regras,
+                cfg=self.score_cfg,
+                excluir=self.repo.chaves() if excluir_salvos else set(),
+            )
+
+        return self._com_prioridade(rs, top_k, rodar) if prioridade_virada else rodar(rs)
 
     def simular(
         self,
@@ -185,23 +238,26 @@ class MegaSenaEngine:
         impares: int | None = None,
         primos: int | None = None,
         pesos: dict[int, float] | None = None,
+        prioridade_virada: bool = True,
     ) -> ResultadoBusca:
         """`pesos` (dezena -> peso) faz o sorteio ponderado; só o motor Python
         implementa, então com pesos ele é usado qualquer que seja o motor atual."""
-        if pesos is not None:
-            from .backends.python_backend import PythonBackend
+        rs = self.regras(impares, regra_opcional, primos)
+        if prioridade_virada and seed is None:
+            seed = random.randrange(2**31)   # as duas passadas sorteiam os mesmos jogos
 
-            return PythonBackend().simular(
-                n, top_k=top_k, rs=self.regras(impares, regra_opcional, primos),
-                cfg=self.score_cfg, seed=seed, pesos=pesos,
+        def rodar(regras: RuleSet) -> ResultadoBusca:
+            if pesos is not None:
+                from .backends.python_backend import PythonBackend
+
+                return PythonBackend().simular(
+                    n, top_k=top_k, rs=regras, cfg=self.score_cfg, seed=seed, pesos=pesos,
+                )
+            return self.backend.simular(
+                n, top_k=top_k, rs=regras, cfg=self.score_cfg, seed=seed,
             )
-        return self.backend.simular(
-            n,
-            top_k=top_k,
-            rs=self.regras(impares, regra_opcional, primos),
-            cfg=self.score_cfg,
-            seed=seed,
-        )
+
+        return self._com_prioridade(rs, top_k, rodar) if prioridade_virada else rodar(rs)
 
     def auxiliar(
         self,
@@ -210,19 +266,28 @@ class MegaSenaEngine:
         impares: int | None = None,
         regra_opcional: str | None = None,
         primos: int | None = None,
+        prioridade_virada: bool = True,
     ) -> Diagnostico:
         """Enumera coletando motivos e explica por que o pool trava."""
         pool = sorted(set(pool))
         rs = self.regras(impares, regra_opcional, primos)
-        resultado = self.backend.enumerar(
-            pool, top_k=top_k, rs=rs, cfg=self.score_cfg, coletar_motivos=True
+
+        def rodar(regras: RuleSet) -> ResultadoBusca:
+            return self.backend.enumerar(
+                pool, top_k=top_k, rs=regras, cfg=self.score_cfg, coletar_motivos=True
+            )
+
+        resultado = (
+            self._com_prioridade(rs, top_k, rodar) if prioridade_virada else rodar(rs)
         )
         inuteis = sorted(set(pool) - resultado.numeros_vistos)
         return Diagnostico(
             pool=list(pool),
             resultado=resultado,
             numeros_inuteis=inuteis,
-            sugestoes=self.sugestoes(pool, impares, regra_opcional, primos),
+            sugestoes=self.sugestoes(
+                pool, impares, regra_opcional, primos, prioridade_virada
+            ),
         )
 
     # -- sugestões ---------------------------------------------------------
@@ -232,6 +297,7 @@ class MegaSenaEngine:
         impares: int | None = None,
         regra_opcional: str | None = None,
         primos: int | None = None,
+        prioridade_virada: bool = False,
     ) -> list[str]:
         rs = self.ruleset
         ativa = "impares" if (impares is not None or primos is not None) else (
@@ -248,6 +314,19 @@ class MegaSenaEngine:
                     f"• Nenhum número do conjunto {nome}. Adicione 1 entre: "
                     + ", ".join(f"{n:02d}" for n in amostra)
                     + reticencias
+                )
+
+        if prioridade_virada and rs.virada:
+            if not conj & rs.virada:
+                out.append(
+                    "• Nenhuma dezena inédita da Virada no conjunto: os jogos saem sem ela. "
+                    "Para ter uma por jogo, adicione uma entre: "
+                    + ", ".join(f"{n:02d}" for n in sorted(rs.virada)) + "."
+                )
+            elif len(conj - rs.virada) < 5:
+                out.append(
+                    "• Cada jogo leva no máximo 1 inédita da Virada, então o conjunto "
+                    "precisa de pelo menos 5 dezenas que já saíram nela."
                 )
 
         # só a regra opcional ligada pode travar o pool por falta de conjunto

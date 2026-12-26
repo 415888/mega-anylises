@@ -20,6 +20,16 @@ const aleatorio = (k) => {
   return [...s].sort((a, b) => a - b);
 };
 
+/** Seis dezenas ao acaso com uma inédita da Virada e nunca duas. */
+async function gerarJogo() {
+  if (!matriz) avisar('Lendo as dezenas inéditas da Virada…');
+  const flags = (await getMemo('/api/matriz')).dezenas;
+  const sorteia = (lista, k) => lista.map((d) => [Math.random(), d.n])
+    .sort((a, b) => a[0] - b[0]).slice(0, k).map((x) => x[1]);
+  const uma = sorteia(flags.filter((d) => d.virada), 1);
+  return [...uma, ...sorteia(flags.filter((d) => !d.virada), 6 - uma.length)].sort((a, b) => a - b);
+}
+
 export async function render(el, app) {
   ctx = app; main = el;
   validacao = null;
@@ -295,7 +305,13 @@ async function clique(ev) {
     return;
   }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
-  if (acao === 'gerar') { const j = aleatorio(6); mudarSel(j); soltos.adicionar(j, 'gerar'); }
+  if (acao === 'gerar') {
+    try {
+      const j = await gerarJogo();
+      if (!main.isConnected) return;
+      mudarSel(j); soltos.adicionar(j, 'gerar');
+    } catch (err) { avisar(err.message); }
+  }
   else if (acao === 'sugerir') mudarSel(aleatorio(15));
   else if (acao === 'limpar') mudarSel([]);
   else if (acao === 'validar') await validar();

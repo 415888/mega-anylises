@@ -94,6 +94,48 @@ _SQL_ULTIMO = (
 )
 
 
+ANO_PRIMEIRA_VIRADA = 2009
+
+
+def ler_viradas(caminho: str | Path) -> list[dict[str, Any]] | None:
+    """Os concursos da Mega da Virada no banco, um por ano desde 2009.
+
+    A Virada é sorteada em 31/12; a de 2025 saiu em 01/01/2026, então 1º de
+    janeiro conta para o ano anterior. Sorteios de 31/12 antes de 2009 eram
+    concursos comuns. Devolve None se faltar alguma edição (banco parcial),
+    porque aí não dá para dizer quais dezenas nunca saíram.
+    """
+    from datetime import date
+
+    caminho = Path(caminho)
+    if not caminho.exists():
+        return None
+    con = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        linhas = con.execute(
+            "SELECT numero, data_sorteio, d1, d2, d3, d4, d5, d6 FROM concurso"
+            " WHERE substr(data_sorteio, 6) IN ('12-31', '01-01') ORDER BY numero"
+        ).fetchall()
+        ultima = con.execute("SELECT MAX(data_sorteio) FROM concurso").fetchone()[0]
+    except sqlite3.OperationalError:  # arquivo sem a tabela `concurso`
+        return None
+    finally:
+        con.close()
+    edicoes: dict[int, dict[str, Any]] = {}
+    for numero, data, *dezenas in linhas:
+        ano = int(data[:4]) - (data[5:] == "01-01")
+        if ano >= ANO_PRIMEIRA_VIRADA:
+            edicoes[ano] = {"ano": ano, "concurso": numero, "data": data, "dezenas": dezenas}
+    if not edicoes:
+        return None
+    # a edição de um ano só pode faltar enquanto não há concurso depois dela
+    fim = date.fromisoformat(ultima)
+    completas = range(ANO_PRIMEIRA_VIRADA, max(max(edicoes) + 1, fim.year))
+    if any(ano not in edicoes for ano in completas):
+        return None
+    return [edicoes[ano] for ano in sorted(edicoes)]
+
+
 def ler_frequencia_ano(
     caminho: str | Path, ano: int | None = None
 ) -> dict[str, Any] | None:

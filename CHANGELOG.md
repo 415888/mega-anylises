@@ -6,6 +6,13 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Dezenas inéditas da Mega da Virada
+- A aba **Análise** (site e celular) mostra as dezenas que nunca saíram na Virada, as edições e o que o
+  acaso prevê. A lista vem do banco e se atualiza sozinha depois de cada Virada (`/api/virada`).
+- **Buscar**, **Sortear 6** e **Gerar** priorizam uma inédita por jogo e nunca põem duas ou mais. Em Buscar
+  dá para desligar; na linha de comando, `--sem-prioridade-virada`.
+- Corrigido: a lista fixa ainda trazia 09 e 13, que saíram na Virada de 2025 (concurso 2955).
+
 ### App no celular: troca de versão
 - Quando chega uma versão nova, a página aberta recarrega sozinha. Antes, abrir outra tela logo
   depois da troca podia mostrar "Não consegui abrir esta tela".

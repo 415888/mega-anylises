@@ -158,6 +158,8 @@ class PedidoPool(BaseModel):
     primos: int | None = Field(default=None, ge=0, le=3)
     excluir_salvos: bool = True
     regra_opcional: RegraOpcional | None = None
+    # no máximo 1 dezena inédita da Virada por jogo, e jogos com 1 primeiro
+    prioridade_virada: bool = True
 
     @field_validator("pool")
     @classmethod
@@ -179,6 +181,7 @@ class PedidoSimulacao(BaseModel):
     primos: int | None = Field(default=None, ge=0, le=3)
     # Monte Carlo por ano: sorteia com o peso das frequências daquele ano
     ano: int | None = Field(default=None, ge=1996, le=2100)
+    prioridade_virada: bool = True
 
 
 class PedidoBackend(BaseModel):
@@ -296,6 +299,8 @@ def _serializar_busca(
                 **j.as_dict(),
                 "perfil": engine.perfil(j.numeros),
                 "salvo": engine.repo.contem(j.numeros),
+                "inedita_virada": next(
+                    (n for n in j.numeros if n in engine.ruleset.virada), None),
             }
             for j in r.top
         ],
@@ -328,6 +333,7 @@ def criar_app(
     motor = engine or MegaSenaEngine()
     if frequencia_do_banco:
         motor.sincronizar_frequencia(config.ARQUIVO_DB)
+        motor.sincronizar_virada(config.ARQUIVO_DB)
     cfg = servidor or ConfigServidor.do_ambiente()
 
     app = FastAPI(
@@ -371,6 +377,7 @@ def criar_app(
         # mudou (ex.: `db atualizar`) ou o ano virou, sem reiniciar o servidor.
         if frequencia_do_banco and request.url.path.startswith("/api/"):
             motor.sincronizar_frequencia(config.ARQUIVO_DB)
+            motor.sincronizar_virada(config.ARQUIVO_DB)
         return await call_next(request)
 
     # -- metadados -------------------------------------------------------
@@ -472,6 +479,7 @@ def criar_app(
             primos=pedido.primos,
             excluir_salvos=pedido.excluir_salvos,
             regra_opcional=pedido.regra_opcional,
+            prioridade_virada=pedido.prioridade_virada,
         )
         return _serializar_busca(r, motor)
 
@@ -499,6 +507,7 @@ def criar_app(
             impares=pedido.impares,
             primos=pedido.primos,
             pesos=pesos,
+            prioridade_virada=pedido.prioridade_virada,
         )
         return {**_serializar_busca(r, motor, amostral=True), "ano": pedido.ano}
 
@@ -511,6 +520,7 @@ def criar_app(
             impares=pedido.impares,
             primos=pedido.primos,
             regra_opcional=pedido.regra_opcional,
+            prioridade_virada=pedido.prioridade_virada,
         )
         return {
             **_serializar_busca(d.resultado, motor),
@@ -645,6 +655,31 @@ def criar_app(
             ],
             "matriz_pares": r.matriz_pares.tolist(),
             "avisos": r.avisos,
+        }
+
+    @app.get("/api/virada")
+    def virada() -> dict[str, Any]:
+        """Dezenas que nunca saíram na Mega da Virada, ao lado do que o acaso prevê."""
+        from math import comb
+
+        from ..db import ler_viradas
+
+        edicoes = ler_viradas(config.ARQUIVO_DB)
+        if not edicoes:
+            raise HTTPException(404, "o banco não tem todas as edições da Mega da Virada")
+        vezes = {n: 0 for n in UNIVERSO}
+        for ed in edicoes:
+            for n in ed["dezenas"]:
+                vezes[n] += 1
+        ineditas = [n for n in UNIVERSO if not vezes[n]]
+        return {
+            "edicoes": edicoes,
+            "ineditas": ineditas,
+            "vezes": [{"n": n, "qtd": q} for n, q in vezes.items()],
+            # cada dezena fica fora de um sorteio com probabilidade 54/60
+            "ineditas_esperadas": 60 * 0.9 ** len(edicoes),
+            # sair ao menos uma das inéditas na próxima: igual para qualquer grupo desse tamanho
+            "chance_sair_alguma": 1 - comb(60 - len(ineditas), 6) / comb(60, 6),
         }
 
     # -- inferência estatística (roadmap: docs/ROADMAP-INFERENCIA.md) -------

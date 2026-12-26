@@ -197,7 +197,8 @@ def test_validate_rejeita_entrada_malformada(cliente, dezenas):
 def test_combine_retorna_top_ordenado(cliente):
     dados = cliente.post(
         "/api/combine",
-        json={"pool": POOL, "top_k": 10, "impares": 2, "excluir_salvos": False},
+        json={"pool": POOL, "top_k": 10, "impares": 2, "excluir_salvos": False,
+              "prioridade_virada": False},     # contagem de referência: só as regras
     ).json()
 
     assert dados["avaliados"] == 5005      # C(15,6)

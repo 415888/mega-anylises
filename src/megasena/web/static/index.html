@@ -180,6 +180,15 @@
         </label>
       </div>
 
+      <div class="campo">
+        <label class="alternador">
+          <input type="checkbox" id="c-virada" checked>
+          Priorizar 1 inédita da Virada (★) por jogo
+        </label>
+        <p class="dica">Jogos com uma dezena que nunca saiu na Virada vêm primeiro; nenhum leva duas ou mais.
+          É preferência de montagem: a chance de cada jogo é a mesma.</p>
+      </div>
+
       <div class="linha-botoes">
         <button class="botao botao-primario" id="b-combinar">Enumerar combinações</button>
         <button class="botao botao-neutro" id="b-diagnosticar">Diagnosticar conjunto</button>
@@ -244,6 +253,11 @@
       </div>
     </div>
     <p class="cartao-sub" style="margin:0">O filtro vale para o histórico oficial; jogos salvos e simulados não têm data.</p>
+  </div>
+
+  <div class="cartao" id="cartao-virada" style="margin-bottom:22px">
+    <h2 class="cartao-titulo">Nunca saíram na Mega da Virada</h2>
+    <div id="res-virada"><p class="cartao-sub">Lendo as edições da Virada…</p></div>
   </div>
 
   <div id="res-analise">
