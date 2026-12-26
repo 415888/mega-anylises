@@ -38,6 +38,16 @@ A popularidade sai uma vez por dia, em três faixas (pouco, médio e muito escol
 e só com 20 aparelhos ou mais. Um usuário não consegue deduzir dela o jogo de outro. Jogos sugeridos pelo
 app não entram no aprendizado.
 
+## Combinações por score
+
+No painel, **Escolher combinações por score** lista jogos aprovados pelas regras com o score da análise (o
+mesmo de Jogar e de Buscar) acima de um mínimo, 9 no início. Os marcados vão para a coleção **Score** dos Salvos do administrador e
+não entram no aprendizado das sugestões. O score organiza a escolha; não aumenta a chance de ganhar, e a
+tela mostra a comparação com os sorteios reais até 2024 (as tabelas do score usam dados de 2025 em diante).
+
+O botão só aparece com o painel aberto, mas a conta (`/api/score`) usa apenas sorteios públicos e o código
+do repositório: não é segredo.
+
 ## Proteção
 
 - O painel fecha em 30 minutos. O código do autenticador só vale uma vez.
@@ -58,7 +68,7 @@ app não entram no aprendizado.
 | `src/megasena/web/pwa/envio.js` | aviso, envio e pedidos do painel |
 | `src/megasena/web/pwa/dados-envio.js` | o que é enviado, validado nos dois lados |
 | `src/megasena/web/pwa/gosto.js` | sugestões a partir do gosto da pessoa e dos totais |
-| `src/megasena/web/pwa/telas/admin.js` | a tela do painel |
+| `src/megasena/web/pwa/telas/admin.js`, `telas/admin-score.js` | as telas do painel |
 
 - O aparelho grava primeiro nele mesmo e envia depois; sem internet, o envio espera.
 - O nome `Contas` (classe e endereço) vem da primeira versão, que tinha login. Trocar a classe exigiria

@@ -14,6 +14,9 @@ Todas as mudanças relevantes do projeto. O formato segue o
 - As contas com usuário e senha saíram. Os jogos de quem tinha entrado voltam para o aparelho.
 - **Sugestão no seu gosto**, em Salvos: aprende com as dezenas que a própria pessoa escolhe e evita as que
   mais gente escolhe, com totais diários sem nome e só com 20 aparelhos ou mais. Não muda a chance de ganhar.
+- **Escolher combinações por score**, no painel do administrador: lista os jogos aprovados com score da
+  análise acima de 9 (ou de outro mínimo), do maior para o menor ou variados, para marcar e salvar. Mostra
+  quantas combinações passam e se os sorteios reais passam mais que o acaso (`GET /api/score`).
 
 ### Dezenas inéditas da Mega da Virada
 - A aba **Análise** (site e celular) mostra as dezenas que nunca saíram na Virada, as edições e o que o
