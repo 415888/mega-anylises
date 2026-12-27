@@ -6,12 +6,6 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
-### Agente de padrões para decidir
-- `python run.py inferencia padroes`: compara 15 características dos sorteios com o acaso, com um p corrigido
-  para todas, e mede quanto cada regra, nova ou atual, corta e muda o prêmio da quina e da quadra.
-- Agente `analista-padroes` do Claude Code: roda essa análise e responde com o que decidir, observar e
-  descartar. Só lê; não muda regras nem banco.
-
 ### Endereço novo do app
 - O app publicado passa para `https://mega-anylises-app.nossamega.workers.dev`: prévia do link, aba
   Administrador do PC, link para outras pessoas e MCP. Como mudar de endereço sem perder jogos: `docs/PWA.md`.

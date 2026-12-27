@@ -30,7 +30,7 @@ megasena = ["web/static/*", "web/pwa/*", "web/pwa/icones/*", "web/pwa/telas/*", 
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "agente"]
 addopts = "-q"
 markers = [
     "slow: testes demorados (enumerações grandes)",

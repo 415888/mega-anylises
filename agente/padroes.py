@@ -1,4 +1,10 @@
-"""Etapa 9 — varredura de padrões e regras candidatas, para decidir o que vira regra.
+"""Ferramenta do agente `analista-padroes`: o que os sorteios e os prêmios dizem sobre as regras.
+
+    python agente/padroes.py            # cerca de 25 s
+    python agente/padroes.py --json     # o que o agente lê
+
+Fica fora de `src/` de propósito: serve para decidir dentro do projeto e não vai para o
+app publicado, o site do PC nem a imagem Docker.
 
 Duas perguntas diferentes, cada uma com o seu acaso:
 
@@ -22,6 +28,9 @@ em concursos posteriores aos usados para aprender.
 
 from __future__ import annotations
 
+import argparse
+import json
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from math import exp
@@ -31,14 +40,23 @@ from typing import Any
 import numpy as np
 from scipy import stats
 
-from ..core.constants import PRIMOS, UNIVERSO
-from ..core.geometry import QUADRANTE, REGIAO
-from ..core.rules import RULESET_PETREAS, RuleSet, validar
-from ..db.caderno import P_FAIXA
-from .dados import AmostraSorteios, _conectar_leitura
-from .hipoteses import K, N
-from .montecarlo import simular_matriz
-from .testes import agrupar_celulas, holm
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from megasena import config
+from megasena.core.constants import PRIMOS, UNIVERSO
+from megasena.core.geometry import QUADRANTE, REGIAO
+from megasena.core.rules import RULESET_PETREAS, RuleSet, validar
+from megasena.db.caderno import P_FAIXA
+from megasena.engine import MegaSenaEngine
+from megasena.inferencia.dados import (
+    AmostraSorteios,
+    _conectar_leitura,
+    carregar_amostra,
+    checar_dados,
+)
+from megasena.inferencia.hipoteses import K, N
+from megasena.inferencia.montecarlo import simular_matriz
+from megasena.inferencia.testes import agrupar_celulas, holm
 
 ALFA = 0.05
 LIMITROFE = 0.10           # entre ALFA e isto, fica em observação até haver mais concursos
@@ -448,3 +466,72 @@ def resumo_padroes(a: AmostraSorteios, caminho: str | Path, ruleset: RuleSet = R
     regras = avaliar_regras(a, procura, ruleset, seed) if len(procura) >= MINIMO_PREMIOS else None
     return {"sorteios": sorteios, "regras": regras, "concursos_com_premio": len(procura),
             "decisoes": _decisoes(sorteios, regras)}
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Varredura de padrões e regras candidatas, para decidir.")
+    p.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    p.add_argument("--de", type=int, help="primeiro concurso da amostra")
+    p.add_argument("--ate", type=int, help="último concurso da amostra")
+    p.add_argument("-b", "--simulacoes", dest="b", type=int, default=B_PADRAO,
+                   help=f"históricos honestos simulados (padrão {B_PADRAO}, cerca de 25 s)")
+    p.add_argument("--seed", type=int, default=42, help="semente (reprodutível)")
+    p.add_argument("--json", action="store_true", help="saída em JSON")
+    args = p.parse_args(argv)
+
+    if args.b < 99:
+        print("[erro] simulacoes deve ser pelo menos 99", file=sys.stderr)
+        return 1
+    banco = args.banco or config.ARQUIVO_DB
+    amostra = carregar_amostra(banco, de=args.de, ate=args.ate)
+    if not checar_dados(amostra).pronto:
+        print("[erro] a amostra não está pronta; rode `python run.py inferencia dados`.",
+              file=sys.stderr)
+        return 1
+    engine = MegaSenaEngine(backend="python")
+    engine.sincronizar_frequencia(banco)
+    engine.sincronizar_virada(banco)
+    r = resumo_padroes(amostra, banco, engine.ruleset, b=args.b, seed=args.seed)
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+
+    s = r["sorteios"]
+    print(f"\n1. OS SORTEIOS TÊM PADRÃO?  ({s['concursos']} concursos, {s['simulacoes']} históricos simulados)")
+    print(f"  {'característica':<34}{'p':>8}{'p corrigido':>13}   {'veredito':<13}maior desvio")
+    for x in s["padroes"]:
+        d = x["maiores_desvios"][0]
+        print(f"  {x['nome']:<34}{x['p']:>8.4f}{x['p_familia']:>13.4f}   {x['veredito']:<13}"
+              f"{d['valor']}: {d['vezes']} (acaso {d['esperado']:.0f})")
+
+    g = r["regras"]
+    if g is None:
+        print(f"\n2. A REGRA MUDA O PRÊMIO?  Sem dados: só {r['concursos_com_premio']} concursos com preço e rateio.")
+    else:
+        dezenas = lambda ns: " ".join(f"{n:02d}" for n in ns)
+        print(f"\n2. A REGRA MUDA O PRÊMIO?  ({g['concursos']} concursos, {g['primeiro']} a {g['ultimo']})")
+        print(f"  mais procuradas pelos apostadores:  {dezenas(g['mais_procuradas'])}")
+        print(f"  menos procuradas:                   {dezenas(g['menos_procuradas'])}")
+        for titulo, chave in (("regras candidatas", "candidatas"), ("regras atuais", "atuais")):
+            print(f"\n  {titulo:<42}{'corta':>7}{'quina':>8}   {'IC 95%':<16}{'p Holm':>8}{'cent./R$':>10}  veredito")
+            for x in g[chave]:
+                e = x["efeito"]
+                faixa = "" if e is None else f"{e['ic95'][0] - 1:+.0%} a {e['ic95'][1] - 1:+.0%}"
+                medida = " " * 45 if e is None else (
+                    f"{e['premio_quina'] - 1:>+8.0%}   {faixa:<16}"
+                    f"{e['p_holm']:>8.4f}{e['centavos_por_real']:>+10.2f}")
+                print(f"  {x['nome']:<42}{x['corta']:>7.1%}{medida}  {x['veredito']}")
+        print("  quina: prêmio nos sorteios que passam na regra contra os que não passam")
+        print("  cent./R$: centavos a mais por real, em quina e quadra, contra um jogo ao acaso")
+
+    print("\n3. PARA DECIDIR")
+    for titulo, chave in (("Decidir", "decidir"), ("Observar", "observar"), ("Descartar", "descartar")):
+        print(f"  {titulo}:")
+        for linha in r["decisoes"][chave] or ["nada"]:
+            print(f"    - {linha}")
+    print("\n  Nenhuma regra muda a chance de acertar: todo jogo tem 1 em 50.063.860.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

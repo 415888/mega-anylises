@@ -1,20 +1,25 @@
-"""Etapa 9 do roadmap: varredura de padrões e regras candidatas (inferencia/padroes.py)."""
+"""Ferramenta do agente analista-padroes (agente/padroes.py)."""
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
+import zipfile
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from megasena import config
-from megasena.cli import main
+from megasena.cli import construir_parser
 from megasena.db.caderno import P_FAIXA
 from megasena.inferencia import AmostraSorteios, carregar_amostra
-from megasena.inferencia import padroes as pd
 from megasena.inferencia.montecarlo import simular_amostra, simular_matriz
+from megasena.pwa_construir import zip_do_pacote
+
+# a imagem Docker leva os testes, mas não a pasta do agente
+pd = pytest.importorskip("padroes")
 
 
 def _procura(m: np.ndarray, pesos: np.ndarray, seed: int = 0) -> pd.Procura:
@@ -99,7 +104,7 @@ def test_procura_vem_do_rateio_e_do_preco():
 def test_comando_le_o_banco_e_nao_altera_nada(tmp_path, capsys):
     banco = shutil.copy(config.ARQUIVO_DB, tmp_path / "megasena.db")
     antes = Path(banco).read_bytes()
-    assert main(["inferencia", "padroes", "--banco", str(banco), "-b", "99", "--json"]) == 0
+    assert pd.main(["--banco", str(banco), "-b", "99", "--json"]) == 0
     r = json.loads(capsys.readouterr().out)
     assert set(r["decisoes"]) == {"decidir", "observar", "descartar"}
     assert len(r["sorteios"]["padroes"]) == len(pd.CARACTERISTICAS)
@@ -107,5 +112,12 @@ def test_comando_le_o_banco_e_nao_altera_nada(tmp_path, capsys):
 
 
 def test_sem_premios_so_varre_os_sorteios(capsys):
-    assert main(["inferencia", "padroes", "--ate", "300", "-b", "99"]) == 0
+    assert pd.main(["--ate", "300", "-b", "99"]) == 0
     assert "Sem dados" in capsys.readouterr().out
+
+
+def test_nada_do_agente_vai_para_o_app():
+    with zipfile.ZipFile(io.BytesIO(zip_do_pacote())) as z:
+        assert not [n for n in z.namelist() if "padroes" in n]
+    with pytest.raises(SystemExit):
+        construir_parser().parse_args(["inferencia", "padroes"])

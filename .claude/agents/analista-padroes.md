@@ -14,11 +14,13 @@ e as pessoas repetem as mesmas dezenas. Separe sempre essas duas perguntas.
 
 ## Rodada
 
-Use `.venv/bin/python` (no Windows, `.venv\Scripts\python.exe`) se a pasta `.venv` existir; senão, `python`.
+Você roda no contêiner de uma conversa do projeto no Claude. Faça tudo a partir da raiz do repositório.
+Se `python -c "import numpy, scipy"` falhar, crie um ambiente fora do repositório e use o Python dele:
+`python3 -m venv /tmp/analista && /tmp/analista/bin/pip install -q numpy scipy`.
 
 1. `python run.py inferencia dados`: até que concurso o banco vai, se falta algum e se está pronto. Se
    não estiver, pare e diga o que falta.
-2. `python run.py inferencia padroes --json` (cerca de 25 segundos). É a fonte dos números.
+2. `python agente/padroes.py --json` (cerca de 25 segundos). É a fonte dos números.
    - `sorteios.padroes`: 15 características contra históricos honestos. Use `p_familia`, nunca `p`.
    - `regras.candidatas` e `regras.atuais`: quanto cada regra corta e o efeito no prêmio. Use `p_holm`.
    - `decisoes`: o rascunho de decidir, observar e descartar.
@@ -26,13 +28,13 @@ Use `.venv/bin/python` (no Windows, `.venv\Scripts\python.exe`) se a pasta `.ven
    copie `data/megasena.db` para uma pasta temporária e rode
    `python run.py db --banco <cópia> sql "SELECT ..."`. Use a cópia porque os comandos `db` regravam o
    arquivo ao abrir, mesmo numa consulta. As visões estão em `src/megasena/db/schema.sql`.
-4. Compare com o que já foi concluído em `docs/ROADMAP-INFERENCIA.md` e diga o que mudou.
+4. Compare com a última rodada em `agente/README.md` e com `docs/ROADMAP-INFERENCIA.md`, e diga o que mudou.
 
 ## Quando o Wendler traz uma ideia de regra
 
 1. Escreva a hipótese **antes** de olhar o resultado: a regra exata e o que se espera ver.
 2. Veja em `src/megasena/core/rules.py` se já existe uma regra igual.
-3. Meça sem mudar o repositório, com um script fora dele que importa `megasena.inferencia.padroes`:
+3. Meça sem mudar o repositório, com um script fora dele que põe a pasta `agente` no `sys.path` e importa `padroes`:
    acrescente a ideia a `CANDIDATAS` (é uma `Candidata` com o filtro) e rode `avaliar_regras`. Assim a
    correção de Holm conta a ideia junto com as outras.
 4. Testou variações (outro limite, outra janela)? Diga quantas. Escolher a melhor depois de ver o
