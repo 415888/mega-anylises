@@ -29,6 +29,7 @@ impressa por `python run.py inferencia hipoteses`.
 | 6 | **Simulador e interface** | IC de Wilson (e exato) no lugar do Wald em todos os motores; `/api/inferencia`; painel "Contra o acaso" na aba Análise | **feito** |
 | 7 | **Bayes com MCMC** | `inferencia bayes` e `/api/bayes`: posteriori Dirichlet de cada dezena (priori fixa exata + hierárquica por MCMC), fator de Bayes honesto × viciado, MCMC de jogos sob as regras com R̂ e tamanho efetivo; bloco "Bayes com MCMC" no cartão "Contra o acaso" | **feito** |
 | 8 | **Fórmula média de Markov** | `inferencia markov` e `/api/markov`: estimativa do concurso n+1 a partir do n (por posição e por matriz 60×60), teste de memória por embaralhamento e validação concurso a concurso; bloco "Fórmula média de Markov" no cartão "Contra o acaso" | **feito** |
+| 9 | **Padrões para decidir** | `inferencia padroes`: 15 características contra o acaso com um p corrigido para todas, e o efeito de cada regra (candidata ou atual) no prêmio; agente `analista-padroes` do Claude Code | **feito** |
 
 ## Etapa 1 — como rodar
 
@@ -354,6 +355,51 @@ o ganho vem de ficar no centro de cada posição, não do concurso anterior
 (diferença −0,002, IC 95% −0,008 a +0,005). Os seis φ têm IC 95% que inclui 0, o
 teste de memória não rejeita o acaso em nenhuma das duas fórmulas (p = 0,35 e
 0,49) e nenhuma acerta mais dezenas que um jogo aleatório.
+
+## Etapa 9 — padrões para decidir
+
+```bash
+python run.py inferencia padroes            # cerca de 25 s
+python run.py inferencia padroes --json     # o que o agente lê
+```
+
+O agente `analista-padroes` (`.claude/agents/analista-padroes.md`) roda esse comando, confere o banco e
+responde com o que decidir, observar e descartar. No Claude Code aberto na pasta do projeto:
+"use o analista-padroes e me diga o que decidir". Ele só lê.
+
+**Os sorteios têm padrão?** Quinze características contra históricos simulados. O p corrigido usa o menor
+p de cada simulação (Westfall-Young). Abaixo de 0,05 é "consistente" se cada metade do histórico também
+mostra o desvio e "investigar" se não; entre 0,05 e 0,10 é "limítrofe".
+
+**A regra muda o prêmio?** Quina e quadra dividem um valor fixo entre os ganhadores. Com a arrecadação e o
+preço da aposta (conhecido desde o concurso 2209), dá para comparar os ganhadores de cada concurso com o
+que haveria se todos jogassem ao acaso. A regra "metade menos procurada" aprende o peso de cada dezena
+pelos ganhadores da quadra e é testada só em concursos posteriores aos do aprendizado.
+
+### Resultado (3.099 concursos; prêmio em 891, do 2209 ao 3099)
+
+* **Sorteios:** nenhuma das 15 características passa da correção. A frequência das dezenas fica no limite
+  (p corrigido 0,06 com 5.000 simulações). Na etapa 2 ela era rejeitada (Holm 0,022) porque a família tinha 8
+  testes; aqui tem 15. O desvio está só na segunda metade do histórico.
+* **Prêmio:** as pessoas procuram as mesmas dezenas (13, 07, 05, 17, 03...) e isso se repete: a nota aprendida
+  no passado tem correlação de 0,83 com a quadra dos concursos seguintes.
+
+| Regra | Corta | Quina, passa ÷ não passa | p Holm | Centavos por real |
+|---|---|---|---|---|
+| Metade menos procurada | 50% | +58% (IC 95% +49% a +67%) | < 0,0001 | +1,5 |
+| No máximo 3 dezenas de 1 a 31 | 37% | +41% (+33% a +50%) | < 0,0001 | +0,7 |
+| Nenhuma dezena seguida | 41% | −9% (−15% a −4%) | 0,018 | −0,2 |
+| Score regional (já existe) | 17% | −11% (−16% a −4%) | 0,015 | −0,2 |
+
+As outras não mostram efeito mensurável. A regra de 12 meses quase nunca reprova um jogo: as duas listas
+juntas cobrem as 60 dezenas e repetem 42 delas.
+
+**Alarme falso.** Trocando os prêmios de concurso ao acaso 200 vezes, alguma regra pareceu mudar o prêmio em
+5 delas (2,5%; o limite é 5%).
+
+**Limites.** A chance de acertar não muda. Os centavos são uma estimativa para quina e quadra; na sena há
+poucos ganhadores para medir. Quina e quadra devolvem hoje cerca de 9 centavos por real, então nem a melhor
+regra torna a aposta lucrativa.
 
 ## Resumo do roadmap
 

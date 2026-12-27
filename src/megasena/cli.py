@@ -954,6 +954,67 @@ def cmd_inferencia_markov(args) -> int:
     return 0
 
 
+def cmd_inferencia_padroes(args) -> int:
+    import json
+
+    from .engine import MegaSenaEngine
+    from .inferencia import carregar_amostra, checar_dados
+    from .inferencia.padroes import resumo_padroes
+
+    if args.b < 99:
+        print("[erro] simulacoes deve ser pelo menos 99", file=sys.stderr)
+        return 1
+    banco = args.banco or config.ARQUIVO_DB
+    amostra = carregar_amostra(banco, de=args.de, ate=args.ate)
+    if not checar_dados(amostra).pronto:
+        print("[erro] a amostra não está pronta; rode `python run.py inferencia dados`.",
+              file=sys.stderr)
+        return 1
+    engine = MegaSenaEngine(caminho_dados=args.dados, backend="python")
+    engine.sincronizar_frequencia(banco)
+    engine.sincronizar_virada(banco)
+    r = resumo_padroes(amostra, banco, engine.ruleset, b=args.b, seed=args.seed)
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+
+    s = r["sorteios"]
+    print(f"\n1. OS SORTEIOS TÊM PADRÃO?  ({s['concursos']} concursos, {s['simulacoes']} históricos simulados)")
+    print(f"  {'característica':<34}{'p':>8}{'p corrigido':>13}   {'veredito':<13}maior desvio")
+    for x in s["padroes"]:
+        d = x["maiores_desvios"][0]
+        print(f"  {x['nome']:<34}{x['p']:>8.4f}{x['p_familia']:>13.4f}   {x['veredito']:<13}"
+              f"{d['valor']}: {d['vezes']} (acaso {d['esperado']:.0f})")
+
+    g = r["regras"]
+    if g is None:
+        print(f"\n2. A REGRA MUDA O PRÊMIO?  Sem dados: só {r['concursos_com_premio']} concursos com preço e rateio.")
+    else:
+        dezenas = lambda ns: " ".join(f"{n:02d}" for n in ns)  # noqa: E731
+        print(f"\n2. A REGRA MUDA O PRÊMIO?  ({g['concursos']} concursos, {g['primeiro']} a {g['ultimo']})")
+        print(f"  mais procuradas pelos apostadores:  {dezenas(g['mais_procuradas'])}")
+        print(f"  menos procuradas:                   {dezenas(g['menos_procuradas'])}")
+        for titulo, chave in (("regras candidatas", "candidatas"), ("regras atuais", "atuais")):
+            print(f"\n  {titulo:<42}{'corta':>7}{'quina':>8}   {'IC 95%':<16}{'p Holm':>8}{'cent./R$':>10}  veredito")
+            for x in g[chave]:
+                e = x["efeito"]
+                faixa = "" if e is None else f"{e['ic95'][0] - 1:+.0%} a {e['ic95'][1] - 1:+.0%}"
+                medida = " " * 45 if e is None else (
+                    f"{e['premio_quina'] - 1:>+8.0%}   {faixa:<16}"
+                    f"{e['p_holm']:>8.4f}{e['centavos_por_real']:>+10.2f}")
+                print(f"  {x['nome']:<42}{x['corta']:>7.1%}{medida}  {x['veredito']}")
+        print("  quina: prêmio nos sorteios que passam na regra contra os que não passam")
+        print("  cent./R$: centavos a mais por real, em quina e quadra, contra um jogo ao acaso")
+
+    print("\n3. PARA DECIDIR")
+    for titulo, chave in (("Decidir", "decidir"), ("Observar", "observar"), ("Descartar", "descartar")):
+        print(f"  {titulo}:")
+        for linha in r["decisoes"][chave] or ["nada"]:
+            print(f"    - {linha}")
+    print("\n  Nenhuma regra muda a chance de acertar: todo jogo tem 1 em 50.063.860.")
+    return 0
+
+
 def cmd_inferencia_hipoteses(args) -> int:
     from .inferencia import HIPOTESES, valores_esperados
 
@@ -1257,6 +1318,16 @@ def construir_parser() -> argparse.ArgumentParser:
     im.add_argument("--seed", type=int, default=42, help="semente (reprodutível)")
     im.add_argument("--json", action="store_true", help="saída em JSON")
     im.set_defaults(func=cmd_inferencia_markov)
+
+    ip = infs.add_parser("padroes", help="etapa 9: varredura de padrões e regras candidatas, para decidir")
+    ip.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    ip.add_argument("--de", type=int, help="primeiro concurso da amostra")
+    ip.add_argument("--ate", type=int, help="último concurso da amostra")
+    ip.add_argument("-b", "--simulacoes", dest="b", type=int, default=2000,
+                    help="históricos honestos simulados (padrão 2000, cerca de 25 s)")
+    ip.add_argument("--seed", type=int, default=42, help="semente (reprodutível)")
+    ip.add_argument("--json", action="store_true", help="saída em JSON")
+    ip.set_defaults(func=cmd_inferencia_padroes)
 
     return p
 
