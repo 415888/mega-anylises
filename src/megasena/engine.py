@@ -7,6 +7,7 @@ interfaces só apresentam o resultado.
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -15,12 +16,18 @@ from typing import Sequence
 from . import config
 from .backends import obter_backend
 from .backends.base import Backend
-from .core.constants import UNIVERSO
+from .core.constants import DEZENAS_POR_JOGO, UNIVERSO
 from .core.historical import SET_MAIS12, SET_MENOS12, build_rank_sets
 from .core.models import Jogo, JogoPontuado, ResultadoBusca, Validacao
+from .core.perfil_comum import no_perfil
 from .core.repository import JogoRepository
 from .core.rules import RULESET_PADRAO, RuleSet, validar
 from .core.scoring import SCORE_PADRAO, ScoreConfig, perfil, score_heuristico
+
+
+# Sorteios até desistir de gerar um jogo. Os pedidos possíveis acham em bem menos;
+# chega ao fim só o que nenhum jogo atende, como 0 ímpares e 0 primos juntos.
+TENTATIVAS_GERAR = 20_000
 
 
 @dataclass
@@ -163,6 +170,30 @@ class MegaSenaEngine:
         regra_bonus: bool = False,
     ) -> Validacao:
         return validar(nums, self.regras(impares, regra_opcional, primos, regra_bonus))
+
+    def gerar(
+        self,
+        impares: int | None = None,
+        regra_opcional: str | None = None,
+        primos: int | None = None,
+        regra_bonus: bool = False,
+        rng: random.Random | None = None,
+    ) -> list[int]:
+        """Seis dezenas ao acaso entre os jogos que passam nas regras e no perfil comum.
+
+        Sorteia como a Caixa e descarta o que não serve, então todos os jogos
+        aceitos têm a mesma chance de sair. Pelas pétreas e pelo perfil passam
+        cerca de 8 em cada 10 sorteios.
+        """
+        rng = rng or random.SystemRandom()
+        rs = self.regras(impares, regra_opcional, primos, regra_bonus)
+        if regra_bonus and not rs.virada:
+            raise ValueError("todas as dezenas já saíram na Virada: a regra bônus não se aplica")
+        for _ in range(TENTATIVAS_GERAR):
+            nums = sorted(rng.sample(UNIVERSO, DEZENAS_POR_JOGO))
+            if no_perfil(nums, rs.virada) and validar(nums, rs).ok:
+                return nums
+        raise ValueError("não achei um jogo que passe nas regras; tente de novo ou mude a regra opcional")
 
     def pontuar(self, nums: Sequence[int], score_regional: float) -> float:
         return score_heuristico(nums, score_regional, self.ruleset, self.score_cfg)

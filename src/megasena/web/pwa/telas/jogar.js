@@ -2,6 +2,7 @@
 import { motor, getMemo, ultimoResultado } from '../motor.js';
 import { salvos, soltos } from '../local.js';
 import { doLink } from '../link-cartela.js';
+import { lerPerfil, blocoPerfil, podeSalvar } from '../perfil.js';
 import { e, pad, fmt, reais, reaisCurto, dataBR, tipo, nomeTipo, bola, bolas, avisar, carregando, compartilhar, PRIMOS } from '../util.js';
 
 export const titulo = 'Jogar';
@@ -12,6 +13,7 @@ let matriz = null;      // flags por dezena (virada, top10, bot10)
 let ultimo = null;      // último concurso (com rateio)
 let alerta = { completos: [], parciais: [], restritas: [], bloqueadas: [] };
 let validacao = null;   // resposta do /api/validate para o jogo atual
+let perfil = null;      // { chave, dados }: resposta do /api/perfil para as 6 dezenas marcadas
 let pedidoAlerta = 0;
 let tmAlerta;
 
@@ -20,22 +22,6 @@ const aleatorio = (k) => {
   while (s.size < k) s.add(1 + Math.floor(Math.random() * 60));
   return [...s].sort((a, b) => a - b);
 };
-
-/** Seis dezenas ao acaso. Com a regra bônus: uma inédita da Virada e outras 5 que passem nas demais regras. */
-async function gerarJogo() {
-  if (!ctx.regraBonus) return aleatorio(6);
-  if (!matriz) avisar('Lendo as dezenas inéditas da Virada…');
-  const flags = (await getMemo('/api/matriz')).dezenas;
-  const sorteia = (lista, k) => lista.map((d) => [Math.random(), d.n])
-    .sort((a, b) => a[0] - b[0]).slice(0, k).map((x) => x[1]);
-  if (!flags.some((d) => d.virada)) throw new Error('Todas as dezenas já saíram na Virada: a regra bônus não se aplica.');
-  // as regras fixas aprovam cerca de 9 em cada 10 sorteios
-  for (let i = 0; i < 40; i++) {
-    const dezenas = [...sorteia(flags.filter((d) => d.virada), 1), ...sorteia(flags.filter((d) => !d.virada), 5)].sort((a, b) => a - b);
-    if ((await motor.post('/api/validate', { dezenas, regra_bonus: true })).ok) return dezenas;
-  }
-  throw new Error('Não achei um jogo que passe nas regras. Tente de novo.');
-}
 
 export async function render(el, app) {
   ctx = app; main = el;
@@ -77,6 +63,7 @@ function abrirLink() {
 /** Chegou resultado novo: refaz o que depende do último concurso, sem mexer na seleção. */
 export function atualizar() {
   if (!document.getElementById('proximo')) return;
+  perfil = null;   // depois de uma Virada, muda quem é inédita
   carregarBase();
   atualizarAlerta();
 }
@@ -193,6 +180,7 @@ function desenharJogo() {
       }).join('')}
       ${alerta.parciais.length > 3 ? `<p class="sub" style="font-size:12px">e mais ${alerta.parciais.length - 3} concursos.</p>` : ''}</div>`;
   }
+  if (sel.length === 6 && perfil?.chave === sel.join()) html += blocoPerfil(perfil.dados);
   if (validacao) html += blocoValidacao(validacao);
   html += `<label class="check"><input type="checkbox" id="bonus" ${ctx.regraBonus ? 'checked' : ''}>
       <span>Regra bônus <span class="sub">· exatamente 1 dezena inédita da Virada (★)</span></span></label>
@@ -305,6 +293,7 @@ function atualizarAlerta() {
     return;
   }
   const meu = ++pedidoAlerta;
+  if (sel.length === 6) carregarPerfil(sel);
   tmAlerta = setTimeout(async () => {
     try {
       const r = await motor.post('/api/ja-sorteado', { dezenas: sel });
@@ -314,6 +303,34 @@ function atualizarAlerta() {
       desenharCartela();
     } catch { /* sem alerta se o motor ainda não estiver pronto */ }
   }, 120);
+}
+
+async function carregarPerfil(sel) {
+  const chave = sel.join();
+  if (perfil?.chave === chave) return;
+  try {
+    const dados = await lerPerfil([sel]);
+    if (ctx.sel.join() !== chave) return;
+    perfil = { chave, dados };
+    desenharJogo();
+  } catch { /* o jogo aparece sem o perfil se o motor não abrir */ }
+}
+
+/** O app escolhe: 6 dezenas ao acaso que passam nas regras e no perfil comum. */
+async function gerar(botao) {
+  const antes = ctx.sel.join();
+  botao.disabled = true;
+  botao.textContent = motor.estado().pronto ? 'Gerando…' : 'Esperando o motor…';
+  try {
+    const { dezenas } = await motor.post('/api/gerar', { regra_bonus: ctx.regraBonus });
+    // a pessoa mexeu na cartela ou foi para outra tela enquanto o motor abria
+    if (ctx.sel.join() !== antes || !document.getElementById('seu-jogo')) return;
+    mudarSel(dezenas);
+    soltos.adicionar(dezenas, 'gerar');
+  } catch (err) {
+    avisar(err.message);
+    desenharJogo();
+  }
 }
 
 async function clique(ev) {
@@ -334,13 +351,7 @@ async function clique(ev) {
     return;
   }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
-  if (acao === 'gerar') {
-    try {
-      const j = await gerarJogo();
-      if (!main.isConnected) return;
-      mudarSel(j); soltos.adicionar(j, 'gerar');
-    } catch (err) { avisar(err.message); }
-  }
+  if (acao === 'gerar') await gerar(ev.target.closest('[data-acao]'));
   else if (acao === 'sugerir') mudarSel(aleatorio(15));
   else if (acao === 'limpar') mudarSel([]);
   else if (acao === 'validar') await validar();
@@ -358,7 +369,10 @@ async function validar() {
   botao.textContent = motor.estado().pronto ? 'Validando…' : 'Esperando o motor…';
   try {
     const v = await motor.post('/api/validate', { dezenas: sel, regra_bonus: ctx.regraBonus });
-    if (v.ok) {
+    if (v.ok && !(await podeSalvar(sel))) {
+      v.nota = 'Você preferiu não salvar.';
+      soltos.adicionar(sel, 'jogar');
+    } else if (v.ok) {
       try {
         v.guardado = salvos.salvar(sel, undefined, 'jogar').nome;
       } catch (err) {

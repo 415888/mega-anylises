@@ -53,7 +53,7 @@ Seis abas, todas ligadas ao mesmo motor:
 
 | Aba | O que faz |
 |---|---|
-| **Jogar** | matriz 6×10 clicável, validação de um jogo com o motivo exato da reprovação, probabilidades exatas e alerta de jogo já sorteado (a sequência pisca na cartela e mostra concurso, data e ano; numa quadra já sorteada só uma das duas dezenas que faltam pode entrar, com a frequência delas no mês e no ano) |
+| **Jogar** | matriz 6×10 clicável, validação de um jogo com o motivo exato da reprovação, probabilidades exatas e alerta de jogo já sorteado (a sequência pisca na cartela e mostra concurso, data e ano; numa quadra já sorteada só uma das duas dezenas que faltam pode entrar, com a frequência delas no mês e no ano). O **perfil do jogo** mostra quantas faixas de dez, primos e inéditas da Virada ele tem e em quantos sorteios isso acontece; **Sortear 6** só tira jogos que passam nas regras marcadas e no perfil comum (3 a 5 faixas, até 3 primos, até 2 inéditas: 90 em cada 100 sorteios), e salvar um jogo fora dele pede confirmação. O perfil não muda a chance de ganhar |
 | **Buscar** | enumeração de combinações, Monte Carlo e diagnóstico de conjunto travado; com a caixa **Regra bônus**, só vale jogo com exatamente uma dezena inédita da Mega da Virada |
 | **Análise** | dezenas que nunca saíram na Mega da Virada, testes de hipótese, gráfico de frequências, extremos e padrões |
 | **Roleta** | Roleta Qmaternion: os cartões X1..X6 como polígonos sobrepostos na ordem que você escolher, girando como roleta (a soma dos pesos sob o ponteiro é a dezena), adivinhador do número pensado, sorteio de jogo e Monte Carlo que mostra quando a roleta é honesta |

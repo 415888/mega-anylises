@@ -172,3 +172,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .premio{margin:0;font-size:13px;font-weight:700;color:var(--verde)}
 .estat p{overflow-wrap:anywhere}
 .estat p.longo{font-size:12px}
+
+/* perfil do jogo e a pergunta antes de salvar */
+.perfil{border:1.5px solid var(--borda);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.perfil.fora{background:#FFF8E6;border-color:#E8C46A}
+.perfil .linha{margin:0;font-size:14px}
+.perfil .lv{align-items:flex-start}
+.perfil .lv>*{display:flex;flex-direction:column}
+.perfil .lv b{text-align:right}
+.perfil small{font:400 12px Inter,sans-serif;color:var(--sub)}
+.pergunta{border:0;border-radius:20px;padding:20px;width:min(420px,calc(100vw - 32px));color:var(--texto);background:#fff}
+.pergunta::backdrop{background:rgba(11,58,44,.55)}
+.pergunta form{display:flex;flex-direction:column;gap:12px}
+.pergunta ul{margin:0;padding-left:18px;font-size:14px;line-height:20px}

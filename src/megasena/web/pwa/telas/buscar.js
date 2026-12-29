@@ -1,6 +1,7 @@
 // Aba Buscar: conjunto vindo da cartela, regras, enumeração, diagnóstico e Monte Carlo.
 import { motor, getMemo } from '../motor.js';
 import { salvos, soltos } from '../local.js';
+import { podeSalvar } from '../perfil.js';
 import { e, pad, fmt, pct, bola, avisar, carregando, lerDezenas } from '../util.js';
 
 export const titulo = 'Buscar';
@@ -157,8 +158,10 @@ async function clique(ev) {
   }
   const sv = ev.target.closest('[data-salvar]');
   if (sv) {
+    const dezenas = sv.dataset.salvar.split(',').map(Number);
+    if (!(await podeSalvar(dezenas))) return;
     try {
-      const col = salvos.salvar(sv.dataset.salvar.split(',').map(Number), undefined, 'buscar');
+      const col = salvos.salvar(dezenas, undefined, 'buscar');
       avisar(`Salvo em ${col.nome}.`);
       sv.setAttribute('aria-pressed', 'true');
       sv.style.background = 'var(--lima)';
