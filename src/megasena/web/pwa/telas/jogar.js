@@ -236,7 +236,7 @@ function desenharCartela() {
       <button type="button" class="chip" data-acao="limpar">Limpar</button></div>
     <div class="cartela">
       <div class="cels" role="group" aria-label="Dezenas de 1 a 60">${cels.join('')}</div>
-      <i class="eixo v" aria-hidden="true"></i><i class="eixo h" aria-hidden="true"></i><i class="ret" aria-hidden="true"></i>
+      <i class="eixo v" aria-hidden="true"></i><i class="eixo h" aria-hidden="true"></i><i class="ret" aria-hidden="true"></i><i class="ret centro" aria-hidden="true"></i>
     </div>
     <div class="grade4" style="padding:0 6px">${est.map(([k, v]) => `<div class="estat"><p>${v}</p><small>${e(k)}</small></div>`).join('')}</div>
     <div class="legenda" style="padding:0 6px">

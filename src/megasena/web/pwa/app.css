@@ -107,9 +107,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .eixo{position:absolute;background:#1A1915;pointer-events:none;z-index:2}
 .eixo.v{top:4px;bottom:4px;width:2px;left:calc(6px + (100% - 12px - 36px) / 2 + 18px - 1px)}
 .eixo.h{left:4px;right:4px;height:2px;top:calc(6px + 38px * 3 + 4px * 2 + 2px - 1px)}
-.ret{position:absolute;pointer-events:none;z-index:2;border:2px solid #1A1915;
-  top:calc(6px + 38px + 2px - 2px);height:calc(38px * 4 + 4px * 3 + 4px);
-  left:calc(6px + (100% - 12px - 36px) / 10 + 2px - 2px);width:calc((100% - 12px - 36px) * .8 + 28px + 4px)}
+/* retângulos no meio do vão entre as fichas: --p = fichas puladas até a borda, --l x --c = linhas x colunas dentro */
+.ret{--p:1;--l:4;--c:8;--w:calc((100% - 12px - 36px) / 10);
+  position:absolute;pointer-events:none;z-index:2;border:2px solid #1A1915;
+  top:calc(6px + 42px * var(--p) - 3px);height:calc(42px * var(--l) + 2px);
+  left:calc(6px + (var(--w) + 4px) * var(--p) - 3px);width:calc((var(--w) + 4px) * var(--c) + 2px)}
+.ret.centro{--p:2;--l:2;--c:6}
 .legenda{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--sub)}
 .legenda span{display:flex;align-items:center;gap:5px}
 .legenda i{width:11px;height:11px;border-radius:3px;display:inline-block}

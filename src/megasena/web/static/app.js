@@ -136,7 +136,8 @@ async function montarMatriz() {
   }).join('');
 
   // traços da grade: eixos entre 5|6 e 30|31, retângulo da submatriz 4x8
-  const tracos = ['vertical', 'horizontal', 'sub']
+  // e, dentro dele, o retângulo central 2x6 (23 a 28 e 33 a 38)
+  const tracos = ['vertical', 'horizontal', 'sub', 'centro']
     .map(t => `<i class="traco traco-${t}" aria-hidden="true"></i>`).join('');
 
   $('#matriz').innerHTML = fichas + tracos;
