@@ -5,7 +5,7 @@ import { planilha } from '../copia-ano.js';
 import { nomeDe } from './admin-competicao.js';
 import { fmt, avisar, baixar, carregando } from '../util.js';
 
-const PALAVRA = 'RESETAR';
+const PALAVRA = 'Reset';
 let main, voltar, usuarios;
 
 export async function abrirResetar(el, aoVoltar) {
@@ -17,7 +17,7 @@ export async function abrirResetar(el, aoVoltar) {
   try { ({ usuarios } = await painel.usuarios()); } catch (err) { falhou(err); if (err.status !== 401) voltar(); return; }
   const soma = (estado) => usuarios.filter((u) => u.estado === estado).reduce((s, u) => s + u.salvos + u.caderno, 0);
   const aceitos = soma('aceito'), esperando = soma('pendente');
-  main.innerHTML = `<section class="card"><div class="linha"><h2 class="h2">Resetar para um novo ano</h2><button type="button" class="chip" data-acao="voltar">Voltar</button></div>
+  main.innerHTML = `<section class="card"><div class="linha"><h2 class="h2">Reset</h2><button type="button" class="chip" data-acao="voltar">Voltar</button></div>
       <p class="sub">Zera os jogos de todos no painel: mais escolhidas, jogos repetidos e competição recomeçam vazios. Não tem volta.
         Faça depois de conferir a Mega da Virada.</p>
       <p class="sub"><b>Continuam:</b> os aparelhos aceitos, os nomes, os apelidos e os sorteios da Caixa. No celular de cada pessoa nada é apagado.</p>
@@ -25,8 +25,8 @@ export async function abrirResetar(el, aoVoltar) {
       <div><p class="l">1. Guarde uma cópia</p>
         <button type="button" class="btn largo" data-acao="copia">Baixar planilha com ${fmt(aceitos)} ${aceitos === 1 ? 'registro' : 'registros'}</button></div>
       <form style="display:flex;flex-direction:column;gap:12px"><div><label class="l" for="palavra">2. Digite ${PALAVRA} para confirmar</label>
-        <input id="palavra" name="palavra" autocomplete="off" autocapitalize="characters" spellcheck="false" required disabled></div>
-        <button type="submit" class="btn largo" disabled>Resetar os jogos de todos</button></form></section>`;
+        <input id="palavra" name="palavra" autocomplete="off" spellcheck="false" required disabled></div>
+        <button type="submit" class="btn largo" disabled>Reset</button></form></section>`;
   window.scrollTo(0, 0);
 }
 
@@ -52,12 +52,12 @@ async function clique(ev) {
 
 async function resetar(ev) {
   ev.preventDefault();
-  const palavra = document.getElementById('palavra').value.trim().toUpperCase();
-  if (palavra !== PALAVRA) { avisar(`Digite ${PALAVRA} para confirmar.`); return; }
+  const palavra = document.getElementById('palavra').value.trim();
+  if (palavra.toLowerCase() !== PALAVRA.toLowerCase()) { avisar(`Digite ${PALAVRA} para confirmar.`); return; }
   const b = ev.target.querySelector('[type="submit"]');
   b.disabled = true;
   try {
-    const { jogos } = await painel.resetar(palavra);
+    const { jogos } = await painel.resetar(PALAVRA);
     avisar(`Pronto: ${fmt(jogos)} ${jogos === 1 ? 'registro zerado' : 'registros zerados'}.`, 5000);
     voltar();
   } catch (err) { b.disabled = false; falhou(err); }

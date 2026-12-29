@@ -12,7 +12,7 @@ const DIA = 86_400_000;
 const PAINEL = 30 * 60_000;            // o painel do administrador fecha sozinho
 const MAX_CORPO = 1_500_000;           // o SQLite do Durable Object aceita até 2 MB por linha
 export const MIN_CODIGO_ADMIN = 24;
-export const PALAVRA_RESETAR = 'RESETAR';
+export const PALAVRA_RESETAR = 'Reset';
 export const MIN_PESSOAS = 20;         // com menos gente, um total poderia apontar para alguém
 
 // As tabelas "conta" e "sessao", da versão com login, podem existir no banco publicado. Nada as lê.

@@ -86,7 +86,7 @@ async function lista() {
       <section class="card"><div><h2 class="h2">Todos os usuários juntos</h2><p class="sub">Só você vê esta página.</p></div>
         <button type="button" class="btn" data-acao="competicao">Competição: quem acertou mais</button>
         <button type="button" class="btn o" data-acao="score">Escolher combinações por score</button>
-        <button type="button" class="btn o" data-acao="resetar">Resetar para um novo ano</button>
+        <button type="button" class="btn o" data-acao="resetar">Reset</button>
         <button type="button" class="btn o" data-acao="fechar">Fechar o painel</button>
         <div class="grade3"><div class="estat"><p>${fmt(usuarios.length)}</p><small>aparelhos</small></div>
           <div class="estat"><p>${fmt(x.jogos)}</p><small>jogos</small></div>

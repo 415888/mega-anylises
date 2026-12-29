@@ -101,13 +101,13 @@ saber quem é quem.
 - **Empate.** Mesmo acerto, mesma posição. Como quem tem mais jogos tende a acertar mais, a tela mostra a
   chance de jogos ao acaso chegarem ao mesmo acerto. É sorte, não previsão.
 
-## Resetar para um novo ano
+## Reset
 
-No painel, **Resetar para um novo ano** zera os jogos de todos: as mais escolhidas, os repetidos, a
+No painel, **Reset** zera os jogos de todos: as mais escolhidas, os repetidos, a
 competição e os totais recomeçam vazios. Faça depois de conferir a Mega da Virada.
 
 - **Cópia antes.** O botão só libera depois de baixar a planilha (`.csv`) com os jogos dos aparelhos aceitos.
-  Depois é preciso digitar `RESETAR`. O reset não tem volta, e a planilha não é importada de novo no painel.
+  Depois é preciso digitar `Reset`. O reset não tem volta, e a planilha não é importada de novo no painel.
 - **O que continua.** Os aparelhos aceitos, os recusados, os nomes, os apelidos e o autenticador.
 - **Quem está esperando** também tem os jogos zerados, e eles não vão na planilha: aceite antes, se quiser guardá-los.
 - **No celular de cada pessoa nada é apagado.** O app reenvia tudo o que tem, e o banco reconhece e ignora os

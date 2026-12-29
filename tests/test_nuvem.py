@@ -332,16 +332,16 @@ await a('PUT', 'jogos', { dados: velho(), nome: 'Ana' }); await b('PUT', 'jogos'
 await abrirPainel(dono);
 await dono('POST', 'admin/aceite', { numero: 1, aceito: true });
 await dono('POST', 'admin/apelido', { numero: 1, nome: 'Tia' });
-s.recusas = [(await a('POST', 'admin/resetar', { confirmar: 'RESETAR' })).status, (await dono('POST', 'admin/resetar', {})).status];
+s.recusas = [(await a('POST', 'admin/resetar', { confirmar: 'Reset' })).status, (await dono('POST', 'admin/resetar', {})).status];
 const jogos = async () => (await dono('GET', 'admin/cruzado')).jogos;
 s.antes = await jogos();
-s.r = await dono('POST', 'admin/resetar', { confirmar: 'RESETAR' });
+s.r = await dono('POST', 'admin/resetar', { confirmar: 'Reset' });
 s.zerou = [await jogos(), (await dono('GET', 'admin/competicao?concurso=3100')).ranking.length];
 s.gente = (await dono('GET', 'admin/usuarios')).usuarios.map((u) => [u.numero, u.estado, u.nome, u.apelido, u.salvos + u.caderno]).sort();
 s.reenviar = (await a('GET', 'estado')).reenviar;
 // O app manda tudo de novo, com um prêmio anotado depois no jogo antigo: continua zerado.
 await a('PUT', 'jogos', { dados: velho([nota(B, 3100, 50)]) }); s.reenvio = await jogos();
-s.deNovo = (await dono('POST', 'admin/resetar', { confirmar: 'RESETAR' })).jogos;
+s.deNovo = (await dono('POST', 'admin/resetar', { confirmar: 'Reset' })).jogos;
 await a('PUT', 'jogos', { dados: velho() }); s.doisResets = await jogos();
 // Jogo novo e anotação antiga trocada para outro concurso contam, com a hora de agora.
 agora += 1000;
