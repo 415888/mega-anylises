@@ -3,6 +3,7 @@ import { motor } from '../motor.js';
 import { envio } from '../envio.js';
 import { MIN_JOGOS, SUGESTAO, candidatos, escolhidos } from '../gosto.js';
 import { tudo, salvos, soltos, exportarTudo, importarTudo } from '../local.js';
+import { lerPerfil, podeSalvar } from '../perfil.js';
 import { e, bola, avisar, baixar, escolherArquivo, dataBR, fmt } from '../util.js';
 
 export const titulo = 'Salvos';
@@ -148,7 +149,7 @@ async function analisarSalvos() {
   }
 }
 
-/** O primeiro candidato que passa nas regras do app. */
+/** O primeiro candidato que passa nas regras do app e fica no perfil comum. */
 async function sugerir(b) {
   const meus = escolhidos(tudo());
   if (meus.length < MIN_JOGOS) { avisar(`Salve ou anote pelo menos ${MIN_JOGOS} jogos seus para o app aprender o seu gosto.`, 5000); return; }
@@ -156,7 +157,9 @@ async function sugerir(b) {
   try {
     const faixas = await envio.popularidade();
     let achou = null;
-    for (const d of candidatos(meus, faixas).slice(0, 60)) {
+    const lista = candidatos(meus, faixas).slice(0, 100);
+    const perfis = lista.length ? (await lerPerfil(lista)).jogos : [];
+    for (const d of lista.filter((_, i) => perfis[i].dentro)) {
       if (!salvos.contem(d) && (await motor.post('/api/validate', { dezenas: d })).ok) { achou = d; break; }
     }
     if (achou) sugestao = { dezenas: achou, comTotais: !!faixas }; else avisar('Não achei um jogo que passe nas regras. Tente de novo.');
@@ -170,7 +173,9 @@ async function clique(ev) {
   if (col) { colAtual = col.dataset.col; marcados = null; desenhar(); return; }
   const g = t.closest('[data-guardar]');
   if (g) {
-    try { avisar(`Salvo em ${salvos.salvar(g.dataset.guardar.split(',').map(Number), colAtual, 'sessão').nome}.`); } catch (err) { avisar(err.message); }
+    const dezenas = g.dataset.guardar.split(',').map(Number);
+    if (!(await podeSalvar(dezenas))) return;
+    try { avisar(`Salvo em ${salvos.salvar(dezenas, colAtual, 'sessão').nome}.`); } catch (err) { avisar(err.message); }
     desenhar();
     return;
   }

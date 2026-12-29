@@ -206,6 +206,7 @@ vez que abrir com internet.
 | `src/megasena/web/pwa/motor.js` | escolhe servidor ou aparelho; as telas só falam com ele |
 | `src/megasena/web/pwa/motor-worker.js` | Pyodide + ponte ASGI para o `criar_app()` |
 | `src/megasena/web/pwa/kernel-wasi.js` | executa o kernel C++ em WebAssembly, no celular e no `/mcp` |
+| `src/megasena/web/pwa/perfil.js` | perfil do jogo (faixas, primos, inéditas) e a pergunta antes de salvar um fora do comum |
 | `src/megasena/web/pwa/link-cartela.js` | link que abre a cartela marcada (`#/jogar?d=…`) |
 | `src/megasena/web/pwa/local.js` | Caderno, Salvos e backups no aparelho |
 | `src/megasena/web/pwa/sw.js` | cache para abrir sem internet |

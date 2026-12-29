@@ -34,6 +34,7 @@ from ..core.importers import (
     listar_planilhas,
 )
 from ..core.models import ResultadoBusca
+from ..core.perfil_comum import avaliar as avaliar_perfil, chance_do_perfil
 from ..core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
 from ..engine import MegaSenaEngine
 from .. import roleta
@@ -148,6 +149,17 @@ class Dezenas(BaseModel):
         if any(n < N_MIN or n > N_MAX for n in v):
             raise ValueError(f"dezenas fora de {N_MIN}..{N_MAX}")
         return sorted(v)
+
+
+class PedidoPerfil(BaseModel):
+    jogos: list[Dezenas] = Field(min_length=1, max_length=100)
+
+
+class PedidoGerar(BaseModel):
+    regra_opcional: RegraOpcional | None = None
+    impares: int | None = Field(default=None, ge=0, le=3)
+    primos: int | None = Field(default=None, ge=0, le=3)
+    regra_bonus: bool = False
 
 
 class PedidoPool(BaseModel):
@@ -468,6 +480,22 @@ def criar_app(
             if not cfg.publico:   # no app público os Salvos ficam no aparelho
                 saida["salvo"] = motor.repo.contem(pedido.dezenas)
         return saida
+
+    @app.post("/api/perfil")
+    def perfil_comum(pedido: PedidoPerfil) -> dict[str, Any]:
+        """Quanto cada jogo se parece com um sorteio qualquer. Só informa: não reprova."""
+        virada = motor.ruleset.virada
+        return {
+            "chance": chance_do_perfil(virada),
+            "jogos": [avaliar_perfil(j.dezenas, virada) for j in pedido.jogos],
+        }
+
+    @app.post("/api/gerar")
+    def gerar(pedido: PedidoGerar) -> dict[str, Any]:
+        """Seis dezenas ao acaso que passam nas regras e no perfil comum."""
+        return {"dezenas": _regras_ou_422(
+            motor.gerar, pedido.impares, pedido.regra_opcional, pedido.primos, pedido.regra_bonus
+        )}
 
     @app.post("/api/combine")
     def combinar(pedido: PedidoPool) -> dict[str, Any]:

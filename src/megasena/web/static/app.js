@@ -20,6 +20,7 @@ const estado = {
   status: null,
   ultimoConcurso: null,  // { numero, data, dezenas: Set } do banco SQL
   pedidoJaSorteado: 0,   // descarta respostas de seleções antigas
+  pedidoPerfil: 0,
   bloqueadas: new Map(), // dezena -> concurso que ela fecharia (sena repetida)
   ocupado: false,
 };
@@ -233,6 +234,7 @@ function renderSelecao() {
 
   if (nums.length !== 6) $('#res-validacao').innerHTML = '';
   verificarJaSorteado(nums);
+  mostrarPerfil(nums);
 }
 
 /* ======================================================= JÁ SORTEADO? */
@@ -395,27 +397,64 @@ function binomial(n, k) {
 }
 
 /* ============================================================== VALIDAÇÃO */
-/* Regra bônus: uma dezena inédita da Virada e outras 5 que passem nas demais regras. */
-async function sortearComBonus() {
-  const ineditas = estado.matriz.filter(d => d.virada).map(d => d.n);
-  const outras = estado.matriz.filter(d => !d.virada).map(d => d.n);
-  if (!ineditas.length) { torrada('Todas as dezenas já saíram na Virada: a regra bônus não se aplica.', 'erro'); return; }
-  const tira = (lista, k) => lista.map(n => [Math.random(), n]).sort((a, b) => a[0] - b[0]).slice(0, k).map(x => x[1]);
-  const p = paramsRegras();
-  const achado = await comCarregamento($('#b-aleatorio'), async () => {
-    for (let s = 0, pedidos = 0; s < 20000 && pedidos < 60; s++) {
-      const dezenas = [...tira(ineditas, 1), ...tira(outras, 5)];
-      // a regra 10 aprova poucos sorteios: confere aqui antes de perguntar ao motor
-      if (p.impares !== undefined && dezenas.filter(n => n % 2).length !== p.impares) continue;
-      if (p.primos !== undefined && dezenas.filter(n => estado.matriz[n - 1].primo).length !== p.primos) continue;
-      pedidos++;
-      if ((await post('/validate', { dezenas, ...p })).ok) return dezenas;
-    }
-    throw new Error('Não achei um jogo que passe nas regras. Tente de novo ou mude a regra opcional.');
-  });
-  if (!achado) return;
-  estado.selecionadas = new Set(achado);
+/* O app escolhe: 6 dezenas ao acaso que passam nas regras marcadas e no perfil comum. */
+async function sortearSeis() {
+  const r = await comCarregamento($('#b-aleatorio'), () => post('/gerar', paramsRegras()));
+  if (!r) return;
+  estado.selecionadas = new Set(r.dezenas);
   renderSelecao();
+}
+
+/* ------------------------------------------------------------ perfil comum */
+// A conta é do motor (/api/perfil): quanto o jogo se parece com um sorteio qualquer.
+const lerPerfil = jogos => post('/perfil', { jogos: jogos.map(dezenas => ({ dezenas })) });
+const fmtFrequencia = p => (p < 0.0001 ? 'menos de 0,01%' : fmtPct(p, p < 0.01 ? 2 : 1));
+
+async function mostrarPerfil(nums) {
+  const alvo = $('#perfil-jogo');
+  const pedido = ++estado.pedidoPerfil;
+  if (nums.length !== 6) { alvo.innerHTML = ''; return; }
+  const r = await lerPerfil([nums]).catch(() => null);
+  if (pedido !== estado.pedidoPerfil) return;   // a seleção mudou no meio
+  if (!r) { alvo.innerHTML = ''; return; }
+  const [jogo] = r.jogos;
+  alvo.innerHTML = `
+    <div class="perfil-topo"><h3 class="secao-titulo">Perfil do jogo</h3>
+      <span class="selo ${jogo.dentro ? 'ok' : 'fora'}">${jogo.dentro ? 'comum' : 'fora do comum'}</span></div>
+    <div class="metricas">${jogo.itens.map(i => `
+      <div class="metrica ${i.dentro ? '' : 'alerta'}"><div class="rotulo">${escapar(i.nome)}</div>
+        <div class="valor">${i.qtd}</div>
+        <div class="nota">${fmtFrequencia(i.chance)} dos sorteios<br>o comum é ${escapar(i.comum)}</div></div>`).join('')}
+    </div>
+    <p class="dica">${fmtDec(r.chance * 100, 0)} em cada 100 sorteios ficam no perfil comum. Estar nele não aumenta a chance de ganhar.</p>`;
+}
+
+/* Pergunta "Tem certeza?" quando algum jogo foge do perfil comum. Devolve true para salvar. */
+async function podeSalvar(jogos) {
+  const { jogos: perfis } = await lerPerfil(jogos);
+  const fora = perfis.map((p, i) => ({ ...p, dezenas: jogos[i] })).filter(p => !p.dentro);
+  if (!fora.length) return true;
+
+  const caixa = document.createElement('dialog');
+  caixa.className = 'pergunta';
+  caixa.setAttribute('aria-labelledby', 'pergunta-t');
+  const motivos = fora.length === 1 && jogos.length === 1
+    ? `<p><b>${fora[0].dezenas.map(dd).join(' ')}</b> foge do perfil comum dos sorteios:</p>
+       <ul>${fora[0].itens.filter(i => !i.dentro).map(i =>
+    `<li><b>${escapar(i.nome)}: ${i.qtd}.</b> O comum é ${escapar(i.comum)}; ${i.qtd} sai em ${fmtFrequencia(i.chance)} dos sorteios.</li>`).join('')}</ul>`
+    : `<p>${fora.length} de ${jogos.length} jogos ${fora.length === 1 ? 'foge' : 'fogem'} do perfil comum dos sorteios:</p>
+       <ul>${fora.slice(0, 5).map(p => `<li><b>${p.dezenas.map(dd).join(' ')}</b></li>`).join('')}${fora.length > 5 ? `<li>e mais ${fora.length - 5}</li>` : ''}</ul>`;
+  caixa.innerHTML = `<form method="dialog">
+    <h2 class="cartao-titulo" id="pergunta-t">Tem certeza em salvar ${jogos.length === 1 ? 'o jogo' : 'os jogos'}?</h2>
+    ${motivos}
+    <p class="dica">A chance de ganhar é a mesma de qualquer outro jogo.</p>
+    <div class="linha-botoes"><button class="botao botao-neutro" value="nao">Voltar</button>
+      <button class="botao botao-verde" value="sim">Salvar assim</button></div></form>`;
+  document.body.appendChild(caixa);
+  return new Promise(resolve => {
+    caixa.addEventListener('close', () => { caixa.remove(); resolve(caixa.returnValue === 'sim'); }, { once: true });
+    caixa.showModal();
+  });
 }
 
 async function validarJogo() {
@@ -444,7 +483,8 @@ async function validarJogo() {
 
 async function salvarJogoAtual() {
   const dezenas = [...estado.selecionadas].sort((a, b) => a - b);
-  const r = await comCarregamento($('#b-salvar-jogo'), () => post('/jogos', { jogos: [dezenas], origem: 'web' }));
+  const r = await comCarregamento($('#b-salvar-jogo'), async () =>
+    (await podeSalvar([dezenas])) && post('/jogos', { jogos: [dezenas], origem: 'web' }));
   if (!r) return;
 
   if (r.salvos) {
@@ -695,9 +735,9 @@ function ligarBotoesSalvar(jogos) {
   $$('[data-salvar]').forEach(botao => {
     botao.addEventListener('click', async () => {
       const dezenas = botao.dataset.salvar.split(',').map(Number);
-      const r = await post('/jogos', { jogos: [dezenas], origem: 'web-busca' }).catch(e => {
-        torrada(e.message, 'erro'); return null;
-      });
+      const r = await podeSalvar([dezenas])
+        .then(sim => sim && post('/jogos', { jogos: [dezenas], origem: 'web-busca' }))
+        .catch(e => { torrada(e.message, 'erro'); return null; });
       if (!r) return;
       if (r.salvos) {
         botao.outerHTML = '<span class="selo ok">salvo</span>';
@@ -712,7 +752,9 @@ function ligarBotoesSalvar(jogos) {
   const todos = $('#b-salvar-todos');
   if (todos) {
     todos.addEventListener('click', () => comCarregamento(todos, async () => {
-      const r = await post('/jogos', { jogos: jogos.map(j => j.numeros), origem: 'web-lote' });
+      const lista = jogos.map(j => j.numeros);
+      if (!(await podeSalvar(lista))) return;
+      const r = await post('/jogos', { jogos: lista, origem: 'web-lote' });
       torrada(`${r.salvos} novo(s) salvo(s); ${r.recusados.length} já existiam. Total: ${r.total}.`);
       carregarSalvos(); carregarStatus();
       if (estado.ultimaBusca) {
@@ -1896,13 +1938,7 @@ function ligarEventos() {
     $('#res-validacao').innerHTML = '';   // o jogo foi validado com a outra regra
   }));
 
-  $('#b-aleatorio').addEventListener('click', () => {
-    if (estado.regraBonus) { sortearComBonus(); return; }
-    const nums = new Set();
-    while (nums.size < 6) nums.add(1 + Math.floor(Math.random() * 60));
-    estado.selecionadas = nums;
-    renderSelecao();
-  });
+  $('#b-aleatorio').addEventListener('click', sortearSeis);
 
   $('#b-sugerir-pool').addEventListener('click', () => {
     // conjunto equilibrado: cobre Virada, top10, bottom10 e os três tipos de dezena

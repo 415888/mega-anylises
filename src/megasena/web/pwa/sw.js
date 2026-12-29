@@ -19,7 +19,7 @@ const ARQUIVOS_CASCA = [
   'telas/jogar.js', 'telas/buscar.js', 'telas/analise.js', 'telas/caderno.js',
   'telas/roleta.js', 'telas/salvos.js', 'telas/dados.js', 'telas/bolao.js', 'bolao-calculo.js', 'telas/privacidade.js',
   'telas/admin.js', 'telas/admin-score.js', 'telas/admin-competicao.js', 'competicao.js',
-  'r-aparelho.js', 'kernel-wasi.js', 'link-cartela.js',
+  'r-aparelho.js', 'kernel-wasi.js', 'link-cartela.js', 'perfil.js',
 ];
 
 self.addEventListener('install', (ev) => {

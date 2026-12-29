@@ -2,6 +2,7 @@
 // Cada camada para numa face; a soma dos pesos das faces "cheias" dá a dezena.
 import { motor } from '../motor.js';
 import { salvos } from '../local.js';
+import { podeSalvar } from '../perfil.js';
 import { e, pad, fmt, tipo, avisar, reduzMovimento } from '../util.js';
 
 export const titulo = 'Roleta';
@@ -308,6 +309,12 @@ async function validarJogo() {
   }
 }
 
+async function salvarJogo() {
+  const jogo = st.jogo;
+  if (!(await podeSalvar(jogo))) return;
+  try { avisar(`Salvo em ${salvos.salvar(jogo, undefined, 'roleta').nome}.`); } catch (err) { avisar(err.message); }
+}
+
 function clique(ev) {
   const chip = ev.target.closest('[data-campo]');
   if (chip) {
@@ -341,9 +348,7 @@ function clique(ev) {
     desenharJogo();
     girar(true);
   } else if (acao === 'cartela') { ctx.definirSel(st.jogo); ctx.ir('jogar'); }
-  else if (acao === 'salvar') {
-    try { avisar(`Salvo em ${salvos.salvar(st.jogo, undefined, 'roleta').nome}.`); } catch (err) { avisar(err.message); }
-  }
+  else if (acao === 'salvar') salvarJogo();
 }
 
 document.addEventListener('keydown', (ev) => {
