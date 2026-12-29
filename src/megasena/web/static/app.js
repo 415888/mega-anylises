@@ -12,7 +12,7 @@ const estado = {
   frequencia: null,      // { ano, sorteios, ... } que define ▲ top 10 / ▼ bottom 10
   selecionadas: new Set(),
   regraOpcional: null,   // null = só as regras pétreas; igual ao que #s-regra traz marcado
-  imparesExato: 3,       // regra 10, quando escolhida; null = livre
+  imparesExato: null,    // regra 10; null = livre
   primosExato: null,     // regra 10; null = livre
   ultimaAnalise: null,
   ultimaBusca: null,

@@ -1200,7 +1200,8 @@ def construir_parser() -> argparse.ArgumentParser:
 
     bm = sub.add_parser("benchmark", help="compara os backends disponíveis")
     bm.add_argument("pool", nargs="*", type=int)
-    bm.add_argument("--impares", type=int, choices=range(4), default=3)
+    bm.add_argument("--impares", type=int, choices=range(4), default=None,
+                    help="exige exatamente N ímpares")
     bm.add_argument("--primos", type=int, choices=range(4), default=None,
                     help="exige exatamente N primos")
     bm.set_defaults(func=cmd_benchmark)
