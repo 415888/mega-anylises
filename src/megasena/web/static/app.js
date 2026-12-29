@@ -509,6 +509,9 @@ function paramsRegras() {
   return p;
 }
 
+// Só na aba Buscar: em Jogar o perfil avisa, mas não reprova.
+const paramsBusca = () => ({ ...paramsRegras(), perfil_comum: $('#c-perfil').checked });
+
 function paramsPool() {
   const pool = [...new Set(lerPool())].sort((a, b) => a - b);
   if (pool.length < 6 || pool.length > 20) {
@@ -518,7 +521,7 @@ function paramsPool() {
   return {
     pool,
     top_k: Math.max(1, Math.min(100, Number($('#i-topk').value) || 15)),
-    ...paramsRegras(),
+    ...paramsBusca(),
     excluir_salvos: $('#c-excluir').checked,
   };
 }
@@ -534,7 +537,7 @@ async function simular() {
   const n = Math.max(1, Number($('#i-n').value) || 100000);
   const ano = Number($('#sel-ano-mc').value) || null;
   const r = await comCarregamento($('#b-simular'),
-    () => post('/simulate', { n, top_k: 10, ...paramsRegras(), ...(ano ? { ano } : {}) }));
+    () => post('/simulate', { n, top_k: 10, ...paramsBusca(), ...(ano ? { ano } : {}) }));
   if (r) {
     estado.ultimaBusca = r;
     renderBusca(r, `Monte Carlo de ${fmt(n)} jogos${ano ? ` com o peso de ${ano}` : ''}`);

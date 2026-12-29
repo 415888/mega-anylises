@@ -350,7 +350,7 @@ def cmd_simulate(args) -> int:
         print(f"\nPeso das dezenas: {args.ano} ({aj.concursos} concursos; desvio "
               f"{aj.desvio:.2f} contra {aj.desvio_acaso:.2f} do acaso, p {aj.p_dispersao:.3f})")
     r = engine.simular(args.n, top_k=args.top, seed=args.seed, pesos=pesos,
-                       regra_bonus=args.regra_bonus)
+                       regra_bonus=args.regra_bonus, perfil_comum=args.perfil_comum)
 
     print(f"\nMonte Carlo — backend {r.backend}")
     print(f"  avaliados ... {r.avaliados:,}".replace(",", "."))
@@ -400,7 +400,7 @@ def cmd_combine(args) -> int:
         return 1
 
     r = engine.combinacoes(pool, top_k=args.top, impares=args.impares, primos=args.primos,
-                           regra_bonus=args.regra_bonus)
+                           regra_bonus=args.regra_bonus, perfil_comum=args.perfil_comum)
     print(f"\nEnumeração C({len(pool)},6) — backend {r.backend}")
     print(f"  avaliadas ... {r.avaliados:,}".replace(",", "."))
     print(f"  aprovadas ... {r.aprovados:,}".replace(",", "."))
@@ -417,7 +417,7 @@ def cmd_diagnose(args) -> int:
     engine = _motor(args)
     pool = sorted({int(n) for n in args.pool})
     diag = engine.auxiliar(pool, top_k=args.top, impares=args.impares, primos=args.primos,
-                           regra_bonus=args.regra_bonus)
+                           regra_bonus=args.regra_bonus, perfil_comum=args.perfil_comum)
     r = diag.resultado
 
     print(f"\nPool de {len(pool)} dezenas -> {r.avaliados} combinações")
@@ -1115,6 +1115,8 @@ def construir_parser() -> argparse.ArgumentParser:
     s.add_argument("--salvar", action="store_true")
     s.add_argument("--regra-bonus", action="store_true",
                    help="regra bônus: cada jogo leva exatamente 1 dezena que nunca saiu na Virada")
+    s.add_argument("--perfil-comum", action="store_true",
+                   help="só jogos com 3 a 5 faixas, até 3 primos e até 2 inéditas da Virada")
     s.set_defaults(func=cmd_simulate)
 
     c = sub.add_parser("combine", help="enumera combinações de um pool")
@@ -1127,6 +1129,8 @@ def construir_parser() -> argparse.ArgumentParser:
     c.add_argument("--salvar", action="store_true")
     c.add_argument("--regra-bonus", action="store_true",
                    help="regra bônus: cada jogo leva exatamente 1 dezena que nunca saiu na Virada")
+    c.add_argument("--perfil-comum", action="store_true",
+                   help="só jogos com 3 a 5 faixas, até 3 primos e até 2 inéditas da Virada")
     c.set_defaults(func=cmd_combine)
 
     d = sub.add_parser("diagnose", help="explica por que um pool não gera jogos")
@@ -1136,6 +1140,8 @@ def construir_parser() -> argparse.ArgumentParser:
     d.add_argument("--primos", type=int, choices=range(4), default=None)
     d.add_argument("--regra-bonus", action="store_true",
                    help="regra bônus: cada jogo leva exatamente 1 dezena que nunca saiu na Virada")
+    d.add_argument("--perfil-comum", action="store_true",
+                   help="só jogos com 3 a 5 faixas, até 3 primos e até 2 inéditas da Virada")
     d.set_defaults(func=cmd_diagnose)
 
     a = sub.add_parser("analyze", help="análise estatística")

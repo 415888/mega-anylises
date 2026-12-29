@@ -19,7 +19,6 @@ from .backends.base import Backend
 from .core.constants import DEZENAS_POR_JOGO, UNIVERSO
 from .core.historical import SET_MAIS12, SET_MENOS12, build_rank_sets
 from .core.models import Jogo, JogoPontuado, ResultadoBusca, Validacao
-from .core.perfil_comum import no_perfil
 from .core.repository import JogoRepository
 from .core.rules import RULESET_PADRAO, RuleSet, validar
 from .core.scoring import SCORE_PADRAO, ScoreConfig, perfil, score_heuristico
@@ -141,13 +140,15 @@ class MegaSenaEngine:
         regra_opcional: str | None = None,
         primos: int | None = None,
         regra_bonus: bool = False,
+        perfil_comum: bool = False,
     ) -> RuleSet:
         """Pétreas + no máximo uma opcional.
 
         `impares` sozinho equivale a escolher a opcional "impares" (mantém
         a API antiga). Pedir outra opcional junto com `impares` é erro,
         porque só uma opcional pode valer por vez. `regra_bonus` soma-se a
-        qualquer uma delas (ver RuleSet.com_bonus).
+        qualquer uma delas (ver RuleSet.com_bonus), e `perfil_comum` também
+        (ver RuleSet.com_perfil).
         """
         regra = regra_opcional if regra_opcional is not None else self.regra_opcional
         if impares is not None or primos is not None:
@@ -158,7 +159,9 @@ class MegaSenaEngine:
                 )
             regra = "impares"
         rs = self.ruleset.com_opcional(regra, impares, primos)
-        return rs.com_bonus() if regra_bonus else rs
+        if regra_bonus:
+            rs = rs.com_bonus()
+        return rs.com_perfil() if perfil_comum else rs
 
     # -- validação de um jogo isolado --------------------------------------
     def validar(
@@ -186,12 +189,12 @@ class MegaSenaEngine:
         cerca de 8 em cada 10 sorteios.
         """
         rng = rng or random.SystemRandom()
-        rs = self.regras(impares, regra_opcional, primos, regra_bonus)
+        rs = self.regras(impares, regra_opcional, primos, regra_bonus, perfil_comum=True)
         if regra_bonus and not rs.virada:
             raise ValueError("todas as dezenas já saíram na Virada: a regra bônus não se aplica")
         for _ in range(TENTATIVAS_GERAR):
             nums = sorted(rng.sample(UNIVERSO, DEZENAS_POR_JOGO))
-            if no_perfil(nums, rs.virada) and validar(nums, rs).ok:
+            if validar(nums, rs).ok:
                 return nums
         raise ValueError("não achei um jogo que passe nas regras; tente de novo ou mude a regra opcional")
 
@@ -223,9 +226,10 @@ class MegaSenaEngine:
         regra_opcional: str | None = None,
         primos: int | None = None,
         regra_bonus: bool = False,
+        perfil_comum: bool = False,
     ) -> ResultadoBusca:
         """Enumera C(len(pool), 6) e devolve o Top-K aprovado."""
-        rs = self.regras(impares, regra_opcional, primos, regra_bonus)
+        rs = self.regras(impares, regra_opcional, primos, regra_bonus, perfil_comum)
         return self.backend.enumerar(
             pool,
             top_k=top_k,
@@ -244,10 +248,11 @@ class MegaSenaEngine:
         primos: int | None = None,
         pesos: dict[int, float] | None = None,
         regra_bonus: bool = False,
+        perfil_comum: bool = False,
     ) -> ResultadoBusca:
         """`pesos` (dezena -> peso) faz o sorteio ponderado; só o motor Python
         implementa, então com pesos ele é usado qualquer que seja o motor atual."""
-        rs = self.regras(impares, regra_opcional, primos, regra_bonus)
+        rs = self.regras(impares, regra_opcional, primos, regra_bonus, perfil_comum)
         if pesos is not None:
             from .backends.python_backend import PythonBackend
 
@@ -266,10 +271,11 @@ class MegaSenaEngine:
         regra_opcional: str | None = None,
         primos: int | None = None,
         regra_bonus: bool = False,
+        perfil_comum: bool = False,
     ) -> Diagnostico:
         """Enumera coletando motivos e explica por que o pool trava."""
         pool = sorted(set(pool))
-        rs = self.regras(impares, regra_opcional, primos, regra_bonus)
+        rs = self.regras(impares, regra_opcional, primos, regra_bonus, perfil_comum)
         resultado = self.backend.enumerar(
             pool, top_k=top_k, rs=rs, cfg=self.score_cfg, coletar_motivos=True
         )

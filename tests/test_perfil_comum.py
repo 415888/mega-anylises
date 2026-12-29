@@ -43,8 +43,8 @@ def test_chances_batem_com_a_hipergeometrica_e_com_a_contagem_completa():
 
 def test_perfil_acompanha_a_lista_de_ineditas():
     assert pc.chances(frozenset())["ineditas"][0] == 1
-    assert not pc.no_perfil([7, 8, 26, 33, 37, 54], VIRADA_NAO_CAIU)
-    assert pc.no_perfil([7, 8, 26, 33, 37, 54], VIRADA_NAO_CAIU - {7, 54})
+    assert not pc.avaliar([7, 8, 26, 33, 37, 54], VIRADA_NAO_CAIU)["dentro"]
+    assert pc.avaliar([7, 8, 26, 33, 37, 54], VIRADA_NAO_CAIU - {7, 54})["dentro"]
 
 
 @pytest.mark.parametrize("impares,bonus", list(product([None, 0, 3], [False, True])))
@@ -53,7 +53,7 @@ def test_gerar_respeita_regras_e_perfil(engine_temporario, impares, bonus):
     for _ in range(30):
         j = engine_temporario.gerar(impares, regra_bonus=bonus, rng=rng)
         assert engine_temporario.validar(j, impares, regra_bonus=bonus).ok
-        assert pc.no_perfil(j, engine_temporario.ruleset.virada)
+        assert pc.avaliar(j, engine_temporario.ruleset.virada)["dentro"]
 
 
 def test_gerar_usa_todas_as_dezenas(engine_temporario):
@@ -77,3 +77,17 @@ def test_rota_perfil_informa_sem_reprovar(cliente):
     # o aviso é da tela: a validação e o salvamento seguem só as regras
     assert cliente.post("/api/validate", json={"dezenas": SEIS_FAIXAS}).json()["ok"]
     assert cliente.post("/api/jogos", json={"jogos": [SEIS_FAIXAS]}).json()["salvos"] == 1
+
+
+def test_busca_filtra_pelo_perfil_so_quando_pedido(cliente):
+    pool = [4, 7, 8, 13, 15, 26, 28, 33, 37, 48, 52, 59]
+    ler = lambda d: cliente.post("/api/perfil", json={
+        "jogos": [{"dezenas": j["numeros"]} for j in d["top"]]}).json()["jogos"]
+    livre = cliente.post("/api/combine", json={"pool": pool, "top_k": 100}).json()
+    perfil = cliente.post("/api/combine", json={"pool": pool, "top_k": 100, "perfil_comum": True}).json()
+    assert 0 < perfil["aprovados"] < livre["aprovados"]
+    assert all(p["dentro"] for p in ler(perfil)) and not all(p["dentro"] for p in ler(livre))
+
+    mc = cliente.post("/api/simulate", json={"n": 5000, "seed": 1, "top_k": 50, "perfil_comum": True}).json()
+    assert mc["top"] and all(p["dentro"] for p in ler(mc))
+    assert mc["aprovados"] / 5000 == pytest.approx(0.8215, abs=0.03)
