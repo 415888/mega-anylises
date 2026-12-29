@@ -6,6 +6,11 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Pesquisar concurso e plotar na cartela
+- Na aba **Jogar** do site no PC: digite o número de um concurso para ver a data e as dezenas, e clique em
+  **Plotar na cartela** para desenhá-las com um anel roxo. O jogo marcado não muda, e o app conta quantas
+  dezenas dele saíram naquele concurso. Número fora do banco avisa até onde o banco vai.
+
 ### Endereço novo do app
 - O app publicado passa para `https://mega-anylises-app.nossamega.workers.dev`: prévia do link, aba
   Administrador do PC, link para outras pessoas e MCP. Como mudar de endereço sem perder jogos: `docs/PWA.md`.

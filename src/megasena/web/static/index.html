@@ -60,6 +60,16 @@
       <h2 class="cartao-titulo">Cartela</h2>
       <p class="cartao-sub">Clique nas dezenas para montar o jogo ou o conjunto de busca.</p>
 
+      <form class="pesquisa-concurso" id="f-concurso" novalidate>
+        <label for="i-concurso">Pesquisar concurso</label>
+        <div class="linha-botoes">
+          <input type="text" id="i-concurso" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="nº do concurso">
+          <button class="botao botao-neutro" type="submit">Pesquisar</button>
+        </div>
+        <div id="res-concurso" aria-live="polite"></div>
+        <div id="plotado" aria-live="polite"></div>
+      </form>
+
       <div class="matriz-envolucro">
         <div class="cartela" id="matriz" role="group" aria-label="Dezenas de 1 a 60"></div>
 
@@ -77,6 +87,7 @@
           <span><i class="ponto" style="background:var(--azul)"></i> par</span>
           <span><i class="ponto" style="background:var(--vermelho)"></i> ímpar</span>
           <span><i class="ponto ponto-ultimo"></i> <span id="legenda-ultimo">saiu no último concurso</span></span>
+          <span id="legenda-plotado" hidden><i class="ponto ponto-plotado"></i> <span></span></span>
           <span><i class="ponto" style="background:var(--verde-fraco);border-color:var(--verde-vivo)"></i> aparece em jogo válido</span>
           <span><i class="ponto" style="background:var(--tinta)"></i> nunca aparece</span>
           <span><i class="ponto" style="border:2px dotted var(--ambar)"></i> fecha quadra antiga (só uma das duas)</span>
