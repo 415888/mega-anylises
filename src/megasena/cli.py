@@ -565,6 +565,48 @@ def cmd_inferencia_dados(args) -> int:
     return 0 if rel.pronto else 1
 
 
+def cmd_inferencia_perfil(args) -> int:
+    import json
+
+    from .inferencia.acompanhar_perfil import acompanhar
+
+    caminho = args.banco or config.ARQUIVO_DB
+    try:
+        r = acompanhar(caminho, desde=args.desde, bloco=args.bloco)
+    except ValueError as exc:
+        print(f"[erro] {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"\nPERFIL COMUM — sorteios depois do concurso {r['desde']}  ({caminho})")
+    print("=" * 72)
+    if not r["blocos"]:
+        print("  nenhum sorteio novo ainda.")
+    else:
+        print("  concursos    sorteios  no perfil  esperado  faixa 95%  resultado")
+        for b in r["blocos"]:
+            nota = "incompleto" if not b["completo"] else "ok" if b["na_faixa"] else "FORA DA FAIXA"
+            print(f"  {b['de']}-{b['ate']}  {b['sorteios']:9d}  {b['dentro']:9d}  {b['esperado']:8.1f}"
+                  f"  {b['minimo']:4d}-{b['maximo']:<4d}  {nota}")
+            if b["faltando"]:
+                print(f"    faltam no banco: {', '.join(map(str, b['faltando'][:10]))}"
+                      + (" ..." if len(b["faltando"]) > 10 else ""))
+            if b["completo"] and not b["na_faixa"]:
+                print("    por regra: " + "; ".join(
+                    f"{nome} {v['dentro']} (esperado {v['esperado']:.1f})" for nome, v in b["regras"].items()))
+    print(f"\n  próximo bloco fecha no concurso {r['proximo_fecha_em']}; o banco vai até o {r['ultimo_concurso']}.")
+    if r["fora"]:
+        print("  Fora da faixa: confira os dados antes de qualquer conclusão. Por acaso, até 1 em cada 20"
+              " blocos cai fora.")
+    if not r["teste_honesto"]:
+        print("  [aviso] os limites foram escolhidos olhando parte destes sorteios: serve para conferir a"
+              " conta, não como evidência.")
+    print("  Nada disso muda a chance de um jogo ganhar.")
+    return 0
+
+
 def cmd_inferencia_testes(args) -> int:
     import json
 
@@ -1172,6 +1214,13 @@ def construir_parser() -> argparse.ArgumentParser:
     idd.add_argument("--ate", type=int, help="último concurso da amostra")
     idd.add_argument("--json", action="store_true", help="saída em JSON")
     idd.set_defaults(func=cmd_inferencia_dados)
+
+    ip = infs.add_parser("perfil", help="o perfil comum contra os sorteios novos, a cada 100 concursos")
+    ip.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
+    ip.add_argument("--desde", type=int, default=3099, help="conta os sorteios depois deste (padrão: 3099)")
+    ip.add_argument("--bloco", type=int, default=100, help="concursos por bloco (padrão: 100)")
+    ip.add_argument("--json", action="store_true", help="saída em JSON")
+    ip.set_defaults(func=cmd_inferencia_perfil)
 
     ih = infs.add_parser("hipoteses", help="etapa 1: hipóteses e o que o acaso prevê")
     ih.add_argument("--banco", help=f"arquivo SQLite (padrão: {config.ARQUIVO_DB})")
