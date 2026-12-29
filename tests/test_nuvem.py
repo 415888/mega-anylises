@@ -323,6 +323,55 @@ s.sobrou = [sql('SELECT * FROM apelido').length, sql('SELECT * FROM chegada WHER
     assert s["sobrou"] == [0, 0]
 
 
+def test_resetar_zera_o_ano_e_os_jogos_antigos_nao_voltam(js):
+    s = js("""
+const a = aparelho(1), b = aparelho(2), c = aparelho(3), dono = navegador();
+const nota = (dezenas, concurso, premio = null) => ({ ...anotado('n', dezenas), concurso, premio });
+const velho = (caderno = [nota(B, 3100)]) => dados([jogo('v', A)], caderno);
+await a('PUT', 'jogos', { dados: velho(), nome: 'Ana' }); await b('PUT', 'jogos', { dados: dados([jogo('v', A)]) });
+await abrirPainel(dono);
+await dono('POST', 'admin/aceite', { numero: 1, aceito: true });
+await dono('POST', 'admin/apelido', { numero: 1, nome: 'Tia' });
+s.recusas = [(await a('POST', 'admin/resetar', { confirmar: 'RESETAR' })).status, (await dono('POST', 'admin/resetar', {})).status];
+const jogos = async () => (await dono('GET', 'admin/cruzado')).jogos;
+s.antes = await jogos();
+s.r = await dono('POST', 'admin/resetar', { confirmar: 'RESETAR' });
+s.zerou = [await jogos(), (await dono('GET', 'admin/competicao?concurso=3100')).ranking.length];
+s.gente = (await dono('GET', 'admin/usuarios')).usuarios.map((u) => [u.numero, u.estado, u.nome, u.apelido, u.salvos + u.caderno]).sort();
+s.reenviar = (await a('GET', 'estado')).reenviar;
+// O app manda tudo de novo, com um prêmio anotado depois no jogo antigo: continua zerado.
+await a('PUT', 'jogos', { dados: velho([nota(B, 3100, 50)]) }); s.reenvio = await jogos();
+s.deNovo = (await dono('POST', 'admin/resetar', { confirmar: 'RESETAR' })).jogos;
+await a('PUT', 'jogos', { dados: velho() }); s.doisResets = await jogos();
+// Jogo novo e anotação antiga trocada para outro concurso contam, com a hora de agora.
+agora += 1000;
+await a('PUT', 'jogos', { dados: dados([jogo('v', A), jogo('novo', C)], [nota(B, 3200)]) });
+s.novos = [await jogos(), Object.values(JSON.parse(sql('SELECT jogos FROM chegada WHERE numero = 1')[0].jogos)).every((t) => t === agora)];
+// Apagar e salvar de novo as mesmas dezenas é jogo novo.
+await a('PUT', 'jogos', { dados: dados([jogo('v2', A)]) }); s.salvouDeNovo = await jogos();
+await dono('POST', 'admin/aceite', { numero: 2, aceito: true });
+await b('PUT', 'jogos', { dados: dados([jogo('v', A)]) }); s.pendenteAceitoDepois = await jogos();
+await a('DELETE', 'jogos'); s.sobrou = sql('SELECT * FROM zerado WHERE numero = 1').length;
+""")
+    assert s["recusas"] == [401, 400] and s["antes"] == 2
+    assert s["r"]["jogos"] == 3 and s["zerou"] == [0, 0]
+    assert s["gente"] == [[1, "aceito", "Ana", "Tia", 0], [2, "pendente", None, None, 0]]
+    assert s["reenviar"] is False and (s["reenvio"], s["deNovo"], s["doisResets"]) == (0, 0, 0)
+    assert s["novos"] == [2, True] and s["salvouDeNovo"] == 1 and s["pendenteAceitoDepois"] == 1
+    assert s["sobrou"] == 0
+
+
+def test_copia_antes_do_reset_abre_no_excel_e_nao_vira_formula(js):
+    s = js("""
+const { planilha } = await import('./pwa/copia-ano.js');
+s.csv = planilha([{ numero: 1, nome: '=1+1;"x"', dados: { ...dados([jogo('v', A)]), caderno: [{ ...anotado('n', B), concurso: 3100, valor_pago: 6.5 }] } }]);
+""")
+    linhas = s["csv"].lstrip("\ufeff").split("\r\n")
+    assert s["csv"].startswith("\ufeff") and len(linhas) == 3
+    assert linhas[1] == '1;"\'=1+1;""x""";Salvos;Favoritos;;26/12/2026;01 02 13 24 35 46;;'
+    assert linhas[2] == '1;"\'=1+1;""x""";Caderno;Comum;3100;12/2026;05 12 28 33 41 57;6,50;'
+
+
 def test_competicao_prazo_empate_e_chance(js):
     s = js("""
 const K = await import('./pwa/competicao.js');
