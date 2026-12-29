@@ -13,12 +13,13 @@ const TELAS = {
   caderno: () => import('./telas/caderno.js'),
   roleta: () => import('./telas/roleta.js'),
   salvos: () => import('./telas/salvos.js'),
+  desdobrar: () => import('./telas/desdobrar.js'),
   bolao: () => import('./telas/bolao.js'),
   dados: () => import('./telas/dados.js'),
   privacidade: () => import('./telas/privacidade.js'),
   admin: () => import('./telas/admin.js'),
 };
-const DA_FOLHA = new Set(['roleta', 'salvos', 'bolao', 'dados', 'privacidade', 'admin']);
+const DA_FOLHA = new Set(['roleta', 'salvos', 'desdobrar', 'bolao', 'dados', 'privacidade', 'admin']);
 
 sairDaConta();
 

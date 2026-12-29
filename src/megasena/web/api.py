@@ -36,6 +36,7 @@ from ..core.importers import (
 from ..core.models import ResultadoBusca
 from ..core.perfil_comum import avaliar as avaliar_perfil, chance_do_perfil
 from ..core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
+from ..desdobramento import MAX_DEZENAS, MIN_DEZENAS, desdobrar, preco_atual
 from ..engine import MegaSenaEngine
 from .. import roleta
 from .producao import (
@@ -153,6 +154,12 @@ class Dezenas(BaseModel):
 
 class PedidoPerfil(BaseModel):
     jogos: list[Dezenas] = Field(min_length=1, max_length=100)
+
+
+class PedidoDesdobrar(BaseModel):
+    dezenas: list[int] = Field(min_length=MIN_DEZENAS, max_length=MAX_DEZENAS)
+    inicio: int = Field(default=0, ge=0)
+    quantos: int = Field(default=50, ge=1, le=100)
 
 
 class PedidoGerar(BaseModel):
@@ -498,6 +505,12 @@ def criar_app(
         return {"dezenas": _regras_ou_422(
             motor.gerar, pedido.impares, pedido.regra_opcional, pedido.primos, pedido.regra_bonus
         )}
+
+    @app.post("/api/desdobrar")
+    def desdobramento(pedido: PedidoDesdobrar) -> dict[str, Any]:
+        """Todas as apostas de 6 que as dezenas formam, com o custo e a chance. Não aplica regras."""
+        return _regras_ou_422(desdobrar, pedido.dezenas, preco_atual(config.ARQUIVO_DB),
+                              pedido.inicio, pedido.quantos)
 
     @app.post("/api/combine")
     def combinar(pedido: PedidoPool) -> dict[str, Any]:

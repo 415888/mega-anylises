@@ -794,7 +794,7 @@ tbody tr.marcada { background: var(--acento-fraco); }
 #p-caderno code { overflow-wrap: anywhere; }
 .selo.virada { background: var(--ambar-fraco); color: #8a6200; margin-top: 3px; }
 .selo.premio { background: var(--verde-fraco); color: #3d6b12; margin-top: 3px; }
-#p-caderno [hidden] { display: none !important; }
+#p-caderno [hidden], #p-desdobrar [hidden] { display: none !important; }
 
 /* -------------------------------- perfil do jogo e pergunta antes de salvar */
 #perfil-jogo .dica, .pergunta .dica { font-size: 12px; color: var(--tinta-suave); }
