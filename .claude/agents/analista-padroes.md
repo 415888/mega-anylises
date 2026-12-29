@@ -28,7 +28,11 @@ Se `python -c "import numpy, scipy"` falhar, crie um ambiente fora do repositór
    copie `data/megasena.db` para uma pasta temporária e rode
    `python run.py db --banco <cópia> sql "SELECT ..."`. Use a cópia porque os comandos `db` regravam o
    arquivo ao abrir, mesmo numa consulta. As visões estão em `src/megasena/db/schema.sql`.
-4. Compare com a última rodada em `agente/README.md` e com `docs/ROADMAP-INFERENCIA.md`, e diga o que mudou.
+4. `python run.py inferencia perfil --json`: quantos sorteios depois do concurso 3099 ficaram no perfil
+   comum, em blocos de 100, contra o esperado. Só bloco com `completo` verdadeiro vale; diga no máximo em
+   que concurso fecha o próximo. Fora da faixa (`na_faixa` falso), confira os dados primeiro: até 1 em
+   cada 20 blocos honestos cai fora. Os limites ficam congelados: não proponha outros por causa de um bloco.
+5. Compare com a última rodada em `agente/README.md` e com `docs/ROADMAP-INFERENCIA.md`, e diga o que mudou.
 
 ## Quando o Wendler traz uma ideia de regra
 

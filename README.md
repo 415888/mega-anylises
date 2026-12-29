@@ -239,6 +239,7 @@ Roadmap em etapas para testar o histórico contra o acaso e validar estratégias
 
 ```bash
 python run.py inferencia dados        # o banco está pronto para os testes?
+python run.py inferencia perfil       # o perfil comum contra os sorteios novos, a cada 100 concursos
 python run.py inferencia hipoteses    # H0 de cada teste e o que o acaso prevê
 python run.py inferencia testes       # etapa 2: 8 testes de aleatoriedade com Holm
 python run.py inferencia montecarlo   # etapa 3: p-valores por simulação, IC por dezena, bootstrap
