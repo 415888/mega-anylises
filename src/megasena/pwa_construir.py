@@ -290,6 +290,7 @@ def dados_do_mcp(banco: Path) -> dict:
     """
     from .core.constants import UNIVERSO
     from .core.historical import VIRADA_NAO_CAIU
+    from .core.perfil_comum import LIMITES
     from .core.reasons import ROTULO_CURTO
     from .core.rules import RULESET_PETREAS
     from .core.scoring import payload_nativo
@@ -307,6 +308,7 @@ def dados_do_mcp(banco: Path) -> dict:
         "ultimo": ler_resultado(banco),
         "preco": preco,
         "ineditas": sorted(ineditas),
+        "perfil": {k: list(v) for k, v in LIMITES.items()},   # core/perfil_comum.py
         "config": payload_nativo(RULESET_PETREAS),
         "motivos": {str(int(k)): v for k, v in ROTULO_CURTO.items()},
     }

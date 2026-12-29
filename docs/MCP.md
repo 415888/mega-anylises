@@ -27,8 +27,8 @@ As telas são as descritas pelos três serviços em dezembro de 2026.
 
 | Nome | O que faz |
 |---|---|
-| `montar_cartela` | recebe de 1 a 20 dezenas; devolve composição, custo, regras do app, se já saiu e o link |
-| `gerar_jogos` | sorteia de 1 a 10 jogos, com dezenas obrigatórias, excluídas e quantidade de ímpares ou primos; com `regra_bonus`, só se a pessoa pedir, cada jogo leva exatamente uma dezena inédita da Mega da Virada |
+| `montar_cartela` | recebe de 1 a 20 dezenas; devolve composição, custo, regras do app, perfil comum, se já saiu e o link |
+| `gerar_jogos` | sorteia de 1 a 10 jogos, com dezenas obrigatórias, excluídas e quantidade de ímpares ou primos; com `regra_bonus`, só se a pessoa pedir, cada jogo leva exatamente uma dezena inédita da Mega da Virada. Fica no perfil comum (3 a 5 faixas, até 3 primos, até 2 inéditas), a não ser que a pessoa peça `perfil_comum: false` ou algo que não cabe nele |
 | `consultar_resultado` | dezenas de um concurso (sem número, o último da base) |
 | `conferir_jogo` | acertos de um jogo num concurso |
 | `estatisticas_dezenas` | mais e menos sorteadas e mais atrasadas, em tudo ou num ano |
