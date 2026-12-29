@@ -35,6 +35,8 @@ const REGIAO_UNICA = 17
 const REGIAO_CONCENTRADA = 18
 const SCORE_REGIONAL_BAIXO = 19
 const DIAGONAL_EXCEDIDA = 20
+const FAIXAS = 21
+const PRIMOS_EXCEDIDOS = 22
 
 struct Config
     primo::BitVector
@@ -63,6 +65,9 @@ struct Config
     max_por_regiao::Int
     min_regioes::Int
     max_por_diagonal::Int
+    min_faixas::Int             # perfil comum
+    max_faixas::Int
+    max_primos::Int
     virada_min::Int
     virada_max::Int
     min_mais12::Int
@@ -128,6 +133,8 @@ function carregar_config(payload::AbstractDict)::Config
         Int(getn(r, "max_por_regiao", 4)),
         Int(getn(r, "min_regioes_distintas", 2)),
         Int(getn(r, "max_por_diagonal", 4)),
+        Int(getn(r, "min_faixas", 1)), Int(getn(r, "max_faixas", 6)),
+        Int(getn(r, "max_primos", 6)),
         Int(getn(r, "virada_min", 1)), Int(getn(r, "virada_max", 2)),
         Int(getn(r, "min_mais12", 1)), Int(getn(r, "min_menos12", 1)),
         Int(getn(r, "min_top10", 1)),
@@ -221,6 +228,11 @@ function validar(jogo::Vector{Int}, c::Config)
     end
     (maximum(dd1) > c.max_por_diagonal || maximum(dd2) > c.max_por_diagonal) &&
         return (DIAGONAL_EXCEDIDA, reg)
+
+    # perfil comum: linhas da cartela ocupadas e máximo de primos
+    faixas = count(>(0), cl)
+    (faixas < c.min_faixas || faixas > c.max_faixas) && return (FAIXAS, reg)
+    n_primo > c.max_primos && return (PRIMOS_EXCEDIDOS, reg)
 
     return (OK, reg)
 end

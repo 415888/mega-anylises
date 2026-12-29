@@ -220,6 +220,7 @@ struct Config {
     int max_por_regiao = 4;
     int min_regioes_distintas = 2;
     int max_por_diagonal = 4;
+    int min_faixas = 1, max_faixas = 6, max_primos = 6;  // perfil comum
     int virada_min = 1, virada_max = 2;
     int min_mais12 = 1, min_menos12 = 1, min_top10 = 1;
     double score_regional_minimo = 6.5;
@@ -292,6 +293,9 @@ static Config carregar_config(const mj::Value& root) {
     c.max_por_regiao = geti("max_por_regiao", c.max_por_regiao);
     c.min_regioes_distintas = geti("min_regioes_distintas", c.min_regioes_distintas);
     c.max_por_diagonal = geti("max_por_diagonal", c.max_por_diagonal);
+    c.min_faixas = geti("min_faixas", c.min_faixas);
+    c.max_faixas = geti("max_faixas", c.max_faixas);
+    c.max_primos = geti("max_primos", c.max_primos);
     c.virada_min = geti("virada_min", c.virada_min);
     c.virada_max = geti("virada_max", c.virada_max);
     c.min_mais12 = geti("min_mais12", c.min_mais12);
@@ -353,7 +357,8 @@ enum Motivo {
     VIRADA = 8, MAIS_12M = 9, MENOS_12M = 10, TOP10 = 11, BOTTOM10 = 12,
     COLUNA_EXCEDIDA = 13, COLUNAS_COM_PAR = 14, PADRAO_INVALIDO = 15,
     IMPARES_EXATO = 16, REGIAO_UNICA = 17, REGIAO_CONCENTRADA = 18,
-    SCORE_REGIONAL_BAIXO = 19, DIAGONAL_EXCEDIDA = 20
+    SCORE_REGIONAL_BAIXO = 19, DIAGONAL_EXCEDIDA = 20,
+    FAIXAS = 21, PRIMOS_EXCEDIDOS = 22
 };
 
 // `jogo` deve estar ordenado crescentemente.
@@ -450,6 +455,12 @@ static int validar(const int* jogo, const Config& c, double& score_reg_out) {
         if (++dd1[x + y] > c.max_por_diagonal) return DIAGONAL_EXCEDIDA;
         if (++dd2[x - y + 6] > c.max_por_diagonal) return DIAGONAL_EXCEDIDA;
     }
+
+    // perfil comum: linhas da cartela ocupadas e máximo de primos
+    int faixas = 0;
+    for (int i = 0; i < 8; ++i) if (cl[i] > 0) ++faixas;
+    if (faixas < c.min_faixas || faixas > c.max_faixas) return FAIXAS;
+    if (n_primo > c.max_primos) return PRIMOS_EXCEDIDOS;
     return OK;
 }
 

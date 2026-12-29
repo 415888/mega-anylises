@@ -25,6 +25,7 @@ from .constants import (
 )
 from .geometry import COLUNA, LINHA, QUADRANTE, REGIAO
 from .models import Validacao
+from .perfil_comum import LIMITES as LIMITES_PERFIL
 from .reasons import Motivo
 
 
@@ -53,6 +54,11 @@ class RuleSet:
     max_por_regiao: int = 4            # 4+ na mesma região reprova
     min_regioes_distintas: int = 2
     max_por_diagonal: int = 4          # 5+ na mesma diagonal (passo 9 ou 11) reprova
+
+    # --- perfil comum (ver com_perfil); os valores daqui nunca reprovam
+    min_faixas: int = 1                # faixas = linhas da cartela com alguma dezena
+    max_faixas: int = 6
+    max_primos: int = 6
 
     # --- limiares de conjuntos
     virada_min: int = 0                # aceita as Viradas 2022–2024 (nenhuma dezena do conjunto)
@@ -124,6 +130,22 @@ class RuleSet:
 
         return replace(self, virada_min=1, virada_max=1)
 
+    def com_perfil(self) -> "RuleSet":
+        """Só jogos do perfil comum: 3 a 5 faixas, até 3 primos e até 2 inéditas da Virada.
+
+        Soma-se à opcional e à regra bônus: das inéditas, vale o limite mais apertado.
+        """
+        from dataclasses import replace
+
+        min_faixas, max_faixas = LIMITES_PERFIL["faixas"]
+        return replace(
+            self,
+            min_faixas=min_faixas,
+            max_faixas=max_faixas,
+            max_primos=LIMITES_PERFIL["primos"][1],
+            virada_max=min(self.virada_max, LIMITES_PERFIL["ineditas"][1]),
+        )
+
     def to_dict(self) -> dict[str, Any]:
         """Serialização consumida pelos backends nativos (C++, Julia)."""
         return {
@@ -145,6 +167,9 @@ class RuleSet:
             "max_por_regiao": self.max_por_regiao,
             "min_regioes_distintas": self.min_regioes_distintas,
             "max_por_diagonal": self.max_por_diagonal,
+            "min_faixas": self.min_faixas,
+            "max_faixas": self.max_faixas,
+            "max_primos": self.max_primos,
             "virada_min": self.virada_min,
             "virada_max": self.virada_max,
             "min_mais12": self.min_mais12,
@@ -411,6 +436,26 @@ def validar(nums: Sequence[int], rs: RuleSet = RULESET_PADRAO) -> Validacao:
             score_regional=reg,
             padrao=padrao,
             codigo=Motivo.DIAGONAL_EXCEDIDA,
+        )
+
+    # --- perfil comum
+    faixas = len({LINHA[n] for n in nums})
+    if not rs.min_faixas <= faixas <= rs.max_faixas:
+        return Validacao(
+            False,
+            f"Perfil comum: precisa ocupar de {rs.min_faixas} a {rs.max_faixas} faixas "
+            f"(linhas da cartela); ocupa {faixas}.",
+            score_regional=reg,
+            padrao=padrao,
+            codigo=Motivo.FAIXAS,
+        )
+    if padrao[2] > rs.max_primos:
+        return Validacao(
+            False,
+            f"Perfil comum: no máximo {rs.max_primos} primos (tem {padrao[2]}).",
+            score_regional=reg,
+            padrao=padrao,
+            codigo=Motivo.PRIMOS_EXCEDIDOS,
         )
 
     return Validacao(

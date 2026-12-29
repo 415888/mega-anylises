@@ -173,6 +173,7 @@ class PedidoPool(BaseModel):
     regra_opcional: RegraOpcional | None = None
     # exatamente 1 dezena que nunca saiu na Mega da Virada; soma-se à opcional
     regra_bonus: bool = False
+    perfil_comum: bool = False   # só jogos do perfil comum (core/perfil_comum.py)
 
     @field_validator("pool")
     @classmethod
@@ -195,6 +196,7 @@ class PedidoSimulacao(BaseModel):
     # Monte Carlo por ano: sorteia com o peso das frequências daquele ano
     ano: int | None = Field(default=None, ge=1996, le=2100)
     regra_bonus: bool = False
+    perfil_comum: bool = False   # só jogos do perfil comum (core/perfil_comum.py)
 
 
 class PedidoBackend(BaseModel):
@@ -482,7 +484,7 @@ def criar_app(
         return saida
 
     @app.post("/api/perfil")
-    def perfil_comum(pedido: PedidoPerfil) -> dict[str, Any]:
+    def perfil_do_jogo(pedido: PedidoPerfil) -> dict[str, Any]:
         """Quanto cada jogo se parece com um sorteio qualquer. Só informa: não reprova."""
         virada = motor.ruleset.virada
         return {
@@ -508,6 +510,7 @@ def criar_app(
             excluir_salvos=pedido.excluir_salvos,
             regra_opcional=pedido.regra_opcional,
             regra_bonus=pedido.regra_bonus,
+            perfil_comum=pedido.perfil_comum,
         )
         return _serializar_busca(r, motor)
 
@@ -536,6 +539,7 @@ def criar_app(
             primos=pedido.primos,
             pesos=pesos,
             regra_bonus=pedido.regra_bonus,
+            perfil_comum=pedido.perfil_comum,
         )
         return {**_serializar_busca(r, motor, amostral=True), "ano": pedido.ano}
 
@@ -549,6 +553,7 @@ def criar_app(
             primos=pedido.primos,
             regra_opcional=pedido.regra_opcional,
             regra_bonus=pedido.regra_bonus,
+            perfil_comum=pedido.perfil_comum,
         )
         return {
             **_serializar_busca(d.resultado, motor),

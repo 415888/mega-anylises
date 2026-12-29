@@ -7,7 +7,7 @@ import { e, pad, fmt, pct, bola, avisar, carregando, lerDezenas } from '../util.
 export const titulo = 'Buscar';
 
 let ctx, main;
-const opc = { regra: null, impares: null, primos: null, topk: 15, excluir: true, nmc: 100000, peso: 'uniforme' };
+const opc = { regra: null, impares: null, primos: null, topk: 15, excluir: true, nmc: 100000, peso: 'uniforme', perfil: true };
 let resultado = null;  // { tipo, dados }
 let editando = false;
 
@@ -65,6 +65,8 @@ function desenharFiltros(regras) {
     </div>
     <div><label class="check"><input type="checkbox" id="bonus" ${ctx.regraBonus ? 'checked' : ''}>Regra bônus</label>
       <p class="sub">Marcada, só vale jogo com exatamente uma dezena que nunca saiu na Mega da Virada (★); as outras 5 seguem as demais regras. Não muda a chance de cada jogo.</p></div>
+    <div><label class="check"><input type="checkbox" id="perfil" ${opc.perfil ? 'checked' : ''}>Só jogos do perfil comum</label>
+      <p class="sub">De 3 a 5 faixas (linhas da cartela), até 3 primos e até 2 inéditas da Virada (★): 90 em cada 100 sorteios são assim. Não muda a chance de cada jogo.</p></div>
     <div class="grade2"><button type="button" class="btn" data-acao="enumerar">Enumerar</button>
       <button type="button" class="btn o" data-acao="diagnosticar">Diagnosticar</button></div>`;
 }
@@ -125,7 +127,7 @@ function desenharResultado() {
 }
 
 function filtrosDoPedido() {
-  return { regra_opcional: opc.regra, impares: opc.impares, primos: opc.primos, regra_bonus: ctx.regraBonus };
+  return { regra_opcional: opc.regra, impares: opc.impares, primos: opc.primos, regra_bonus: ctx.regraBonus, perfil_comum: opc.perfil };
 }
 
 async function rodar(tipoRes, caminho, corpo, texto) {
@@ -195,6 +197,7 @@ function mudanca(ev) {
   if (t.id === 'topk') opc.topk = Number(t.value);
   else if (t.id === 'excluir') { opc.excluir = t.checked; if (resultado?.dados) desenharResultado(); }
   else if (t.id === 'bonus') ctx.regraBonus = t.checked;
+  else if (t.id === 'perfil') opc.perfil = t.checked;
   else if (t.id === 'nmc') opc.nmc = Number(t.value);
   else if (t.id === 'peso') opc.peso = t.value;
   else if (t.id === 'pool-txt') { ctx.definirSel(lerDezenas(t.value).slice(0, 20)); }

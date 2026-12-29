@@ -37,11 +37,6 @@ def contar(nums: Iterable[int], virada: frozenset[int]) -> dict[str, int]:
     }
 
 
-def no_perfil(nums: Iterable[int], virada: frozenset[int]) -> bool:
-    c = contar(nums, virada)
-    return all(a <= c[k] <= b for k, (a, b) in LIMITES.items())
-
-
 @lru_cache(maxsize=8)
 def _combinacoes(virada: frozenset[int]) -> Counter[tuple[int, int, int]]:
     """Quantas combinações há para cada (faixas, primos, inéditas), uma faixa de dez por vez."""

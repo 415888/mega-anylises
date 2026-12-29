@@ -279,3 +279,32 @@ def test_paridade_regra_diagonal(referencia, nome):
     assert "diagonal (5+ na mesma diagonal)" in esperado.motivos_reprovacao
     assert obtido.aprovados == esperado.aprovados
     assert obtido.motivos_reprovacao == esperado.motivos_reprovacao
+
+
+@pytest.mark.parametrize("nome", NATIVOS)
+@pytest.mark.parametrize("bonus", [False, True])
+def test_paridade_perfil_comum(referencia, nome, bonus):
+    from megasena.core.rules import RULESET_PETREAS
+
+    nativo = carregar(nome)
+    rs = (RULESET_PETREAS.com_bonus() if bonus else RULESET_PETREAS).com_perfil()
+    # 1 a 4 por linha, 7 primos e 4 inéditas: todo limite do perfil reprova algum jogo
+    pool = [2, 7, 8, 13, 19, 26, 28, 31, 35, 43, 48, 52, 59, 40]
+
+    esperado = referencia.enumerar(pool, top_k=12, rs=rs, coletar_motivos=True)
+    obtido = nativo.enumerar(pool, top_k=12, rs=rs, coletar_motivos=True)
+
+    assert {"faixas ocupadas (perfil comum)", "primos demais (perfil comum)",
+            "conjunto Virada"} <= set(esperado.motivos_reprovacao)
+    assert obtido.aprovados == esperado.aprovados > 0
+    assert obtido.motivos_reprovacao == esperado.motivos_reprovacao
+    assert [j.numeros for j in obtido.top] == [j.numeros for j in esperado.top]
+
+
+@pytest.mark.parametrize("nome", ["python", *NATIVOS])
+def test_perfil_neutro_por_padrao(pool, nome):
+    """Sem com_perfil, os limites novos não reprovam ninguém."""
+    from megasena.core.rules import RULESET_PETREAS
+
+    r = carregar(nome).enumerar([6, 11, 27, 35, 48, 56], rs=RULESET_PETREAS)
+    assert r.aprovados == 1   # 6 faixas: fora do perfil comum, dentro das regras
