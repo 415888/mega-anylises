@@ -13,6 +13,7 @@ import pytest
 
 from megasena import config
 from megasena import pwa_construir as pc
+from megasena.core.perfil_comum import avaliar
 from megasena.core.rules import RULESET_PETREAS, validar
 from megasena.db import buscar_ja_sorteados
 
@@ -152,6 +153,36 @@ def test_regra_bonus_poe_exatamente_uma_inedita_e_so_quando_pedida(js):
     assert "só uma" in erros[0]["content"][0]["text"] and "excluídas" in erros[1]["content"][0]["text"]
 
 
+def test_perfil_comum_igual_ao_do_python(js):
+    rng = random.Random(11)
+    jogos = [sorted(rng.sample(range(1, 61), 6)) for _ in range(200)] + [[2, 3, 7, 26, 41, 54], [7, 8, 26, 35, 44, 52]]
+    virada = frozenset(js.base["ineditas"])
+    vistos = set()
+    for jogo, r in zip(jogos, js(CHAMAR_CADA, [["montar_cartela", {"dezenas": j}] for j in jogos])):
+        py = avaliar(jogo, virada)
+        assert r["structuredContent"]["perfil_comum"] == py["dentro"], jogo
+        assert ("perfil comum" in r["content"][0]["text"]) != py["dentro"]
+        vistos |= {i["id"] for i in py["itens"] if not i["dentro"]}
+    assert vistos == {"faixas", "primos", "ineditas"}
+
+
+def test_gerar_fica_no_perfil_mas_obedece_a_pessoa(js):
+    virada = frozenset(js.base["ineditas"])
+    dentro = lambda r: [avaliar(j["dezenas"], virada)["dentro"] for j in r["structuredContent"]["jogos"]]  # noqa: E731
+    *padrao, a, b, sem, cinco = js(CHAMAR_CADA, [
+        *[["gerar_jogos", {"quantidade": 10}]] * 10,
+        *[["gerar_jogos", {"quantidade": 10, "regra_bonus": True, "perfil_comum": True}]] * 2,
+        ["gerar_jogos", {"perfil_comum": False}],
+        ["gerar_jogos", {"primos": 4}]])
+    assert all(all(dentro(r)) for r in [*padrao, a, b])
+    assert padrao[0]["structuredContent"]["perfil_comum"] and "no perfil comum" in padrao[0]["content"][0]["text"]
+    assert not sem["structuredContent"]["perfil_comum"] and "perfil comum" not in sem["content"][0]["text"]
+    assert dentro(cinco) == [False] and "Fora do perfil comum" in cinco["content"][0]["text"]
+
+    recusa = js(CHAMAR_CADA, [["gerar_jogos", {"primos": 4, "perfil_comum": True}]])[0]
+    assert recusa["isError"] and "Não achei" in recusa["content"][0]["text"]
+
+
 @pytest.mark.parametrize("nome, args, trecho", [
     ("montar_cartela", {}, "lista de dezenas"),
     ("montar_cartela", {"dezenas": [5, 61]}, "61"),
@@ -161,6 +192,7 @@ def test_regra_bonus_poe_exatamente_uma_inedita_e_so_quando_pedida(js):
     ("gerar_jogos", {"incluir": [1, 2, 3]}, "Não achei"),
     ("gerar_jogos", {"quantidade": 11}, "1 a 10"),
     ("gerar_jogos", {"regra_bonus": "sim"}, "true ou false"),
+    ("gerar_jogos", {"perfil_comum": 1}, "true ou false"),
     ("consultar_resultado", {"concurso": 99999}, "não está na base"),
     ("conferir_jogo", {"dezenas": [1, 2, 3]}, "6 a 20"),
     ("estatisticas_dezenas", {"ano": 2099}, "2099"),

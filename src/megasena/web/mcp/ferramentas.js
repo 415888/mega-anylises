@@ -48,6 +48,21 @@ const composicao = (d) => ({
   soma: d.reduce((a, b) => a + b, 0),
 });
 
+/** Perfil comum: o que quase todo sorteio tem. Os limites vêm do Python (core/perfil_comum.py). */
+const NO_PERFIL = {
+  faixas: (q, [a, b]) => `${q} faixas da cartela (o comum é de ${a} a ${b})`,
+  primos: (q, [, b]) => `${plural(q, 'primo', 'primos')} (o comum é até ${b})`,
+  ineditas: (q, [, b]) => `${q} dezenas que nunca saíram na Mega da Virada (o comum é até ${b})`,
+};
+function foraDoPerfil(d, base) {
+  const tem = {
+    faixas: new Set(d.map((n) => Math.ceil(n / 10))).size,
+    primos: d.filter((n) => PRIMOS.has(n)).length,
+    ineditas: d.filter((n) => base.ineditas.includes(n)).length,
+  };
+  return Object.entries(base.perfil).filter(([k, [a, b]]) => tem[k] < a || tem[k] > b).map(([k, lim]) => NO_PERFIL[k](tem[k], lim));
+}
+
 /** Regras fixas do app, pelo mesmo kernel C++ do PC e do celular. */
 function regras(dezenas, { base, kernel }) {
   const r = JSON.parse(kernel(JSON.stringify({
@@ -118,6 +133,9 @@ function montarCartela(args, ctx) {
   if (dezenas.length === 6) {
     dados.regras = regras(dezenas, ctx);
     partes.push(dados.regras.passa ? 'O jogo passa nas regras do app.' : `O jogo não passa nas regras do app: ${dados.regras.motivo}.`);
+    const fora = foraDoPerfil(dezenas, ctx.base);
+    dados.perfil_comum = !fora.length;
+    if (fora.length) partes.push(`Ele foge do perfil comum dos sorteios: tem ${fora.join(' e ')}. A chance de ganhar é a mesma; vale confirmar se a pessoa quer assim.`);
     const antes = jaSairam(dezenas, ctx.base);
     dados.ja_sairam = antes.slice(0, 5).map((s) => ({ concurso: s.concurso, data: s.data, faixa: FAIXA[s.acertos.length], acertos: s.acertos }));
     const maior = antes[0];
@@ -136,6 +154,8 @@ function gerarJogos(args, ctx) {
   const primos = args.primos === undefined ? null : lerInteiro(args.primos, 'primos', 0, 6);
   const bonus = args.regra_bonus ?? false;
   if (typeof bonus !== 'boolean') throw new ErroDeUso('"regra_bonus" deve ser true ou false.');
+  const perfil = args.perfil_comum;
+  if (perfil !== undefined && typeof perfil !== 'boolean') throw new ErroDeUso('"perfil_comum" deve ser true ou false.');
   const nosDois = incluir.filter((n) => excluir.includes(n));
   if (nosDois.length) throw new ErroDeUso(`Dezena pedida e excluída ao mesmo tempo: ${falar(nosDois)}.`);
   const urna = [];
@@ -156,24 +176,37 @@ function gerarJogos(args, ctx) {
     completar = () => [...sortear(q, novas), ...sortear(vagas - q, outras)];
   }
 
-  const jogos = new Map();
-  // Dois limites: sorteios baratos, para filtros raros, e consultas às regras (~0,5 ms cada),
-  // para caber no tempo de CPU do plano grátis da Cloudflare. As regras aprovam ~93% dos jogos.
-  for (let s = 0, k = 0; s < 5000 && k < 25 && jogos.size < quantidade; s++) {
-    const d = [...incluir, ...completar()].sort((a, b) => a - b);
-    const c = composicao(d);
-    if ((impares !== null && c.impares !== impares) || (primos !== null && c.primos !== primos)) continue;
-    if (jogos.has(d.join())) continue;
-    k++;
-    if (!regras(d, ctx).passa || jaSairam(d, ctx.base).some((x) => x.acertos.length >= 5)) continue;
-    jogos.set(d.join(), { dezenas: d, ...c, ineditas_virada: d.filter((n) => inedita.has(n)), link: ctx.app + paraLink(d) });
+  let sorteios = 0, consultas = 0;
+  let jogos = achar(perfil !== false);
+  // Sem a pessoa falar do perfil, o pedido dela vale mais: 5 primos, por exemplo, não cabem nele.
+  const semPerfil = !jogos.size && perfil === undefined;
+  if (semPerfil) jogos = achar(false);
+
+  function achar(comPerfil) {
+    const jogos = new Map();
+    // Dois limites: sorteios baratos, para filtros raros, e consultas às regras (~0,5 ms cada),
+    // para caber no tempo de CPU do plano grátis da Cloudflare. As regras aprovam ~93% dos jogos.
+    // Os dois somam nas duas tentativas; a do perfil desiste cedo se nada couber nele.
+    for (let fora = 0; sorteios < 5000 && consultas < 25 && (fora < 200 || jogos.size) && jogos.size < quantidade; sorteios++) {
+      const d = [...incluir, ...completar()].sort((a, b) => a - b);
+      const c = composicao(d);
+      if ((impares !== null && c.impares !== impares) || (primos !== null && c.primos !== primos)) continue;
+      if (jogos.has(d.join())) continue;
+      if (comPerfil && foraDoPerfil(d, ctx.base).length) { fora++; continue; }
+      consultas++;
+      if (!regras(d, ctx).passa || jaSairam(d, ctx.base).some((x) => x.acertos.length >= 5)) continue;
+      jogos.set(d.join(), { dezenas: d, ...c, ineditas_virada: d.filter((n) => inedita.has(n)), link: ctx.app + paraLink(d) });
+    }
+    return jogos;
   }
+
   const lista = [...jogos.values()];
   if (!lista.length) throw new ErroDeUso('Não achei jogo que atenda a esses pedidos e às regras fixas do app. Tire alguma dezena obrigatória ou mude a quantidade de ímpares ou primos.');
   const partes = lista.map((j, i) => `${lista.length > 1 ? `Jogo ${i + 1}` : 'Jogo'}: ${falar(j.dezenas)}. Abrir no app: ${j.link}`);
   if (lista.length < quantidade) partes.push(`Só achei ${lista.length} de ${quantidade} com esses pedidos.`);
-  partes.push(`Sorteio ao acaso entre os jogos que passam nas regras do app${bonus ? ', com a regra bônus: exatamente uma dezena que nunca saiu na Mega da Virada' : ''}. ${ACASO}`);
-  return { texto: partes.join('\n'), dados: { jogos: lista } };
+  if (semPerfil) partes.push('Fora do perfil comum dos sorteios: não achei jogo dentro dele com esses pedidos.');
+  partes.push(`Sorteio ao acaso entre os jogos que passam nas regras do app${perfil === false || semPerfil ? '' : ' e no perfil comum dos sorteios'}${bonus ? ', com a regra bônus: exatamente uma dezena que nunca saiu na Mega da Virada' : ''}. ${ACASO}`);
+  return { texto: partes.join('\n'), dados: { jogos: lista, perfil_comum: perfil !== false && !semPerfil } };
 }
 
 function consultarResultado(args, { base }) {
@@ -232,7 +265,7 @@ export const FERRAMENTAS = [
   {
     name: 'montar_cartela', title: 'Montar cartela com as dezenas ditas',
     description: 'Monta uma cartela da Mega-Sena com as dezenas que a pessoa escolheu (de 1 a 20 números, cada um de 1 a 60). '
-      + 'Devolve a composição, o custo, se o jogo de 6 dezenas passa nas regras do app, se já foi sorteado e um link que abre o app com a cartela marcada. Não registra aposta.',
+      + 'Devolve a composição, o custo, se o jogo de 6 dezenas passa nas regras do app e fica no perfil comum dos sorteios, se já foi sorteado e um link que abre o app com a cartela marcada. Não registra aposta.',
     inputSchema: objeto({ dezenas: listaDe(1, 20, 'Dezenas escolhidas pela pessoa. Exemplo: [5, 12, 28, 33, 41, 57]') }, ['dezenas']),
     annotations: LEITURA, executar: montarCartela,
   },
@@ -247,6 +280,7 @@ export const FERRAMENTAS = [
       impares: { type: 'integer', minimum: 0, maximum: 6, description: 'Quantidade exata de dezenas ímpares' },
       primos: { type: 'integer', minimum: 0, maximum: 6, description: 'Quantidade exata de dezenas primas' },
       regra_bonus: { type: 'boolean', description: 'Regra bônus: cada jogo leva exatamente uma dezena que nunca saiu na Mega da Virada. Use true só se a pessoa pedir (padrão false)' },
+      perfil_comum: { type: 'boolean', description: 'Só jogos do perfil comum: 3 a 5 faixas (linhas da cartela), até 3 primos e até 2 dezenas que nunca saíram na Mega da Virada. Já vem ligado e não muda a chance de ganhar. Use false só se a pessoa pedir' },
     }),
     annotations: { ...LEITURA, idempotentHint: false }, executar: gerarJogos,
   },
