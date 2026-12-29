@@ -312,7 +312,7 @@ CANDIDATAS: tuple[Candidata, ...] = (
 # As regras que o app já tem, medidas pela mesma régua do prêmio.
 ATUAIS: tuple[tuple[str, str, Callable[[RuleSet], RuleSet]], ...] = (
     ("petreas", "Regras fixas", lambda rs: rs.com_opcional(None)),
-    ("impares3", "Fixas + 3 ímpares (padrão do site)", lambda rs: rs.com_opcional("impares", 3)),
+    ("impares3", "Fixas + 3 ímpares (opcional)", lambda rs: rs.com_opcional("impares", 3)),
     ("bonus", "Fixas + regra bônus", lambda rs: rs.com_opcional(None).com_bonus()),
     ("virada", "Fixas + Virada", lambda rs: rs.com_opcional("virada")),
     ("12m", "Fixas + 12 meses", lambda rs: rs.com_opcional("12m")),

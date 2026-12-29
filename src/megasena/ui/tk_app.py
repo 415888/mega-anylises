@@ -195,7 +195,7 @@ class MegaSenaApp:
             row=3, column=0, padx=6, pady=6, sticky="e")
         opcoes = tk.Frame(caixa, bg=CORES["fundo"])
         opcoes.grid(row=3, column=1, columnspan=2, padx=6, pady=6, sticky="w")
-        self.var_impares = tk.IntVar(value=3)
+        self.var_impares = tk.IntVar(value=-1)
         for valor, rotulo in [(-1, "livre")] + [(v, str(v)) for v in range(4)]:
             tk.Radiobutton(opcoes, text=rotulo, bg=CORES["fundo"],
                            variable=self.var_impares, value=valor).pack(side="left", padx=8)

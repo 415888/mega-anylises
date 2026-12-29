@@ -11,8 +11,8 @@ const estado = {
   matriz: [],            // metadados das 60 dezenas, vindos de /api/matriz
   frequencia: null,      // { ano, sorteios, ... } que define ▲ top 10 / ▼ bottom 10
   selecionadas: new Set(),
-  regraOpcional: 'impares', // null = só as regras pétreas
-  imparesExato: 3,       // regra 10; null = livre
+  regraOpcional: null,   // null = só as regras pétreas; igual ao que #s-regra traz marcado
+  imparesExato: null,    // regra 10; null = livre
   primosExato: null,     // regra 10; null = livre
   ultimaAnalise: null,
   ultimaBusca: null,
