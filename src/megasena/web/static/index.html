@@ -40,6 +40,7 @@
   <nav class="abas" role="tablist" aria-label="Seções">
     <button class="aba" role="tab" data-painel="p-jogar"     aria-selected="true">Jogar</button>
     <button class="aba" role="tab" data-painel="p-buscar"    aria-selected="false">Buscar</button>
+    <button class="aba" role="tab" data-painel="p-desdobrar" aria-selected="false">Desdobrar</button>
     <button class="aba" role="tab" data-painel="p-analise"   aria-selected="false">Análise</button>
     <button class="aba" role="tab" data-painel="p-roleta"    aria-selected="false">Roleta</button>
     <button class="aba" role="tab" data-painel="p-salvos"    aria-selected="false">Salvos</button>
@@ -124,6 +125,21 @@
   <div class="cartao" id="cartao-valor" style="margin-top:18px" hidden>
     <h2 class="cartao-titulo">Quanto vale a aposta hoje?</h2>
     <div id="valor-aposta"></div>
+  </div>
+</section>
+
+<!-- ============================================================ DESDOBRAR -->
+<section class="painel" id="p-desdobrar" role="tabpanel" hidden>
+  <div class="cartao">
+    <h2 class="cartao-titulo">Desdobramento</h2>
+    <p class="cartao-sub">Marque de 7 a 20 dezenas e veja todas as apostas de 6 que elas formam, quanto custam e a chance de sena.</p>
+    <div class="campo">
+      <label for="i-desdobrar">Dezenas (7 a 20)</label>
+      <input type="text" id="i-desdobrar" inputmode="numeric" autocomplete="off" placeholder="04 12 23 31 38 45 57">
+      <p class="dica">Vêm da cartela na aba <em>Jogar</em>, ou escreva aqui, separadas por espaço ou vírgula.</p>
+    </div>
+    <div class="linha-botoes"><button class="botao botao-primario" id="b-desdobrar">Desdobrar</button></div>
+    <div id="res-desdobrar" style="margin-top:18px" aria-live="polite"></div>
   </div>
 </section>
 

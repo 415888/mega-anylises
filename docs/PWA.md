@@ -17,7 +17,7 @@ celular calcula sozinho com o [Pyodide](https://pyodide.org) (Python para WebAss
 ```
 telas (src/megasena/web/pwa)            motor.js
   Jogar, Buscar, Análise, Caderno,  ──▶   motor.get('/api/...')
-  Roleta, Salvos, Dados                   motor.post('/api/...')
+  Roleta, Salvos, Desdobrar, Dados        motor.post('/api/...')
                                              │
                      ┌───────────────────────┴───────────────────────┐
            servidor local (run.py web)                  aparelho (Cloudflare Pages)

@@ -33,7 +33,7 @@ nem instalar o pacote.
    Add Interpreter > Add Local Interpreter > Select existing* e aponte para
    `.venv\Scripts\python.exe`.
 4. As configurações de execução já vêm prontas no seletor ao lado do botão ▶:
-   **1 - App web (6 abas)**, **2 - Atualizar sorteios (Caixa)**, **3 - Importar planilhas**,
+   **1 - App web (8 abas)**, **2 - Atualizar sorteios (Caixa)**, **3 - Importar planilhas**,
    **4 - Status do banco**, **5 - Doctor**, **6 - Simular 1 milhão de jogos** e
    **7 - Benchmark dos motores**.
 
@@ -49,12 +49,13 @@ Depois rode **5 - Doctor** para conferir.
 
 ### O front-end
 
-Seis abas, todas ligadas ao mesmo motor:
+Oito abas, todas ligadas ao mesmo motor:
 
 | Aba | O que faz |
 |---|---|
 | **Jogar** | matriz 6×10 clicável, validação de um jogo com o motivo exato da reprovação, probabilidades exatas e alerta de jogo já sorteado (a sequência pisca na cartela e mostra concurso, data e ano; numa quadra já sorteada só uma das duas dezenas que faltam pode entrar, com a frequência delas no mês e no ano). O **perfil do jogo** mostra quantas faixas de dez, primos e inéditas da Virada ele tem e em quantos sorteios isso acontece; **Sortear 6** só tira jogos que passam nas regras marcadas e no perfil comum (3 a 5 faixas, até 3 primos, até 2 inéditas: 90 em cada 100 sorteios), e salvar um jogo fora dele pede confirmação. O perfil não muda a chance de ganhar |
 | **Buscar** | enumeração de combinações, Monte Carlo e diagnóstico de conjunto travado; com a caixa **Regra bônus**, só vale jogo com exatamente uma dezena inédita da Mega da Virada; **Só jogos do perfil comum**, já marcada, fica com os de 3 a 5 faixas, até 3 primos e até 2 inéditas (na linha de comando, `--perfil-comum`) |
+| **Desdobrar** | de 7 a 20 dezenas para todas as apostas de 6 que elas formam: quantas são, o custo (pelo preço em `preco_aposta`), a chance de sena e a lista, com botão de salvar em cada uma. Custo e chance crescem na mesma proporção |
 | **Análise** | dezenas que nunca saíram na Mega da Virada, testes de hipótese, gráfico de frequências, extremos e padrões |
 | **Roleta** | Roleta Qmaternion: os cartões X1..X6 como polígonos sobrepostos na ordem que você escolher, girando como roleta (a soma dos pesos sob o ponteiro é a dezena), adivinhador do número pensado, sorteio de jogo e Monte Carlo que mostra quando a roleta é honesta |
 | **Salvos** | seus jogos gravados; clique numa linha para recarregá-la na matriz, ou marque vários para excluir de uma vez |
@@ -92,7 +93,7 @@ A API fica documentada em `http://127.0.0.1:8000/api/docs`.
 ## App no celular (PWA)
 
 Uma versão nova, feita para o celular, com as telas do design v1 (Jogar, Buscar, Análise,
-Caderno, Roleta de 6 a 12 lados, Salvos e Dados). O site antigo continua igual.
+Caderno, Roleta de 6 a 12 lados, Salvos, Desdobrar e Dados). O site antigo continua igual.
 
 - **No PC**: `python run.py web` e abra `http://127.0.0.1:8000/app/`.
 - **Na internet, sem custo**: `python run.py pwa construir` monta um site estático em

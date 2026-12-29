@@ -162,7 +162,7 @@ function desenharJogo() {
     ? `${sel.length} ${sel.length === 1 ? 'dezena selecionada' : 'dezenas selecionadas'}`
     : 'Toque na cartela ou gere 6 dezenas.'}</p></div>
     <div class="bolas">${seis}</div>`;
-  if (sel.length > 6) html += `<p class="sub">+ ${sel.length - 6} dezenas no conjunto: use em <a href="#/buscar">Buscar</a>.</p>`;
+  if (sel.length > 6) html += `<p class="sub">+ ${sel.length - 6} dezenas no conjunto: veja todas as apostas em <a href="#/desdobrar">Desdobrar</a> ou filtre em <a href="#/buscar">Buscar</a>.</p>`;
   if (sena.length) {
     html += `<div class="alerta sena" role="alert"><p class="titulo">Este jogo já saiu!</p>
       ${sena.map((c) => `<div class="fila"><b style="font-size:14px">Concurso ${fmt(c.numero)}</b><span class="tag">${c.ano}</span></div>`).join('')}

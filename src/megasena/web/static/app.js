@@ -225,11 +225,12 @@ function renderSelecao() {
     : `${nums.length} dezena${nums.length > 1 ? 's' : ''} selecionada${nums.length > 1 ? 's' : ''}` +
       (nums.length === 6 ? ' — pronto para validar.' : nums.length < 6
         ? ` — faltam ${6 - nums.length} para um jogo.`
-        : ' — use a aba Buscar para enumerar combinações.');
+        : ' — use Desdobrar para ver todas as apostas e o custo, ou Buscar para filtrar.');
 
   $('#b-validar').disabled = nums.length !== 6;
   $('#b-salvar-jogo').disabled = true;
   $('#i-pool').value = nums.map(dd).join(' ');
+  $('#i-desdobrar').value = nums.map(dd).join(' ');
   atualizarDicaPool();
 
   if (nums.length !== 6) $('#res-validacao').innerHTML = '';
@@ -533,6 +534,58 @@ async function combinar() {
   if (r) { estado.ultimaBusca = r; renderBusca(r, `Enumeração de C(${p.pool.length}, 6)`); }
 }
 
+/* ============================================================== DESDOBRAR */
+/* Todas as apostas de 6 das dezenas marcadas. A conta é do Python (/api/desdobrar). */
+const reais = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+const linhasDesdobrar = r => r.jogos.map((nums, i) => `
+  <tr><td class="num">${fmt(r.inicio + i + 1)}</td>
+    <td><div class="jogo">${nums.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div></td>
+    <td><button class="botao botao-sutil" data-salvar="${nums.join(',')}">salvar</button></td></tr>`).join('');
+
+async function desdobrar() {
+  const dezenas = [...new Set(($('#i-desdobrar').value.match(/\d+/g) || []).map(Number))];
+  if (dezenas.length < 7 || dezenas.length > 20 || dezenas.some(n => n < 1 || n > 60)) {
+    torrada('Informe de 7 a 20 dezenas distintas, de 1 a 60.', 'erro');
+    return;
+  }
+  const r = await comCarregamento($('#b-desdobrar'), () => post('/desdobrar', { dezenas }));
+  if (!r) return;
+  estado.desdobrado = { dezenas: r.dezenas, vistos: r.jogos.length, total: r.apostas };
+  $('#res-desdobrar').innerHTML = `<div class="metricas">
+      <div class="metrica destaque"><div class="rotulo">Apostas de 6</div><div class="valor">${fmt(r.apostas)}</div>
+        <div class="nota">com ${r.dezenas.length} dezenas</div></div>
+      <div class="metrica"><div class="rotulo">Custo</div><div class="valor">${r.custo === null ? '—' : reais(r.custo)}</div>
+        <div class="nota">${r.preco === null ? 'sem o preço no banco' : `${reais(r.preco)} por aposta`}</div></div>
+      <div class="metrica"><div class="rotulo">Chance de sena</div><div class="valor">1 em ${fmt(Math.round(r.um_em))}</div>
+        <div class="nota">${fmt(r.apostas)} em ${fmt(r.combinacoes)}</div></div>
+    </div>
+    <p class="dica">Mais dezenas dão mais chance só porque são mais apostas pagas: custo e chance crescem na mesma
+      proporção. Marcar as ${r.dezenas.length} num bilhete só custa e vale o mesmo que fazer as apostas uma a uma.</p>
+    <h3 class="secao-titulo">Lista de apostas</h3>
+    <div class="rolavel"><table><thead><tr><th>#</th><th>Dezenas</th><th></th></tr></thead>
+      <tbody id="lista-desdobrar">${linhasDesdobrar(r)}</tbody></table></div>
+    <p class="dica" id="txt-desdobrar"></p>
+    <p class="dica">A lista mostra todas as apostas, sem filtro. Aqui no site, só dá para salvar as que passam nas regras fixas.</p>
+    <div class="linha-botoes"><button class="botao botao-sutil" id="b-mais-desdobrar">Mostrar mais</button></div>`;
+  contarDesdobrados();
+}
+
+function contarDesdobrados() {
+  const { vistos, total } = estado.desdobrado;
+  $('#txt-desdobrar').textContent = `Mostrando ${fmt(vistos)} de ${fmt(total)}.`;
+  $('#b-mais-desdobrar').hidden = vistos >= total;
+}
+
+async function maisDesdobrados(botao) {
+  const d = estado.desdobrado;
+  const r = await comCarregamento(botao, () => post('/desdobrar', { dezenas: d.dezenas, inicio: d.vistos, quantos: 100 }));
+  if (!r || d !== estado.desdobrado) return;   // desdobrou outras dezenas no meio
+  $('#lista-desdobrar').insertAdjacentHTML('beforeend', linhasDesdobrar(r));
+  d.vistos += r.jogos.length;
+  contarDesdobrados();
+}
+
 async function simular() {
   const n = Math.max(1, Number($('#i-n').value) || 100000);
   const ano = Number($('#sel-ano-mc').value) || null;
@@ -734,22 +787,24 @@ function pintarMatriz({ inuteis = [], vistos = [], quentes = [], frias = [] }) {
   });
 }
 
+async function salvarUm(botao, origem) {
+  const dezenas = botao.dataset.salvar.split(',').map(Number);
+  const r = await podeSalvar([dezenas])
+    .then(sim => sim && post('/jogos', { jogos: [dezenas], origem }))
+    .catch(e => { torrada(e.message, 'erro'); return null; });
+  if (!r) return;
+  if (r.salvos) {
+    botao.outerHTML = '<span class="selo ok">salvo</span>';
+    torrada(`Jogo salvo. Total: ${r.total}.`);
+    carregarSalvos(); carregarStatus();
+  } else {
+    torrada(r.recusados[0]?.motivo || 'Não salvo.', 'aviso');
+  }
+}
+
 function ligarBotoesSalvar(jogos) {
-  $$('[data-salvar]').forEach(botao => {
-    botao.addEventListener('click', async () => {
-      const dezenas = botao.dataset.salvar.split(',').map(Number);
-      const r = await podeSalvar([dezenas])
-        .then(sim => sim && post('/jogos', { jogos: [dezenas], origem: 'web-busca' }))
-        .catch(e => { torrada(e.message, 'erro'); return null; });
-      if (!r) return;
-      if (r.salvos) {
-        botao.outerHTML = '<span class="selo ok">salvo</span>';
-        torrada(`Jogo salvo. Total: ${r.total}.`);
-        carregarSalvos(); carregarStatus();
-      } else {
-        torrada(r.recusados[0]?.motivo || 'Não salvo.', 'aviso');
-      }
-    });
+  $$('#res-busca [data-salvar]').forEach(botao => {
+    botao.addEventListener('click', () => salvarUm(botao, 'web-busca'));
   });
 
   const todos = $('#b-salvar-todos');
@@ -762,7 +817,7 @@ function ligarBotoesSalvar(jogos) {
       carregarSalvos(); carregarStatus();
       if (estado.ultimaBusca) {
         estado.ultimaBusca.top.forEach(j => { j.salvo = true; });
-        $$('[data-salvar]').forEach(b => { b.outerHTML = '<span class="selo ok">salvo</span>'; });
+        $$('#res-busca [data-salvar]').forEach(b => { b.outerHTML = '<span class="selo ok">salvo</span>'; });
       }
     }));
   }
@@ -1984,6 +2039,13 @@ function ligarEventos() {
 
   $('#b-combinar').addEventListener('click', combinar);
   $('#b-simular').addEventListener('click', simular);
+  $('#b-desdobrar').addEventListener('click', desdobrar);
+  $('#i-desdobrar').addEventListener('keydown', evento => { if (evento.key === 'Enter') desdobrar(); });
+  $('#res-desdobrar').addEventListener('click', evento => {
+    const botao = evento.target.closest('button');
+    if (botao?.dataset.salvar) salvarUm(botao, 'web-desdobramento');
+    else if (botao?.id === 'b-mais-desdobrar') maisDesdobrados(botao);
+  });
   $('#sel-ano-mc').addEventListener('change', mudarAnoMC);
   $('#b-diagnosticar').addEventListener('click', diagnosticar);
 
