@@ -18,6 +18,8 @@
 
 :root {
   /* --- neutros quentes (moldura) --- */
+  --plotada:       #6b2fa0;   /* concurso plotado na cartela */
+  --plotada-fraco: #eadcf7;
   --papel:        #faf9f5;
   --papel-alto:   #ffffff;
   --papel-fundo:  #f2efe6;
@@ -359,6 +361,12 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 }
 .dezena.sel.ultimo::after { background: currentColor; }
 
+/* concurso pesquisado e plotado: anel roxo por dentro da ficha, para conviver
+   com a seleção (cor cheia) e com os contornos de alerta (por fora) */
+.dezena.plotada { box-shadow: inset 0 0 0 3px var(--plotada); }
+.dezena.plotada:not(.sel) { background-color: var(--plotada-fraco); color: var(--plotada); font-weight: 700; }
+.dezena.sel.plotada { box-shadow: inset 0 0 0 3px var(--plotada), inset 0 0 0 5px #fff; }
+
 /* já sorteado: a sequência inteira pisca; quina/quadra pulsa de leve.
    O anel fica fixo mesmo com movimento reduzido, para o alerta não sumir. */
 .dezena.ja-saiu {
@@ -428,10 +436,21 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 .cartela-resumo b { color: var(--tinta); font-weight: 700; font-variant-numeric: tabular-nums; }
 .cartela-total { font-size: 17px; }
 
+/* pesquisa de concurso, acima da cartela */
+.pesquisa-concurso { margin-bottom: 18px; }
+.pesquisa-concurso label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.pesquisa-concurso input { width: 150px; }
+.pesquisa-concurso .achado { margin-top: 12px; display: grid; gap: 8px; justify-items: start; }
+.pesquisa-concurso p { margin: 0; font-size: 13px; color: var(--tinta-media); }
+.pesquisa-concurso .erro { margin-top: 10px; color: #9c1616; }
+.pesquisa-concurso .plotado-linha { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
 /* legenda */
 .legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--tinta-media); }
 .legenda span { display: flex; align-items: center; gap: 6px; }
 .ponto { width: 11px; height: 11px; border-radius: 3px; border: 1px solid var(--borda-forte); }
+.ponto-plotado { background: var(--plotada-fraco); border: 2px solid var(--plotada); }
+.legenda [hidden] { display: none; }
 .ponto-ultimo { border-radius: 50%; background: var(--tinta); border-color: var(--tinta); width: 8px; height: 8px; }
 
 /* =====================================================================

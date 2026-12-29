@@ -19,6 +19,9 @@ const estado = {
   salvosMarcados: new Set(), // ids marcados na aba Salvos para excluir juntos
   status: null,
   ultimoConcurso: null,  // { numero, data, dezenas: Set } do banco SQL
+  pesquisado: null,      // concurso achado na pesquisa: { numero, data, dezenas }
+  plotado: null,         // concurso desenhado na cartela; não mexe na seleção
+  pedidoConcurso: 0,
   pedidoJaSorteado: 0,   // descarta respostas de seleções antigas
   pedidoPerfil: 0,
   bloqueadas: new Map(), // dezena -> concurso que ela fecharia (sena repetida)
@@ -187,6 +190,78 @@ function renderEstatisticasCartela() {
   }
   $('[data-est="rotulo"]').textContent =
     e.total <= 1 ? 'número selecionado' : 'números selecionados';
+  renderPlotado();
+}
+
+/* ----------------------------------------- pesquisar concurso e plotar */
+async function pesquisarConcurso(evento) {
+  evento.preventDefault();
+  const pedido = ++estado.pedidoConcurso;
+  const texto = $('#i-concurso').value.replace(/[.\s]/g, '');
+  const numero = /^\d{1,5}$/.test(texto) ? Number(texto) : 0;
+  let erro = numero ? '' : 'Digite o número do concurso, por exemplo 2954.';
+  let achado = null;
+  if (numero) {
+    try {
+      const resposta = await fetch(`/api/resultado?numero=${numero}`);
+      if (resposta.ok) achado = await resposta.json();
+      else if (resposta.status === 404) erro = concursoForaDoBanco(numero);
+      else erro = `Não consegui pesquisar: erro ${resposta.status}.`;
+    } catch { erro = 'Não consegui pesquisar: o servidor não respondeu.'; }
+  }
+  if (pedido !== estado.pedidoConcurso) return;   // já pesquisaram outro
+  estado.pesquisado = achado && { ...achado, dezenas: [...achado.dezenas].sort((a, b) => a - b) };
+  renderPesquisado(erro);
+}
+
+function concursoForaDoBanco(numero) {
+  const ultimo = estado.ultimoConcurso?.numero;
+  return ultimo && numero > ultimo
+    ? `O concurso ${fmt(numero)} não está no banco, que vai até o ${fmt(ultimo)}.`
+    : `O concurso ${fmt(numero)} não está no banco.`;
+}
+
+function renderPesquisado(erro = '') {
+  const c = estado.pesquisado;
+  if (!c) {
+    $('#res-concurso').innerHTML = erro ? `<p class="erro">${escapar(erro)}</p>` : '';
+    return;
+  }
+  const e = estatisticasCartela(c.dezenas);
+  $('#res-concurso').innerHTML = `<div class="achado">
+    <p><b>Concurso ${fmt(c.numero)}</b> · ${escapar(dataBR(c.data))}</p>
+    <div class="jogo">${c.dezenas.map(n => `<span class="bola ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div>
+    <p>par: ${e.pares}, ímpar: ${e.impares}, primos: ${e.primos}, moldura: ${e.moldura}, centro: ${e.centro}, soma: ${e.soma}</p>
+    ${estado.plotado?.numero === c.numero ? ''
+      : '<button class="botao botao-primario" type="button" data-plotar>Plotar na cartela</button>'}
+  </div>`;
+}
+
+function plotarConcurso(concurso) {
+  estado.plotado = concurso;
+  $$('#matriz .dezena').forEach(botao => {
+    const n = Number(botao.dataset.n);
+    const plotada = !!concurso?.dezenas.includes(n);
+    botao.classList.toggle('plotada', plotada);
+    if (plotada) botao.setAttribute('aria-description', `saiu no concurso ${concurso.numero}`);
+    else botao.removeAttribute('aria-description');
+  });
+  renderPesquisado();
+  renderPlotado();
+}
+
+/* Linha do concurso plotado: quantas dezenas da seleção saíram nele. */
+function renderPlotado() {
+  const c = estado.plotado;
+  const legenda = $('#legenda-plotado');
+  legenda.hidden = !c;
+  if (!c) { $('#plotado').innerHTML = ''; return; }
+  legenda.lastElementChild.textContent = `saiu no concurso ${c.numero} (plotado)`;
+  const acertos = c.dezenas.filter(n => estado.selecionadas.has(n)).length;
+  $('#plotado').innerHTML = `<div class="plotado-linha">
+    <p><b>Concurso ${fmt(c.numero)} na cartela</b>${estado.selecionadas.size
+      ? ` · ${acertos} ${acertos === 1 ? 'dezena sua saiu' : 'dezenas suas saíram'} nele` : ''}</p>
+    <button class="botao botao-sutil" type="button" data-tirar>Tirar da cartela</button></div>`;
 }
 
 function alternarDezena(n) {
@@ -1983,6 +2058,11 @@ function ligarEventos() {
 
   $$('.aba').forEach(aba => aba.addEventListener('click', () => trocarAba(aba.dataset.painel)));
 
+  $('#f-concurso').addEventListener('submit', pesquisarConcurso);
+  $('#f-concurso').addEventListener('click', evento => {
+    if (evento.target.closest('[data-plotar]')) plotarConcurso(estado.pesquisado);
+    else if (evento.target.closest('[data-tirar]')) plotarConcurso(null);
+  });
   $('#b-limpar').addEventListener('click', () => {
     estado.selecionadas.clear();
     renderSelecao();
