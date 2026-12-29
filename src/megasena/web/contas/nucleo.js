@@ -12,6 +12,7 @@ const DIA = 86_400_000;
 const PAINEL = 30 * 60_000;            // o painel do administrador fecha sozinho
 const MAX_CORPO = 1_500_000;           // o SQLite do Durable Object aceita até 2 MB por linha
 export const MIN_CODIGO_ADMIN = 24;
+export const PALAVRA_RESETAR = 'Reset';
 export const MIN_PESSOAS = 20;         // com menos gente, um total poderia apontar para alguém
 
 // As tabelas "conta" e "sessao", da versão com login, podem existir no banco publicado. Nada as lê.
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS chegada (numero INTEGER PRIMARY KEY, jogos TEXT NOT N
 CREATE TABLE IF NOT EXISTS apelido (numero INTEGER PRIMARY KEY, nome TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS nome (numero INTEGER PRIMARY KEY, nome TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS aceite (numero INTEGER PRIMARY KEY, aceito INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS zerado (numero INTEGER PRIMARY KEY, jogos TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dono (um INTEGER PRIMARY KEY CHECK (um = 1), totp TEXT NOT NULL, passo INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS painel (token TEXT PRIMARY KEY, ate INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tentativa (chave TEXT PRIMARY KEY, n INTEGER NOT NULL, ate INTEGER NOT NULL);
@@ -87,6 +89,23 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     nome: um('SELECT nome FROM nome WHERE numero = ?', numero)?.nome ?? null });
   const dadosDe = (x) => (x?.dados ? JSON.parse(x.dados) : vazio());
 
+  /** Identifica um jogo para o reset. Salvar de novo, ou mudar o concurso ou as dezenas no Caderno, é jogo novo. */
+  const idSalvo = (j) => `s:${j.id}`, idCaderno = (j) => `c:${j.id}:${j.concurso}:${j.dezenas.join('-')}`;
+  const idsDe = (d) => [...d.caderno.map(idCaderno), ...d.salvos.colecoes.flatMap((c) => c.jogos.map(idSalvo))];
+  const zeradosDe = (numero) => JSON.parse(um('SELECT jogos FROM zerado WHERE numero = ?', numero)?.jogos ?? '[]');
+  const guardarZerados = (numero, ids) => sql(`INSERT INTO zerado (numero, jogos) VALUES (?, ?)
+    ON CONFLICT (numero) DO UPDATE SET jogos = excluded.jogos`, numero, JSON.stringify(ids));
+
+  /** O aparelho sempre manda tudo o que tem, inclusive os jogos de antes do reset: esses ficam de fora. */
+  function semZerados(numero, dados) {
+    const antigos = zeradosDe(numero);
+    if (!antigos.length) return dados;
+    const veio = new Set(idsDe(dados)), restam = antigos.filter((k) => veio.has(k)), fora = new Set(restam);
+    if (restam.length < antigos.length) guardarZerados(numero, restam);   // a pessoa já apagou: não volta
+    return { caderno: dados.caderno.filter((j) => !fora.has(idCaderno(j))),
+      salvos: { colecoes: dados.salvos.colecoes.map((c) => ({ ...c, jogos: c.jogos.filter((j) => !fora.has(idSalvo(j))) })) } };
+  }
+
   /** Quando cada jogo do aparelho chegou. Antes desta tabela existir, vale a hora do último envio. */
   function chegadasDe({ numero, visto, dados }) {
     const c = um('SELECT jogos FROM chegada WHERE numero = ?', numero);
@@ -136,12 +155,13 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     /** O aparelho manda tudo o que tem; o registro anterior dele é trocado. */
     'PUT /contas/jogos': async ({ req, corpo, ip }) => {
       const chave = await aparelhoDe(req);
-      const dados = limpar(corpo.dados), n = contar(dados), t = agora();
-      if (!cabe(dados)) throw new Erro(413, 'Jogos demais para guardar.');
+      const tudo = limpar(corpo.dados), t = agora();
+      if (!cabe(tudo)) throw new Erro(413, 'Jogos demais para guardar.');
       limitar(`envio:${ip}`, 600, 3_600_000);
-      const v = [t, JSON.stringify(dados), n.caderno, n.salvos, chave];
       const antes = um('SELECT numero, visto, dados FROM aparelho WHERE chave = ?', chave);
       if (antes && estadoDe(antes.numero) === 'recusado') return responder({ ok: true });   // nada é guardado
+      const dados = antes ? semZerados(antes.numero, tudo) : tudo, n = contar(dados);
+      const v = [t, JSON.stringify(dados), n.caderno, n.salvos, chave];
       const chegou = chegadas(dados, antes ? chegadasDe(antes) : {}, t);
       if (antes) {
         sql('UPDATE aparelho SET visto = ?, dados = ?, n_caderno = ?, n_salvos = ? WHERE chave = ?', ...v);
@@ -161,7 +181,7 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     /** A pessoa desligou o envio: o que ela mandou some do banco. */
     'DELETE /contas/jogos': async ({ req }) => {
       const chave = await aparelhoDe(req);
-      for (const t of ['chegada', 'apelido', 'nome', 'aceite']) sql(`DELETE FROM ${t} WHERE numero IN (SELECT numero FROM aparelho WHERE chave = ?)`, chave);
+      for (const t of ['chegada', 'apelido', 'nome', 'aceite', 'zerado']) sql(`DELETE FROM ${t} WHERE numero IN (SELECT numero FROM aparelho WHERE chave = ?)`, chave);
       sql('DELETE FROM aparelho WHERE chave = ?', chave);
       return responder({ ok: true });
     },
@@ -218,6 +238,21 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
         sql('DELETE FROM nome WHERE numero = ?', numero);
       }
       return responder({ ok: true });
+    },
+    /** Começa um ano novo: zera os jogos de todos no banco. Os aparelhos, os nomes e os aceites continuam. */
+    'POST /contas/admin/resetar': async ({ req, corpo }) => {
+      await exigirAdmin(req);
+      if (corpo.confirmar !== PALAVRA_RESETAR) throw new Erro(400, `Digite ${PALAVRA_RESETAR} para confirmar.`);
+      let jogos = 0;
+      for (const { numero } of sql('SELECT numero FROM aparelho WHERE n_caderno + n_salvos > 0')) {
+        const ids = idsDe(dadosDe(um('SELECT dados FROM aparelho WHERE numero = ?', numero)));
+        jogos += ids.length;
+        guardarZerados(numero, [...new Set([...zeradosDe(numero), ...ids])]);
+        sql('UPDATE aparelho SET dados = ?, n_caderno = 0, n_salvos = 0 WHERE numero = ?', JSON.stringify(vazio()), numero);
+        // Vazia, e não apagada: sem a linha, o app entenderia que precisa reenviar tudo.
+        sql(`INSERT INTO chegada (numero, jogos) VALUES (?, '{}') ON CONFLICT (numero) DO UPDATE SET jogos = excluded.jogos`, numero);
+      }
+      return responder({ ok: true, jogos });
     },
     'GET /contas/admin/dados': async ({ req, url }) => {
       await exigirAdmin(req);

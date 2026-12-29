@@ -4,6 +4,7 @@
 import { painel } from '../envio.js';
 import { abrirCompeticao, atualizarCompeticao, nomeDe } from './admin-competicao.js';
 import { abrirScore } from './admin-score.js';
+import { abrirResetar } from './admin-resetar.js';
 import { qrSvg } from '../qr.js';
 import { e, pad, fmt, reais, dataBR, bolas, avisar, carregando, MESES } from '../util.js';
 
@@ -85,6 +86,7 @@ async function lista() {
       <section class="card"><div><h2 class="h2">Todos os usuários juntos</h2><p class="sub">Só você vê esta página.</p></div>
         <button type="button" class="btn" data-acao="competicao">Competição: quem acertou mais</button>
         <button type="button" class="btn o" data-acao="score">Escolher combinações por score</button>
+        <button type="button" class="btn o" data-acao="resetar">Reset</button>
         <button type="button" class="btn o" data-acao="fechar">Fechar o painel</button>
         <div class="grade3"><div class="estat"><p>${fmt(usuarios.length)}</p><small>aparelhos</small></div>
           <div class="estat"><p>${fmt(x.jogos)}</p><small>jogos</small></div>
@@ -155,6 +157,7 @@ async function clique(ev) {
   if (acao === 'voltar') { aberto = null; await lista(); return; }
   if (acao === 'competicao') { aberto = 'competicao'; abrirCompeticao(main, () => render(main, { destino })); return; }
   if (acao === 'score') { aberto = 'score'; abrirScore(main, () => render(main, { destino }), destino); return; }
+  if (acao === 'resetar') { aberto = 'resetar'; abrirResetar(main, () => render(main, { destino })); return; }
   if (acao === 'ligar') { pedirCodigo(true); return; }
   if (acao === 'ligado') { pedirCodigo(false); return; }
   if (acao === 'fechar') { await painel.fechar().catch((err) => avisar(err.message)); pedirCodigo(false); return; }

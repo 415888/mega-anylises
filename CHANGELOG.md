@@ -26,6 +26,8 @@ Todas as mudanças relevantes do projeto. O formato segue o
 - **Competição: quem acertou mais**, no painel do administrador: ranking dos aparelhos por acertos em cada
   concurso, refeito quando o resultado chega. Só valem jogos que chegaram ao banco antes do fim das apostas.
   O administrador pode dar um apelido a cada aparelho.
+- **Reset**, no painel: zera os jogos de todos no banco, depois de baixar uma cópia em planilha e
+  digitar `Reset`. Os aparelhos aceitos e os nomes continuam, e nada é apagado no celular das pessoas.
 - **Aceitar aparelhos**, no painel: os jogos de um aparelho só entram no painel, na competição e nos totais
   depois que o administrador o aceita. Recusar apaga os jogos dele do banco. A pessoa vê o código do
   aparelho em Privacidade, para o administrador reconhecer quem é.

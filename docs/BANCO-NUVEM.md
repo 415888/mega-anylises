@@ -101,6 +101,22 @@ saber quem é quem.
 - **Empate.** Mesmo acerto, mesma posição. Como quem tem mais jogos tende a acertar mais, a tela mostra a
   chance de jogos ao acaso chegarem ao mesmo acerto. É sorte, não previsão.
 
+## Reset
+
+No painel, **Reset** zera os jogos de todos: as mais escolhidas, os repetidos, a
+competição e os totais recomeçam vazios. Faça depois de conferir a Mega da Virada.
+
+- **Cópia antes.** O botão só libera depois de baixar a planilha (`.csv`) com os jogos dos aparelhos aceitos.
+  Depois é preciso digitar `Reset`. O reset não tem volta, e a planilha não é importada de novo no painel.
+- **O que continua.** Os aparelhos aceitos, os recusados, os nomes, os apelidos e o autenticador.
+- **Quem está esperando** também tem os jogos zerados, e eles não vão na planilha: aceite antes, se quiser guardá-los.
+- **No celular de cada pessoa nada é apagado.** O app reenvia tudo o que tem, e o banco reconhece e ignora os
+  jogos de antes do reset. Conta de novo o jogo salvo ou anotado depois, e a anotação antiga do Caderno em que a
+  pessoa mudar o concurso ou as dezenas. Para repetir um jogo dos Salvos, é preciso apagar e salvar de novo.
+- **Exceções.** Quem estava sem internet manda depois os jogos que o banco ainda não conhecia. Quem para o envio e
+  religa volta como aparelho novo, com todos os jogos, e espera você aceitar.
+- Os sorteios da Caixa não mudam.
+
 ## Proteção
 
 - O painel fecha em 30 minutos. O código do autenticador só vale uma vez.
@@ -122,7 +138,7 @@ saber quem é quem.
 | `src/megasena/web/pwa/dados-envio.js` | o que é enviado, validado nos dois lados |
 | `src/megasena/web/pwa/competicao.js` | prazo, jogos que valem e ranking da competição |
 | `src/megasena/web/pwa/gosto.js` | sugestões a partir do gosto da pessoa e dos totais |
-| `src/megasena/web/pwa/telas/admin.js`, `telas/admin-score.js`, `telas/admin-competicao.js` | as telas do painel |
+| `src/megasena/web/pwa/telas/admin.js`, `telas/admin-score.js`, `telas/admin-competicao.js`, `telas/admin-resetar.js` | as telas do painel |
 | `src/megasena/web/admin_site.py`, `web/static/admin.*` | a aba Administrador do site no PC |
 
 - O aparelho grava primeiro nele mesmo e envia depois; sem internet, o envio espera.

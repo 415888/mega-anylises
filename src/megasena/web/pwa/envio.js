@@ -133,6 +133,7 @@ export const painel = {
   usuarios: () => pedir('GET', 'admin/usuarios'),
   cruzado: () => pedir('GET', 'admin/cruzado'),
   aceitar: (numero, aceito) => pedir('POST', 'admin/aceite', { numero, aceito }),
+  resetar: (confirmar) => pedir('POST', 'admin/resetar', { confirmar }),
   apelido: (numero, nome) => pedir('POST', 'admin/apelido', { numero, nome }),
   competicao: (filtros) => pedir('GET', `admin/competicao?${new URLSearchParams(filtros)}`),
   dadosDe: (numero) => pedir('GET', `admin/dados?numero=${numero}`),
