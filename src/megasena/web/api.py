@@ -38,6 +38,7 @@ from ..core.perfil_comum import avaliar as avaliar_perfil, chance_do_perfil
 from ..core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
 from ..desdobramento import MAX_DEZENAS, MIN_DEZENAS, desdobrar, preco_atual
 from ..engine import MegaSenaEngine
+from ..inferencia.molduras import resumo_molduras
 from .. import roleta
 from .producao import (
     ROTAS_PESADAS,
@@ -696,6 +697,7 @@ def criar_app(
             "atrasados": r.atrasados,
             "padroes": r.padroes,
             "padroes_grupos": r.padroes_grupos,
+            "molduras": resumo_molduras(sorteios),
             "top_pares": [
                 {"a": p[0], "b": p[1], "qtd": q} for p, q in r.top_pares
             ],

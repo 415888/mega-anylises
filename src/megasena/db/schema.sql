@@ -262,6 +262,66 @@ SELECT ano,
 FROM base;
 
 -- ---------------------------------------------------------------------
+-- As 3 molduras da cartela e os 12 quadrantes (E1..E4, I1..I4, M1..M4)
+-- ---------------------------------------------------------------------
+
+-- Moldura e quadrante de cada dezena. E = externa (28 dezenas), I =
+-- intermediária (20), M = miolo (12); o número é o canto da cartela: 1 alto
+-- esquerdo, 2 alto direito, 3 baixo esquerdo, 4 baixo direito.
+CREATE VIEW IF NOT EXISTS v_quadrante12 AS
+WITH RECURSIVE
+     d(dezena) AS (SELECT 1 UNION ALL SELECT dezena + 1 FROM d WHERE dezena < 60),
+     g AS (SELECT dezena, (dezena - 1) / 10 AS linha, (dezena - 1) % 10 AS coluna FROM d),
+     m AS (SELECT dezena, linha, coluna,
+                  MIN(linha, 5 - linha, coluna, 9 - coluna) AS nivel FROM g)
+SELECT dezena,
+       CASE nivel WHEN 0 THEN 'externa' WHEN 1 THEN 'intermediária' ELSE 'miolo' END AS moldura,
+       substr('EIM', nivel + 1, 1) || (1 + (coluna >= 5) + 2 * (linha >= 3))         AS quadrante
+FROM m;
+
+-- Padrão externa-intermediária-miolo e quadrantes ocupados de cada concurso.
+CREATE VIEW IF NOT EXISTS v_moldura_concurso AS
+SELECT v.concurso, v.data_sorteio, substr(v.data_sorteio, 1, 4) AS ano,
+       SUM(q.moldura = 'externa')       AS externa,
+       SUM(q.moldura = 'intermediária') AS intermediaria,
+       SUM(q.moldura = 'miolo')         AS miolo,
+       SUM(q.moldura = 'externa') || '-' || SUM(q.moldura = 'intermediária')
+           || '-' || SUM(q.moldura = 'miolo') AS padrao,
+       COUNT(DISTINCT q.quadrante)      AS quadrantes_ocupados
+FROM v_dezena v JOIN v_quadrante12 q USING (dezena)
+GROUP BY v.concurso, v.data_sorteio;
+
+-- Por ano: quanto saiu em cada moldura e quanto o acaso espera. `desvio` é em
+-- desvios padrão (hipergeométrica: as 6 bolas saem sem reposição). Com 3
+-- molduras num ano, só passa do acaso acima de 2,3; na grade de 31 anos, 3,4.
+CREATE VIEW IF NOT EXISTS v_moldura_ano AS
+WITH anos AS (SELECT ano, sorteios FROM v_ano),
+     partes AS (SELECT moldura, COUNT(*) AS dezenas FROM v_quadrante12 GROUP BY moldura),
+     cont AS (SELECT substr(v.data_sorteio, 1, 4) AS ano, q.moldura, COUNT(*) AS saiu
+              FROM v_dezena v JOIN v_quadrante12 q USING (dezena) GROUP BY 1, 2)
+SELECT a.ano, p.moldura, p.dezenas, a.sorteios,
+       COALESCE(c.saiu, 0)                       AS saiu,
+       ROUND(a.sorteios * p.dezenas / 10.0, 1)   AS esperado,
+       ROUND((COALESCE(c.saiu, 0) - a.sorteios * p.dezenas / 10.0)
+             / sqrt(a.sorteios * 6 * (p.dezenas / 60.0) * (1 - p.dezenas / 60.0) * 54 / 59.0), 2) AS desvio
+FROM anos a CROSS JOIN partes p
+LEFT JOIN cont c ON c.ano = a.ano AND c.moldura = p.moldura;
+
+-- O mesmo para os 12 quadrantes. Limites: 2,9 num ano; 3,9 na grade de 31 anos.
+CREATE VIEW IF NOT EXISTS v_quadrante_ano AS
+WITH anos AS (SELECT ano, sorteios FROM v_ano),
+     partes AS (SELECT quadrante, moldura, COUNT(*) AS dezenas FROM v_quadrante12 GROUP BY quadrante),
+     cont AS (SELECT substr(v.data_sorteio, 1, 4) AS ano, q.quadrante, COUNT(*) AS saiu
+              FROM v_dezena v JOIN v_quadrante12 q USING (dezena) GROUP BY 1, 2)
+SELECT a.ano, p.quadrante, p.moldura, p.dezenas, a.sorteios,
+       COALESCE(c.saiu, 0)                       AS saiu,
+       ROUND(a.sorteios * p.dezenas / 10.0, 1)   AS esperado,
+       ROUND((COALESCE(c.saiu, 0) - a.sorteios * p.dezenas / 10.0)
+             / sqrt(a.sorteios * 6 * (p.dezenas / 60.0) * (1 - p.dezenas / 60.0) * 54 / 59.0), 2) AS desvio
+FROM anos a CROSS JOIN partes p
+LEFT JOIN cont c ON c.ano = a.ano AND c.quadrante = p.quadrante;
+
+-- ---------------------------------------------------------------------
 -- Qmaternion: cada valor de 0 a 63 em notação BIN (Deixis ad Oculus)
 -- ---------------------------------------------------------------------
 
