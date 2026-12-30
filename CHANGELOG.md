@@ -6,6 +6,13 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Regra 14: os 12 quadrantes
+- Regra fixa nova, no site, no app do celular, na roleta e no assistente de IA: um jogo de 6 dezenas só vale se
+  deixar de 6 a 9 dos 12 quadrantes (3 molduras x 4 cantos) vazios. O 9 passa, mas aparece como raro. Com 10 ou 11
+  vazios, o jogo é reprovado.
+- A aba **Jogar** mostra ao vivo quantos quadrantes têm dezenas e quantos estão vazios.
+- Ela corta 17.717 jogos que as outras regras fixas aceitavam (0,04%). Não muda a chance de ganhar.
+
 ### App do celular voltou a abrir o motor
 - O app publicado mostrava "motor: com erro" e **Gerar**, **Buscar**, **Análise**, **Caderno** e **Dados** falhavam,
   porque o servidor passou a exigir o SciPy logo na abertura. Agora ele só é carregado quando uma análise precisa.

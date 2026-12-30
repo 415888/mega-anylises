@@ -229,6 +229,8 @@ function desenharCartela() {
   const noUlt = sel.filter((n) => ult.has(n)).length;
   const est = [['pares', par], ['ímpares', sel.length - par], ['primos', prim], [ultimo ? `no ${ultimo.numero}` : 'no último', noUlt],
     ['moldura', mold], ['centro', sel.length - mold], ['▲ top', top], ['▼ bottom', bot]];
+  const ocup = new Set(sel.map((n) => matriz?.get(n)?.quadrante12)).size;
+  const nota = sel.length !== 6 || ocup > 3 ? '' : ocup === 3 ? ' Raro: 3% dos jogos.' : ' Fora da regra: o máximo é 9 vazios.';
   const ano = new Date().getFullYear();
   el.innerHTML = `
     <div class="linha" style="padding:0 6px"><div><h2 class="h2">Cartela</h2>
@@ -239,6 +241,7 @@ function desenharCartela() {
       <i class="eixo v" aria-hidden="true"></i><i class="eixo h" aria-hidden="true"></i><i class="ret" aria-hidden="true"></i><i class="ret centro" aria-hidden="true"></i>
     </div>
     <div class="grade4" style="padding:0 6px">${est.map(([k, v]) => `<div class="estat"><p>${v}</p><small>${e(k)}</small></div>`).join('')}</div>
+    ${matriz ? `<p class="sub" id="quadrantes12" style="padding:0 6px">12 quadrantes: <b>${ocup}</b> com dezenas, <b>${12 - ocup}</b> vazios.${nota}</p>` : ''}
     <div class="legenda" style="padding:0 6px">
       <span><i style="background:var(--primo)"></i>primo</span><span><i style="background:var(--par)"></i>par</span>
       <span><i style="background:var(--impar)"></i>ímpar</span>

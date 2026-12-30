@@ -7,6 +7,8 @@ Convenção herdada do app original:
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from .constants import COLS, ROWS, UNIVERSO
 
 
@@ -64,6 +66,11 @@ def quadrante12(n: int) -> int:
 
 MOLDURA = {n: moldura(n) for n in UNIVERSO}
 QUADRANTE_12 = {n: QUADRANTES_12[quadrante12(n)] for n in UNIVERSO}
+
+
+def quadrantes12_vazios(nums: Iterable[int]) -> int:
+    """Quantos dos 12 quadrantes ficam sem nenhuma dezena do jogo."""
+    return len(QUADRANTES_12) - len({QUADRANTE_12[n] for n in nums})
 
 
 def indice_grid(n: int) -> tuple[int, int]:

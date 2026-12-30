@@ -133,7 +133,7 @@ async function montarMatriz() {
     const coluna = d.x;      // 1 à esquerda
     const extras = [d.primo ? 'primo' : d.par ? 'par' : 'ímpar',
       naMoldura(d.n) ? 'moldura' : 'centro',
-      `região ${d.regiao}`, `quadrante ${d.quadrante}`,
+      `região ${d.regiao}`, `quadrante ${d.quadrante12}`,
       d.virada ? 'conjunto Virada' : '', d.top10 ? `top 10 de ${anoFreq()}` : '',
       d.bot10 ? `bottom 10 de ${anoFreq()}` : ''].filter(Boolean).join(', ');
     const marcas = [d.virada ? '★' : '', d.top10 ? '▲' : '', d.bot10 ? '▼' : ''].join('');
@@ -168,6 +168,7 @@ async function carregarUltimoConcurso() {
 function estatisticasCartela(nums) {
   const ultimo = estado.ultimoConcurso?.dezenas ?? new Set();
   const conta = f => nums.filter(f).length;
+  const ocupados = new Set(nums.map(n => estado.matriz[n - 1]?.quadrante12)).size;
   return {
     total: nums.length,
     pares: conta(n => n % 2 === 0),
@@ -177,8 +178,14 @@ function estatisticasCartela(nums) {
     centro: conta(n => !naMoldura(n)),
     ultimo: conta(n => ultimo.has(n)),
     soma: nums.reduce((s, n) => s + n, 0),
+    ocupados12: ocupados,
+    vazios12: 12 - ocupados,
   };
 }
+
+/* Regra 14: 6 dezenas deixam de 6 a 9 quadrantes vazios; o 9 passa, mas é raro. */
+const notaVazios = e => (e.total !== 6 || e.vazios12 < 9 ? ''
+  : e.vazios12 === 9 ? ' (raro: 3% dos jogos)' : ' (fora da regra: o máximo é 9)');
 
 function renderEstatisticasCartela() {
   const e = estatisticasCartela([...estado.selecionadas]);
@@ -186,6 +193,7 @@ function renderEstatisticasCartela() {
     const alvo = $(`[data-est="${chave}"]`);
     if (alvo) alvo.textContent = fmt(valor);
   }
+  $('#nota-vazios').textContent = notaVazios(e);
   $('[data-est="rotulo"]').textContent =
     e.total <= 1 ? 'número selecionado' : 'números selecionados';
   renderPlotado();
@@ -229,7 +237,7 @@ function renderPesquisado(erro = '') {
   $('#res-concurso').innerHTML = `<div class="achado">
     <p><b>Concurso ${fmt(c.numero)}</b> · ${escapar(dataBR(c.data))}</p>
     <div class="jogo">${c.dezenas.map(n => `<span class="bola ${classeDezena(n)}">${dd(n)}</span>`).join('')}</div>
-    <p>par: ${e.pares}, ímpar: ${e.impares}, primos: ${e.primos}, moldura: ${e.moldura}, centro: ${e.centro}, soma: ${e.soma}</p>
+    <p>par: ${e.pares}, ímpar: ${e.impares}, primos: ${e.primos}, moldura: ${e.moldura}, centro: ${e.centro}, soma: ${e.soma}, quadrantes vazios: ${e.vazios12}</p>
     ${estado.plotado?.numero === c.numero ? ''
       : '<button class="botao botao-primario" type="button" data-plotar>Plotar na cartela</button>'}
   </div>`;

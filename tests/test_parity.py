@@ -308,3 +308,19 @@ def test_perfil_neutro_por_padrao(pool, nome):
 
     r = carregar(nome).enumerar([6, 11, 27, 35, 48, 56], rs=RULESET_PETREAS)
     assert r.aprovados == 1   # 6 faixas: fora do perfil comum, dentro das regras
+
+
+@pytest.mark.parametrize("nome", NATIVOS)
+def test_paridade_doze_quadrantes(referencia, nome):
+    from megasena.core.rules import RULESET_PETREAS
+
+    nativo = carregar(nome)
+    # 1 2 4 5 20 30 cabem em 2 quadrantes (E1 e E2) e passam nas outras regras
+    pool = [1, 2, 4, 5, 12, 18, 20, 27, 30, 33, 38, 44, 55, 60]
+
+    esperado = referencia.enumerar(pool, top_k=12, rs=RULESET_PETREAS, coletar_motivos=True)
+    obtido = nativo.enumerar(pool, top_k=12, rs=RULESET_PETREAS, coletar_motivos=True)
+
+    assert "12 quadrantes (10+ vazios)" in esperado.motivos_reprovacao
+    assert obtido.aprovados == esperado.aprovados > 0
+    assert obtido.motivos_reprovacao == esperado.motivos_reprovacao

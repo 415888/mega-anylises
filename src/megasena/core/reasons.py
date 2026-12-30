@@ -36,6 +36,7 @@ class Motivo(IntEnum):
     DIAGONAL_EXCEDIDA = 20
     FAIXAS = 21
     PRIMOS_EXCEDIDOS = 22
+    QUADRANTES_12_VAZIOS = 23
 
 
 ROTULO_CURTO: dict[int, str] = {
@@ -62,6 +63,7 @@ ROTULO_CURTO: dict[int, str] = {
     Motivo.DIAGONAL_EXCEDIDA: "diagonal (5+ na mesma diagonal)",
     Motivo.FAIXAS: "faixas ocupadas (perfil comum)",
     Motivo.PRIMOS_EXCEDIDOS: "primos demais (perfil comum)",
+    Motivo.QUADRANTES_12_VAZIOS: "12 quadrantes (10+ vazios)",
 }
 
 

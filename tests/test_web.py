@@ -656,7 +656,7 @@ def test_ja_sorteado_rejeita_dezena_invalida(cliente):
 
 def test_regras_lista_petreas_e_opcionais(cliente):
     dados = cliente.get("/api/regras").json()
-    assert [r["numero"] for r in dados["petreas"]] == [1, 2, 3, 4, 9, 11, 13]
+    assert [r["numero"] for r in dados["petreas"]] == [1, 2, 3, 4, 9, 11, 13, 14]
     assert {r["id"] for r in dados["opcionais"]} == {
         "virada", "12m", "freq", "colunas", "impares", "score"
     }

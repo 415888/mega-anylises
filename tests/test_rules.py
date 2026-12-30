@@ -306,3 +306,42 @@ def test_max_na_diagonal(jogo, esperado):
 def test_diagonal_e_petrea_e_reprova_5_ou_mais(jogo):
     v = validar(jogo, RULESET_PETREAS)
     assert not v.ok and v.codigo == Motivo.DIAGONAL_EXCEDIDA
+
+
+# ---------------------------------------------------------------------------
+# Regra 14 · 12 quadrantes (pétrea): de 6 a 9 vazios
+# ---------------------------------------------------------------------------
+from megasena.core.geometry import quadrantes12_vazios  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "jogo, vazios",
+    [
+        ((8, 26, 31, 43, 45, 56), 7),     # a divisão mais comum: 49% dos jogos
+        ((1, 17, 19, 29, 50, 57), 9),     # Virada 2024, a única com 9
+        ((1, 2, 4, 6, 8, 9), 10),
+        ((1, 2, 3, 4, 5, 11), 11),
+    ],
+)
+def test_quadrantes12_vazios(jogo, vazios):
+    assert quadrantes12_vazios(jogo) == vazios
+
+
+def test_doze_quadrantes_reprova_10_vazios_e_aceita_9():
+    v = validar([1, 2, 4, 5, 20, 30], RULESET_PETREAS)
+    assert not v.ok and v.codigo == Motivo.QUADRANTES_12_VAZIOS
+    assert "deixa 10" in v.motivo
+    assert validar([1, 17, 19, 29, 50, 57], RULESET_PETREAS).ok
+
+
+def test_as_17_viradas_passam_na_regra_dos_12_quadrantes():
+    from collections import Counter
+    from pathlib import Path
+
+    from megasena.db import ler_viradas
+
+    edicoes = ler_viradas(Path(__file__).resolve().parents[1] / "data" / "megasena.db")
+    if len(edicoes) < 17:
+        pytest.skip("banco sem as 17 Viradas")
+    contagem = Counter(quadrantes12_vazios(ed["dezenas"]) for ed in edicoes if ed["ano"] <= 2025)
+    assert contagem == {6: 5, 7: 5, 8: 6, 9: 1}
