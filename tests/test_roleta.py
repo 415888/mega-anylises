@@ -221,3 +221,71 @@ def test_api_roleta_validar(cliente):
     r = cliente.post("/api/roleta/validar", json={"dezenas": [5, 12, 14, 23, 53, 55]}).json()
     assert r["ok"] is True and r["interferem"] == []
     assert cliente.post("/api/roleta/validar", json={"dezenas": [1, 1, 2, 3, 4, 5]}).status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# A roleta sempre para: a página roda no node com um relógio de mentira
+# ---------------------------------------------------------------------------
+_RELOGIO_JS = r"""
+const fs = require('fs'), vm = require('vm');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const quadros = process.argv[3] === 'com-quadros';
+let agora = 0, id = 0, validacoes = [];
+const fila = new Map();
+const agendar = (f, ms) => { fila.set(++id, { t: agora + ms, f }); return id; };
+const els = {};
+const novo = () => { const cls = new Set(), on = {}; return {
+  textContent: '', innerHTML: '', hidden: false, value: '', style: {}, dataset: {}, attrs: {},
+  classList: { add: c => cls.add(c), remove: c => cls.delete(c), toggle: (c, v) => v ? cls.add(c) : cls.delete(c) },
+  setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { on[t] = f; }, clicar() { on.click({ target: this }); },
+  insertAdjacentHTML() {}, getBoundingClientRect() {}, querySelector: s => el(s), querySelectorAll: () => [] }; };
+const el = i => (els[i] ??= novo());
+const ctx = { console, Math, performance: { now: () => agora }, matchMedia: () => ({ matches: false }),
+  document: { getElementById: el, querySelectorAll: () => [], body: { offsetHeight: 0, classList: { add() {} } } },
+  localStorage: { getItem: () => null, setItem() {} }, ResizeObserver: class { observe() {} },
+  setTimeout: agendar, clearTimeout: i => fila.delete(i), cancelAnimationFrame: i => fila.delete(i),
+  requestAnimationFrame: f => quadros ? agendar(() => f(agora), 16) : ++id,
+  fetch: async (u, o) => { if (u !== '/api/roleta/validar') throw new Error('sem servidor');
+    validacoes.push(JSON.parse(o.body).dezenas);
+    return { ok: true, json: async () => ({ ok: true, interferem: [] }) }; } };
+ctx.window = ctx; ctx.parent = ctx;
+vm.runInNewContext(html.match(/<script>([\s\S]*)<\/script>/)[1], ctx);
+const passar = async ate => { while (fila.size) {
+  const [k, x] = [...fila].reduce((a, b) => (b[1].t < a[1].t ? b : a));
+  if (x.t > ate) break;
+  fila.delete(k); agora = x.t; x.f(); await null; } agora = ate; };
+(async () => {
+  el('spin').clicar(); await passar(20000);
+  const giro = { calc: el('calc').textContent, botao: el('spin').textContent };
+  el('game').clicar();
+  let antes = 0;
+  for (let t = 20000; t < 200000 && !validacoes.length; t += 100) {
+    await passar(t);
+    if (el('spin').textContent !== 'STOP') el('spin').clicar();   // toca em Girar durante a freada
+    if (!validacoes.length) antes = Math.max(antes, (el('balls').innerHTML.match(/class="ball/g) || []).length);
+  }
+  console.log(JSON.stringify({ giro, validacoes, antes }));
+})();
+"""
+
+
+@pytest.mark.parametrize("quadros", ["com-quadros", "sem-quadros"])
+def test_roleta_para_e_so_valida_com_6_dezenas(tmp_path, quadros):
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node não instalado")
+    pagina = Path(roleta.__file__).parent / "web" / "static" / "roleta.html"
+    (tmp_path / "r.js").write_text(_RELOGIO_JS, encoding="utf-8")
+    p = subprocess.run([node, str(tmp_path / "r.js"), str(pagina), quadros],
+                       capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert p.returncode == 0, p.stderr
+    r = json.loads(p.stdout)
+    assert r["giro"]["botao"] == "Girar a roleta"
+    assert " = " in r["giro"]["calc"]              # parou e leu a soma
+    assert len(r["validacoes"]) == 1               # as regras entram uma vez, no fim
+    assert len(set(r["validacoes"][0])) == 6

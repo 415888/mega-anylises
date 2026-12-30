@@ -6,6 +6,12 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Roleta que não parava
+- Tocar em **Girar a roleta** enquanto ela desacelerava, no meio de **Sortear jogo**, apagava as dezenas e o
+  sorteio nunca chegava a 6. Agora os botões esperam a roleta parar, no site e no app do celular.
+- As regras da aba Jogar só entram depois das 6 dezenas, e o aviso delas também só aparece aí.
+- **Repetir até aprovar** faz no máximo 10 rodadas por clique (eram 50).
+
 ### Resultados automáticos com o app aberto
 - Com o app ou o site aberto na tela, os resultados novos chegam sozinhos: a busca se repete a cada 5
   minutos. Antes, só ao abrir, ao voltar para o app ou no botão **Atualizar agora**.
