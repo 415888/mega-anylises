@@ -179,6 +179,7 @@ async function carregarAnosMolduras() {
     anosMolduras.comparar = anosMolduras.comparar.map((a, i) =>
       anos.includes(a) ? a : anos[Math.max(0, anos.length - 2 + i)]);
     renderAnosMolduras();
+    await iniciarGrafo();
   } catch (erro) {
     $('#res-anos').innerHTML = `<div class="aviso">${escapar(erro.message)}</div>`;
   }
@@ -314,4 +315,144 @@ function renderRepeticao(r) {
     <p class="dica">Até o concurso ${fmt(d.concursos)}, dezenas de ${par.par[0]} e de ${par.par[1]} saíram no mesmo sorteio ${fmt(d.juntos)} vezes,
       contra ${fmtDec(d.esperado, 0)} do acaso. Como foi esse excesso que chamou atenção, ele não serve de prova: a conta recomeçou do zero.
       Se for só acaso, leva em média uns ${fmt(Math.round(par.concursos_para_decidir / 100) * 100)} concursos para descartar.</p>`;
+}
+
+/* ======================================================= grafo dos 3 anéis */
+/* As dezenas de cada anel no sentido do relógio, a partir do alto, na ordem em
+   que a moldura dá a volta na cartela. `r` é onde fica o número. */
+const faixa = (de, ate, passo = 1) =>
+  Array.from({ length: Math.round((ate - de) / passo) + 1 }, (_, i) => de + i * passo);
+const ANEIS = [
+  { r: 260, fora: 306, dentro: 214, ordem: [...faixa(1, 10), 20, 30, 40, 50, ...faixa(60, 51, -1), 41, 31, 21, 11] },
+  { r: 168, fora: 214, dentro: 122, ordem: [...faixa(12, 19), 29, 39, ...faixa(49, 42, -1), 32, 22] },
+  { r: 75, fora: 122, dentro: 30, ordem: [...faixa(23, 28), ...faixa(38, 33, -1)] },
+];
+const noAnel = (anel, i, r) => {
+  const t = 2 * Math.PI * i / anel.ordem.length;
+  return [Math.sin(t) * r, -Math.cos(t) * r];
+};
+const LUGAR_ANEL = {};
+ANEIS.forEach(anel => anel.ordem.forEach((n, i) => { LUGAR_ANEL[n] = noAnel(anel, i, anel.r); }));
+const lugarCartela = n => [((n - 1) % 10) * 100 + 50, Math.floor((n - 1) / 10) * 100 + 50];
+
+const grafo = { modo: '', lista: [], i: 0, todas: false, viradas: [], pedido: 0 };
+
+/* As fatias dos anéis: trechos seguidos de dezenas do mesmo quadrante. */
+function fatiasDosAneis() {
+  const xy = p => p.map(v => v.toFixed(1)).join(' ');
+  return ANEIS.flatMap(anel => {
+    const total = anel.ordem.length, ids = anel.ordem.map(n => parteDaDezena(n).id);
+    return [...new Set(ids)].map(id => {
+      const inicio = ids.findIndex((x, i) => x === id && ids[(i + total - 1) % total] !== id);
+      const tamanho = ids.filter(x => x === id).length;
+      const de = inicio - .5, ate = inicio + tamanho - .5;
+      const p = (i, r) => xy(noAnel(anel, i, r));
+      const [x, y] = noAnel(anel, inicio + Math.floor(tamanho / 2) - .5, anel.fora - 15);
+      return { id, x, y, d: `M${p(de, anel.fora)}A${anel.fora} ${anel.fora} 0 0 1 ${p(ate, anel.fora)}`
+        + `L${p(ate, anel.dentro)}A${anel.dentro} ${anel.dentro} 0 0 0 ${p(de, anel.dentro)}Z` };
+    });
+  });
+}
+
+function desenhoGrafo(dezenas, lugar, raio, todas) {
+  const linhas = dezenas.flatMap((a, i) => dezenas.slice(i + 1, todas ? undefined : i + 2).map(b => {
+    const [x1, y1] = lugar(a), [x2, y2] = lugar(b);
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+  })).join('');
+  const marcada = new Set(dezenas);
+  const ponto = n => {
+    const [x, y] = lugar(n).map(v => Number(v.toFixed(1)));
+    return `${marcada.has(n) ? `<circle cx="${x}" cy="${y}" r="${raio}"/>` : ''}<text class="num-grafo" x="${x}" y="${y}">${dd(n)}</text>`;
+  };
+  return `<g class="linhas-grafo">${linhas}</g>${faixa(1, 60).map(ponto).join('')}`;
+}
+
+function svgCartelaGrafo(dezenas, todas) {
+  const casas = faixa(1, 60).map(n => {
+    const [x, y] = lugarCartela(n);
+    return `<rect class="casa parte-${parteDaDezena(n).id}" x="${x - 50}" y="${y - 50}" width="100" height="100"/>`;
+  }).join('');
+  return `<svg class="svg-grafo cartela-grafo" viewBox="-4 -4 1008 608" role="img" aria-label="Cartela com ${dezenas.map(dd).join(', ')} ligadas">
+    ${casas}<path class="molduras-grafo" d="M0 0H1000V600H0ZM100 100H900V500H100ZM200 200H800V400H200ZM500 0V600M0 300H1000"/>
+    ${desenhoGrafo(dezenas, lugarCartela, 34, todas)}</svg>`;
+}
+
+function svgAneis(dezenas, todas) {
+  const fatias = fatiasDosAneis();
+  return `<svg class="svg-grafo aneis-grafo" viewBox="-310 -310 620 620" role="img" aria-label="Três anéis com ${dezenas.map(dd).join(', ')} ligadas">
+    ${fatias.map(f => `<path class="fatia parte-${f.id}" d="${f.d}"/>`).join('')}
+    ${fatias.map(f => `<text class="tag-grafo" x="${f.x.toFixed(1)}" y="${f.y.toFixed(1)}">${f.id}</text>`).join('')}
+    ${desenhoGrafo(dezenas, n => LUGAR_ANEL[n], 20, todas)}</svg>`;
+}
+
+/* Viradas e anos vêm do banco. Sem todas as Viradas, a lista fica só com os anos. */
+async function iniciarGrafo() {
+  grafo.viradas = await api('/virada').then(r => r.edicoes.map(e => ({
+    numero: e.concurso, data: e.data, dezenas: e.dezenas, virada: e.ano }))).catch(() => []);
+  const anos = anosMolduras.dados.anos.map(a => a.ano).reverse();
+  $('#sel-grafo').innerHTML = (grafo.viradas.length
+    ? `<option value="viradas">as ${grafo.viradas.length} Megas da Virada</option>` : '')
+    + anos.map(a => `<option value="${a}">concursos de ${a}</option>`).join('');
+  // resultado novo: quem está no último concurso avança, quem está num antigo fica nele
+  const noFim = grafo.i === grafo.lista.length - 1;
+  await passarPor(grafo.modo || String(anos[0]), noFim ? null : grafo.lista[grafo.i]?.numero);
+}
+
+/* Troca a sequência: um ano ou as Viradas. Abre no concurso pedido ou no último. */
+async function passarPor(modo, numero = null) {
+  const pedido = ++grafo.pedido;
+  let lista = grafo.viradas;
+  if (modo !== 'viradas') {
+    try {
+      const r = await api(`/molduras/concursos?${numero ? `numero=${numero}` : `ano=${modo}`}`);
+      lista = r.concursos;
+      modo = String(r.ano);
+    } catch (erro) {
+      torrada(erro.message, 'aviso');
+      return;
+    }
+    if (pedido !== grafo.pedido) return;   // já escolheram outro
+  }
+  const i = numero ? lista.findIndex(c => c.numero === numero) : lista.length - 1;
+  Object.assign(grafo, { modo, lista, i });
+  $('#sel-grafo').value = modo;
+  renderGrafo();
+}
+
+function renderGrafo() {
+  const c = grafo.lista[grafo.i];
+  if (!c) return;
+  const virada = grafo.viradas.find(v => v.numero === c.numero)?.virada;
+  const partes = c.dezenas.map(parteDaDezena);
+  const padrao = [0, 1, 2].map(k => partes.filter(p => p.nivel === k).length);
+  $('#i-grafo').value = c.numero;
+  $('#b-grafo-todas').setAttribute('aria-pressed', String(grafo.todas));
+  $$('#cartao-grafo [data-passo]').forEach(b => {
+    b.disabled = !grafo.lista[grafo.i + Number(b.dataset.passo)];
+  });
+  $('#res-grafo').innerHTML = `
+    <p class="titulo-grafo"><strong>Concurso ${fmt(c.numero)}</strong> · ${dataBR(c.data)}${virada
+      ? ` <span class="selo virada">Virada de ${virada}</span>` : ''}
+      <span class="jogo">${c.dezenas.map(n => `<span class="bola sm ${classeDezena(n)}">${dd(n)}</span>`).join('')}</span></p>
+    <div class="lado-grafo">${svgCartelaGrafo(c.dezenas, grafo.todas)}${svgAneis(c.dezenas, grafo.todas)}</div>
+    <p class="dica">Padrão externa-intermediária-miolo: <b>${padrao.join('-')}</b>. Ocupa <b>${new Set(partes.map(p => p.id)).size}
+      dos 12 quadrantes</b>: ${[...new Set(partes.map(p => p.id))].sort((a, b) =>
+        NIVEIS.indexOf(a[0]) - NIVEIS.indexOf(b[0]) || a[1] - b[1]).join(', ')}.
+      ${grafo.modo === 'viradas' ? 'Virada' : 'Concurso'} ${grafo.i + 1} de ${grafo.lista.length}${grafo.modo === 'viradas' ? '' : ` em ${grafo.modo}`}.</p>`;
+}
+
+function clicarGrafo(evento) {
+  const passo = Number(evento.target.closest('[data-passo]')?.dataset.passo || 0);
+  if (passo && grafo.lista[grafo.i + passo]) grafo.i += passo;
+  else if (evento.target.closest('#b-grafo-todas')) grafo.todas = !grafo.todas;
+  else return;
+  renderGrafo();
+}
+
+function abrirNoGrafo(evento) {
+  evento.preventDefault();
+  const numero = Number($('#i-grafo').value.replace(/[.\s]/g, ''));
+  if (!Number.isInteger(numero) || numero < 1) { torrada('Digite o número do concurso, por exemplo 2954.', 'aviso'); return; }
+  const naLista = grafo.lista.findIndex(c => c.numero === numero);
+  if (naLista >= 0) { grafo.i = naLista; renderGrafo(); } else passarPor('', numero);
 }

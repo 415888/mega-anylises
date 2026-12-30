@@ -211,3 +211,33 @@ def test_partes_do_site_iguais_as_do_motor():
     partes = _rodar_js("Array.from({ length: 60 }, (_, i) => parteDaDezena(i + 1))")
     assert [p["id"] for p in partes] == [QUADRANTE_12[n] for n in range(1, 61)]
     assert [p["nivel"] for p in partes] == [MOLDURA[n] for n in range(1, 61)]
+
+
+def test_aneis_do_grafo_tem_as_60_dezenas_na_moldura_certa():
+    aneis = _rodar_js("ANEIS.map(a => a.ordem)")
+    for nivel, ordem in enumerate(aneis):
+        assert sorted(ordem) == [n for n in range(1, 61) if MOLDURA[n] == nivel]
+    fatias = _rodar_js("fatiasDosAneis().map(f => f.id)")
+    assert sorted(fatias) == sorted(QUADRANTES_12)
+    # dezenas vizinhas no anel são vizinhas na cartela: a moldura dá a volta sem pular
+    for ordem in aneis:
+        for a, b in zip(ordem, ordem[1:] + ordem[:1]):
+            assert abs(a - b) in (1, 10)
+
+
+def test_grafo_mostra_o_mesmo_que_pesquisar_concurso():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from megasena.web.api import criar_app
+
+    cliente = TestClient(criar_app(frequencia_do_banco=False))
+    r = cliente.get("/api/molduras/concursos?numero=1140").json()
+    assert r["ano"] == 2009 and len(r["concursos"]) == 105
+    for c in r["concursos"][::10] + r["concursos"][-1:]:
+        pesquisa = cliente.get(f"/api/resultado?numero={c['numero']}").json()
+        assert c["dezenas"] == sorted(pesquisa["dezenas"]) and c["data"] == pesquisa["data"]
+    ultimo = cliente.get("/api/molduras/concursos").json()["concursos"][-1]
+    assert ultimo["numero"] == cliente.get("/api/resultado").json()["numero"]
+    assert cliente.get("/api/molduras/concursos?numero=99999").status_code == 404
+    assert cliente.get("/api/molduras/concursos?ano=1990").status_code == 404

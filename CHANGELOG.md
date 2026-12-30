@@ -6,6 +6,11 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Grafo dos 3 anéis no site
+- Na aba **Análise** do site no PC, o cartão "Grafo dos 3 anéis" liga as 6 dezenas de um concurso na cartela e nos
+  três anéis, com os 12 quadrantes pintados. Dá para ir de um concurso ao outro dentro do ano escolhido, passar só
+  pelas Megas da Virada ou digitar um número.
+
 ### Teste de repetição entre os anos
 - Na aba **Análise** do site no PC, o cartão "Algum padrão se repete?" testa se uma moldura ou um quadrante forte
   num ano continua forte no seguinte. São 5 testes corrigidos por Holm: em dados aleatórios, qualquer alarme falso
