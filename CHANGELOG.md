@@ -11,6 +11,8 @@ Todas as mudanças relevantes do projeto. O formato segue o
   sorteio nunca chegava a 6. Agora os botões esperam a roleta parar, no site e no app do celular.
 - As regras da aba Jogar só entram depois das 6 dezenas, e o aviso delas também só aparece aí.
 - **Repetir até aprovar** faz no máximo 10 rodadas por clique (eram 50).
+- Às vezes a aba Roleta abria antes de o site terminar de carregar e ficava sem as regras da aba Jogar e sem o
+  botão de levar o jogo. Agora ela sempre reconhece que está dentro do site.
 
 ### Resultados automáticos com o app aberto
 - Com o app ou o site aberto na tela, os resultados novos chegam sozinhos: a busca se repete a cada 5
