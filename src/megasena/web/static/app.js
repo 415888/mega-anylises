@@ -2238,6 +2238,7 @@ function ligarEventos() {
   $('#b-analisar-salvos').addEventListener('click', e => analisar('salvos', e.currentTarget));
   $('#b-analisar-simulado').addEventListener('click', e => analisar('simulado', e.currentTarget));
   $('#sel-ano-analise').addEventListener('change', trocarAnoAnalise);
+  $('#b-repeticao').addEventListener('click', e => testarRepeticao(e.currentTarget));
   $('#b-inferencia').addEventListener('click', e => rodarInferencia(e.currentTarget));
   $('#b-bayes').addEventListener('click', e => rodarBayes(e.currentTarget));
   $('#b-markov').addEventListener('click', e => rodarMarkov(e.currentTarget));

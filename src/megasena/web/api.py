@@ -867,6 +867,26 @@ def criar_app(
         return Response("\ufeff" + texto, media_type="text/csv; charset=utf-8", headers={
             "Content-Disposition": 'attachment; filename="molduras_por_ano.csv"'})
 
+    cache_repeticao: dict[tuple, dict[str, Any]] = {}
+
+    @app.get("/api/molduras/repeticao")
+    def molduras_repeticao(simulacoes: int = 1000) -> dict[str, Any]:
+        """Moldura ou quadrante forte num ano segue forte no outro? E o par E2 + M3."""
+        from ..inferencia.repeticao import acompanhar_par, testar_repeticao
+
+        if not 100 <= simulacoes <= 10_000:
+            raise HTTPException(422, "simulacoes deve estar entre 100 e 10.000")
+        amostra = _amostra_ou_404()
+        chave = (id(amostra), simulacoes)
+        if chave not in cache_repeticao:
+            try:
+                resultado = testar_repeticao(amostra, b=simulacoes)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            cache_repeticao.clear()
+            cache_repeticao[chave] = {**resultado, "par": acompanhar_par(amostra)}
+        return cache_repeticao[chave]
+
     # -- jogos com o score da análise acima de um mínimo (painel do administrador) --
     cache_score: dict[tuple, dict[str, Any]] = {}
 

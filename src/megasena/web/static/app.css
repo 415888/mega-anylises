@@ -866,7 +866,7 @@ tbody tr.marcada { background: var(--acento-fraco); }
 .parte-M3 { --parte: #36c4a8; }                  .parte-M4 { --parte: #9a88ee; }
 .parte-neutra { --parte: var(--borda-forte); }
 
-#cartao-molduras .dica, #cartao-anos .dica { font-size: 13px; color: var(--tinta-media); }
+#cartao-molduras .dica, #cartao-anos .dica, #cartao-repeticao .dica { font-size: 13px; color: var(--tinta-media); }
 #cartao-molduras summary { cursor: pointer; }
 .partes-lado { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 26px; margin: 18px 0 8px; align-items: start; }
 .partes-lado .dica { margin: 0; }
@@ -879,7 +879,7 @@ tbody tr.marcada { background: var(--acento-fraco); }
 .tabela-partes td { padding-top: 6px; padding-bottom: 6px; white-space: nowrap; }
 .tabela-partes + .dica { margin: 12px 0 0; }
 #cartao-molduras, #cartao-anos { scroll-margin-top: 130px; }
-:is(#cartao-molduras, #cartao-anos) th.num { text-align: right; }
+:is(#cartao-molduras, #cartao-anos, #cartao-repeticao) th.num { text-align: right; }
 .tabela-padroes { max-width: 720px; }
 .tabela-padroes td { padding-top: 5px; padding-bottom: 5px; }
 tr.demais td { color: var(--tinta-media); }
@@ -921,3 +921,6 @@ tr.demais td { color: var(--tinta-media); }
 .tabela-comparar .grupo { border-left: 1px solid var(--borda-forte); }
 .tabela-comparar td { padding-top: 5px; padding-bottom: 5px; }
 .tabela-comparar td.cel { text-align: right; }
+
+.tabela-repeticao { margin-top: 14px; max-width: 980px; }
+.par-situacao { margin: 0 0 8px; font-size: 14px; }
