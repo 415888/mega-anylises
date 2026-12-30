@@ -955,6 +955,17 @@ async function carregarVirada() {
   }
 }
 
+/* Trocar o ano já refaz a análise; no período personalizado faltam as datas, então espera o botão. */
+async function trocarAnoAnalise() {
+  mostrarDatas();
+  const sel = $('#sel-ano-analise');
+  if (sel.value === 'personalizado') return;
+  sel.disabled = true;   // sem trocar de novo no meio do cálculo
+  await analisar('historico', $('#b-analisar-historico'));
+  sel.disabled = false;
+  sel.focus({ preventScroll: true });
+}
+
 async function analisar(fonte, botao) {
   const periodo = fonte === 'historico' ? parametrosPeriodo() : '';
   const r = await comCarregamento(botao, () => api(`/analyze?fonte=${fonte}&usar_r=true${periodo}`));
@@ -1120,6 +1131,8 @@ function renderAnalise(r) {
       </div>
     </div>
 
+    ${cartaoMolduras(r)}
+
     ${cartaoPadroesGrupos(r)}
 
     <div class="cartao">
@@ -1140,6 +1153,7 @@ function renderAnalise(r) {
     </div>`;
 
   pintarExtremos();
+  pintarMolduras();
   pintarMatriz({ quentes, frias });
 }
 
@@ -2150,6 +2164,7 @@ function ligarEventos() {
     else if (evento.target.closest('[data-tirar]')) plotarConcurso(null);
   });
   $('#res-analise').addEventListener('click', clicarExtremos);
+  $('#res-analise').addEventListener('click', clicarMolduras);
   $('#b-limpar').addEventListener('click', () => {
     estado.selecionadas.clear();
     renderSelecao();
@@ -2219,7 +2234,7 @@ function ligarEventos() {
   $('#b-analisar-historico').addEventListener('click', e => analisar('historico', e.currentTarget));
   $('#b-analisar-salvos').addEventListener('click', e => analisar('salvos', e.currentTarget));
   $('#b-analisar-simulado').addEventListener('click', e => analisar('simulado', e.currentTarget));
-  $('#sel-ano-analise').addEventListener('change', mostrarDatas);
+  $('#sel-ano-analise').addEventListener('change', trocarAnoAnalise);
   $('#b-inferencia').addEventListener('click', e => rodarInferencia(e.currentTarget));
   $('#b-bayes').addEventListener('click', e => rodarBayes(e.currentTarget));
   $('#b-markov').addEventListener('click', e => rodarMarkov(e.currentTarget));
