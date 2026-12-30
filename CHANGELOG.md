@@ -6,6 +6,12 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Roleta que não parava
+- Tocar em **Girar a roleta** enquanto ela desacelerava, no meio de **Sortear jogo**, apagava as dezenas e o
+  sorteio nunca chegava a 6. Agora os botões esperam a roleta parar, no site e no app do celular.
+- As regras da aba Jogar só entram depois das 6 dezenas, e o aviso delas também só aparece aí.
+- **Repetir até aprovar** faz no máximo 10 rodadas por clique (eram 50).
+
 ### Pesquisar concurso e plotar na cartela
 - Na aba **Jogar** do site no PC: digite o número de um concurso para ver a data e as dezenas, e clique em
   **Plotar na cartela** para desenhá-las com um anel roxo. O jogo marcado não muda, e o app conta quantas

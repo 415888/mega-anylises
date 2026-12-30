@@ -26,6 +26,7 @@ button,select{font:600 16px Inter,sans-serif;min-height:44px;border-radius:10px;
 button:hover{background:#1a6b52}button:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 button.go{background:var(--gold);color:#1d1a0c;border-color:var(--gold)}
 button.go:hover{background:#e9c55a}
+button[aria-disabled=true]{opacity:.55;cursor:default}
 button.sm{min-height:36px;min-width:36px;padding:4px 8px;font-size:15px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .res{font:800 64px/1 Outfit,sans-serif;color:var(--gold)}
@@ -103,7 +104,7 @@ body.embed .topo{display:none}body.embed .wrap{padding-top:4px}
      <label id="impLbl" hidden>Ímpares <select id="imp"><option value="">—</option><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
      <label id="priLbl" hidden>Primos <select id="pri"><option value="" selected>—</option><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
     </div>
-    <p class="note" id="regraInfo" hidden>Usando as regras escolhidas na aba Jogar.</p>
+    <p class="note" id="regraInfo" hidden>Jogo conferido com as regras escolhidas na aba Jogar.</p>
     <div id="regrasRes" aria-live="polite"></div>
     <div class="row" id="refazer" hidden style="margin-top:8px"><button class="go" id="regirar">Girar de novo as marcadas</button><button id="ateAprovar">Repetir até aprovar</button></div>
     <div class="row" id="levarBox" hidden style="margin-top:8px"><button id="levar" hidden>Levar o jogo para a aba Jogar</button><button id="cancelar" class="cancelar">Cancelar</button></div>
@@ -223,18 +224,24 @@ function readout(){
  $('valid').textContent=t>=1&&t<=60?'Dezena válida.':f!=null?`Caiu em ${t}, fora da Mega-Sena: pela regra de troca, ${t} vira ${f}.`:`Fora da Mega-Sena (${t}): gire de novo.`;
 }
 function setAngles(){S.order.forEach(w=>ang[w]=(S.rot[w]||0)*360/S.sides)}
+// Só uma animação por vez: a mais nova encerra a anterior. O relógio de reserva termina
+// o giro mesmo se o navegador deixar de desenhar quadros.
+let ANIM=0;
 function animate(targets,dur,done){
+ const minha=++ANIM;
  if(reduce){setAngles();draw();done&&done();return}
  const start={},t0=performance.now();
  S.order.forEach(w=>start[w]=ang[w]??0);
- const f=now=>{let all=true;
+ const fim=()=>{if(minha!==ANIM)return;ANIM++;clearTimeout(reserva);S.order.forEach(w=>{ang[w]=targets[w];setRing(w)});readout();done&&done()};
+ const reserva=setTimeout(fim,dur+(S.order.length-1)*180+400);
+ const f=now=>{if(minha!==ANIM)return;let all=true;
   S.order.forEach((w,i)=>{const d=dur+i*180,p=Math.min(1,(now-t0)/d),e=1-Math.pow(1-p,3);
    ang[w]=start[w]+(targets[w]-start[w])*e;if(p<1)all=false;
    const el=svg.querySelector(`.ring[data-w="${w}"]`);el&&el.setAttribute('transform',`rotate(${ang[w]})`)});
-  if(!all)requestAnimationFrame(f);else{readout();done&&done()}};
+  if(!all)requestAnimationFrame(f);else fim()};
  requestAnimationFrame(f);
 }
-function turn(w,k){if(busy)return;S.rot[w]=(S.rot[w]||0)+k;const tg={};S.order.forEach(x=>tg[x]=(S.rot[x]||0)*360/S.sides);animate(tg,350);readout();save()}
+function turn(w,k){if(busy||RODANDO)return;S.rot[w]=(S.rot[w]||0)+k;const tg={};S.order.forEach(x=>tg[x]=(S.rot[x]||0)*360/S.sides);animate(tg,350);readout();save()}
 let busy=false;
 // Gira sem parar até o STOP (no centro ou no botão). Se ninguém apertar, ela para
 // sozinha num momento sorteado. Depois do STOP as camadas desaceleram por `freio` ms
@@ -242,11 +249,16 @@ let busy=false;
 // momento do clique não muda a chance de nenhuma dezena.
 let PARAR=null;
 function setRing(w){const el=svg.querySelector(`.ring[data-w="${w}"]`);el&&el.setAttribute('transform',`rotate(${ang[w]})`)}
+// Enquanto freia, ou entre um giro e outro do jogo, os botões de sortear não fazem nada.
+const ocupada=()=>busy||RODANDO;
+function botoes(){const on=!!PARAR,oc=ocupada();
+ $('spin').textContent=on?'STOP':busy?'Parando…':RODANDO?'Sorteando…':'Girar a roleta';$('spin').classList.toggle('parar',on);
+ $('spin').setAttribute('aria-disabled',String(!on&&oc));$('game').setAttribute('aria-disabled',String(oc))}
 function mostrarStop(on){const st=svg.querySelector('#stop');if(st)st.style.display=on?'inline':'none';
- $('spin').textContent=on?'STOP':'Girar a roleta';$('spin').classList.toggle('parar',on);
+ botoes();
  if(on){$('res').textContent='…';$('binsrc').textContent='';const c=svg.querySelector('#ctr');if(c)c.textContent='…';$('calc').textContent='girando… aperte STOP no centro (ou espere: ela para sozinha)';$('valid').textContent='';$('bin').textContent='––––––'}}
 function spin(done,auto,freio=5000){
- if(busy)return;busy=true;
+ if(busy)return;busy=true;ANIM++;
  const sp={};S.order.forEach((w,i)=>sp[w]=0.28+0.09*i+Math.random()*0.08);
  let last=performance.now(),raf=0,rodando=true;
  const loop=now=>{if(!rodando)return;const dt=Math.min(50,now-last);last=now;
@@ -258,7 +270,7 @@ function spin(done,auto,freio=5000){
   // a desaceleração começa na mesma velocidade do giro (ease-out cúbico: v0 = 3Δ/T)
   S.order.forEach((w,i)=>{const r=Math.floor(Math.random()*n),T=base+i*180;let k=Math.ceil(((ang[w]??0)+(reduce?0:sp[w]*T/3))/step);while(mod(k,n)!==r)k++;S.rot[w]=k;tg[w]=k*step});
   $('calc').textContent='desacelerando…';
-  animate(tg,base,()=>{busy=false;save();revelar();done&&done(final(total()))})};
+  animate(tg,base,()=>{busy=false;botoes();save();revelar();done&&done(final(total()))})};
  mostrarStop(true);
  const espera=auto!=null?auto:4000+Math.random()*6000;  // sem STOP: para sozinha entre 4 e 10 s
  const tm=setTimeout(()=>PARAR&&PARAR(),reduce?0:espera);
@@ -267,9 +279,10 @@ function spin(done,auto,freio=5000){
 function revelar(){['ctr','halo','ctrBg'].forEach(id=>{const el=svg.querySelector('#'+id);if(!el)return;el.classList.remove('revela');void el.getBoundingClientRect();el.classList.add('revela')});
  const r=$('res');r.classList.remove('revela');void r.offsetWidth;r.classList.add('revela')}
 const EMB=window.parent!==window&&typeof window.parent.levarJogoParaJogar==='function';
-let JOGO=[],INTERF=[],RODADA=0,RODANDO=false,APROVADO=false,SESSAO=0;
+// LIMITE: "Repetir até aprovar" para nesta rodada (10 por clique) e devolve os botões
+let JOGO=[],INTERF=[],RODADA=0,LIMITE=0,RODANDO=false,APROVADO=false,SESSAO=0;
 // botões abaixo do jogo: Levar (só aprovado, dentro do app) e Cancelar (enquanto busca ou com jogo na tela)
-function acoes(){$('levarBox').hidden=!(RODANDO||JOGO.length);$('levar').hidden=!(APROVADO&&EMB&&!RODANDO);$('cancelar').hidden=!(RODANDO||JOGO.length);altura()}
+function acoes(){botoes();$('regraInfo').hidden=!(EMB&&JOGO.length===6&&!RODANDO&&RODADA);$('levarBox').hidden=!(RODANDO||JOGO.length);$('levar').hidden=!(APROVADO&&EMB&&!RODANDO);$('cancelar').hidden=!(RODANDO||JOGO.length);altura()}
 const dd=n=>String(n).padStart(2,'0');
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function showBalls(){const x=new Set(INTERF);$('balls').innerHTML=JOGO.slice().sort((a,b)=>a-b).map(n=>`<div class="ball${x.has(n)?' x':''}"${x.has(n)?' title="interfere nas regras da cartela"':''}>${dd(n)}</div>`).join('');altura()}
@@ -298,14 +311,14 @@ async function aplicarRegras(auto,tok){
  const n=INTERF.length,lista=INTERF.slice().sort((a,b)=>a-b).map(dd).join(', ');
  $('regrasRes').innerHTML=`<div class="aviso erro"><b>Rodada ${RODADA}: reprovado.</b> ${esc(r.motivo)}<br>${n===1?'A dezena que interfere é':'As dezenas que interferem são'} <b>${lista}</b> (riscada${n===1?'':'s'}). Gire a roleta de novo para dar chance a outra${n===1?'':'s'} dezena${n===1?'':'s'}.</div>`;
  $('regirar').textContent=n===1?'Girar de novo a dezena marcada':`Girar de novo as ${n} marcadas`;
- if(auto&&RODADA<50){$('refazer').hidden=true;acoes();setTimeout(()=>{if(tok===SESSAO)regirar(true)},reduce?0:500);return}
+ if(auto&&RODADA<LIMITE){$('refazer').hidden=true;acoes();setTimeout(()=>{if(tok===SESSAO)regirar(true)},reduce?0:500);return}
  RODANDO=false;$('refazer').hidden=false;acoes()}
-function regirar(auto){if(busy||!INTERF.length)return;const sai=new Set(INTERF);JOGO=JOGO.filter(n=>!sai.has(n));INTERF=[];showBalls();$('refazer').hidden=true;completar(tok=>aplicarRegras(auto,tok))}
-$('spin').addEventListener('click',()=>{if(PARAR){PARAR();return}limpar();spin()});
-$('game').addEventListener('click',()=>{if(busy)return;limpar();completar(tok=>aplicarRegras(false,tok))});
+function regirar(auto){if(busy||(RODANDO&&!auto)||!INTERF.length)return;const sai=new Set(INTERF);JOGO=JOGO.filter(n=>!sai.has(n));INTERF=[];showBalls();$('refazer').hidden=true;completar(tok=>aplicarRegras(auto,tok))}
+$('spin').addEventListener('click',()=>{if(PARAR){PARAR();return}if(ocupada())return;limpar();spin()});
+$('game').addEventListener('click',()=>{if(ocupada())return;limpar();completar(tok=>aplicarRegras(false,tok))});
 $('cancelar').addEventListener('click',cancelar);
 $('regirar').addEventListener('click',()=>regirar(false));
-$('ateAprovar').addEventListener('click',()=>regirar(true));
+$('ateAprovar').addEventListener('click',()=>{if(ocupada())return;LIMITE=RODADA+10;regirar(true)});
 $('levar').addEventListener('click',()=>window.parent.levarJogoParaJogar(JOGO.slice()));
 $('regra').addEventListener('change',()=>{const i=$('regra').value==='impares';$('impLbl').hidden=!i;$('priLbl').hidden=!i});
 function altura(){const f=window.frameElement;if(f)f.style.height=(document.body.offsetHeight+16)+'px'}
@@ -353,7 +366,7 @@ async function carregar(){
  try{const g=await (await fetch('/api/regras')).json();
   $('regra').insertAdjacentHTML('beforeend',g.opcionais.map(o=>`<option value="${esc(o.id)}">${esc(o.nome)}</option>`).join(''))}catch(e){}
 }
-if(EMB){document.body.classList.add('embed');$('regraSel').hidden=true;$('regraInfo').hidden=false}
+if(EMB){document.body.classList.add('embed');$('regraSel').hidden=true}
 let salvo={};try{salvo=JSON.parse(localStorage.getItem('roleta-qmaternion')||'{}')}catch(e){}
 start(salvo);carregar();
 new ResizeObserver(altura).observe(document.body);

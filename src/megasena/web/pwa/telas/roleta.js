@@ -13,7 +13,7 @@ const COR = { 32: '#D64545', 1: '#3AA865', 16: '#8A5CD6', 2: '#3B82D6', 8: '#E88
 const TROCA = { 0: 1, 61: 2, 62: 3, 63: 4 };
 
 const st = { n: 6, fill: 'half', out: 'map', rot: [0, 0, 0, 0, 0, 0], ang: [0, 0, 0, 0, 0, 0],
-  ult: null, girando: false, auto: false, jogo: [], msg: 'Toque em Girar a roleta e depois em STOP no centro.', mc: '', exata: null };
+  ult: null, girando: false, freando: false, auto: false, jogo: [], msg: 'Toque em Girar a roleta e depois em STOP no centro.', mc: '', exata: null };
 let ctx, main, raf, tmParar, tmAuto, vivo = false, velocidades = [];
 
 const cheia = (k) => (st.fill === 'half' ? k % 2 === 0 : k === 0);
@@ -48,6 +48,7 @@ export function sair() {
   clearTimeout(tmParar);
   clearTimeout(tmAuto);
   st.girando = false;
+  st.freando = false;
   st.auto = false;
 }
 
@@ -105,7 +106,7 @@ function desenharStatus() {
   document.getElementById('calc').textContent = st.girando || t == null ? 'X1..X6 aparecem após o STOP'
     : `${NOMES.map((x, i) => `${x}=${bits[i]}`).join(' ')} → ${t}`;
   const b = document.getElementById('b-girar');
-  b.textContent = st.girando ? 'STOP' : 'Girar a roleta';
+  b.textContent = st.girando ? 'STOP' : st.freando ? 'Parando…' : st.auto ? 'Sorteando…' : 'Girar a roleta';
   b.style.background = st.girando ? '#C0392B' : '';
 }
 
@@ -178,8 +179,11 @@ async function carregarExata() {
 }
 
 // ------------------------------------------------------------------ giro
+// Enquanto freia, ou entre um giro e outro do jogo, tocar nos botões não começa outro giro.
+const ocupada = () => st.girando || st.freando || st.auto;
+
 function girar(auto) {
-  if (st.girando) return;
+  if (st.girando || st.freando) return;
   const n = st.n, step = 360 / n;
   if (reduzMovimento()) {
     const rot = st.rot.map(() => Math.floor(Math.random() * n));
@@ -217,6 +221,7 @@ function parar(freio) {
     alvo.push(k * step);
   });
   st.girando = false;
+  st.freando = true;
   st.msg = 'Desacelerando…';
   desenharStatus();
   document.getElementById('centro').textContent = '…';
@@ -237,6 +242,7 @@ function parar(freio) {
 }
 
 function fim(rot, ang) {
+  st.freando = false;
   st.rot = rot;
   st.ang = ang;
   moverCamadas();
@@ -315,10 +321,15 @@ async function salvarJogo() {
   try { avisar(`Salvo em ${salvos.salvar(jogo, undefined, 'roleta').nome}.`); } catch (err) { avisar(err.message); }
 }
 
+function girarOuParar() {
+  if (st.girando) parar();
+  else if (!ocupada()) girar(false);
+}
+
 function clique(ev) {
   const chip = ev.target.closest('[data-campo]');
   if (chip) {
-    if (st.girando || st.auto) return;
+    if (ocupada()) return;
     const campo = chip.dataset.campo, v = chip.dataset.valor;
     if (campo === 'n') { st.n = Number(v); st.rot = [0, 0, 0, 0, 0, 0]; st.ang = [0, 0, 0, 0, 0, 0]; st.ult = null; } else st[campo] = v;
     st.exata = null;
@@ -330,18 +341,18 @@ function clique(ev) {
   }
   const alvo = ev.target.closest('[data-acao]');
   const acao = alvo?.dataset.acao;
-  if (acao === 'girar') (st.girando ? parar() : girar(false));
-  else if (acao === 'stop') (st.girando ? parar() : girar(false));
+  if (acao === 'girar' || acao === 'stop') girarOuParar();
   else if (acao === 'sortear') {
-    if (st.girando) return;
+    if (ocupada()) return;
     st.auto = true;
     st.jogo = [];
     desenharJogo();
     girar(true);
-  } else if (acao === 'limpar') { st.jogo = []; st.auto = false; desenharJogo(); }
+  } else if (acao === 'limpar') { clearTimeout(tmAuto); st.jogo = []; st.auto = false; desenharStatus(); desenharJogo(); }
   else if (acao === 'monte') monteCarlo();
   else if (acao === 'validar') validarJogo();
   else if (acao === 'regirar') {
+    if (ocupada()) return;
     const tirar = alvo.dataset.tirar.split(',').map(Number);
     st.jogo = st.jogo.filter((n) => !tirar.includes(n));
     st.auto = true;
@@ -354,6 +365,6 @@ function clique(ev) {
 document.addEventListener('keydown', (ev) => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target?.closest?.('.stop')) {
     ev.preventDefault();
-    st.girando ? parar() : girar(false);
+    girarOuParar();
   }
 });
