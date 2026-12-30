@@ -169,15 +169,16 @@ def test_perfil_comum_igual_ao_do_python(js):
 def test_gerar_fica_no_perfil_mas_obedece_a_pessoa(js):
     virada = frozenset(js.base["ineditas"])
     dentro = lambda r: [avaliar(j["dezenas"], virada)["dentro"] for j in r["structuredContent"]["jogos"]]  # noqa: E731
-    *padrao, a, b, sem, cinco = js(CHAMAR_CADA, [
+    *padrao, a, b, sem = js(CHAMAR_CADA, [
         *[["gerar_jogos", {"quantidade": 10}]] * 10,
         *[["gerar_jogos", {"quantidade": 10, "regra_bonus": True, "perfil_comum": True}]] * 2,
-        ["gerar_jogos", {"perfil_comum": False}],
-        ["gerar_jogos", {"primos": 4}]])
+        ["gerar_jogos", {"perfil_comum": False}]])
     assert all(all(dentro(r)) for r in [*padrao, a, b])
     assert padrao[0]["structuredContent"]["perfil_comum"] and "no perfil comum" in padrao[0]["content"][0]["text"]
     assert not sem["structuredContent"]["perfil_comum"] and "perfil comum" not in sem["content"][0]["text"]
-    assert dentro(cinco) == [False] and "Fora do perfil comum" in cinco["content"][0]["text"]
+    # Várias vezes: a busca dentro do perfil gastava os sorteios, e cerca de 1 em 8 pedidos voltava "Não achei".
+    for quatro in js(CHAMAR_CADA, [["gerar_jogos", {"primos": 4}]] * 50):
+        assert dentro(quatro) == [False] and "Fora do perfil comum" in quatro["content"][0]["text"]
 
     recusa = js(CHAMAR_CADA, [["gerar_jogos", {"primos": 4, "perfil_comum": True}]])[0]
     assert recusa["isError"] and "Não achei" in recusa["content"][0]["text"]
