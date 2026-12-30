@@ -2,6 +2,7 @@
 import { motor, getMemo, ultimoResultado } from '../motor.js';
 import { salvos, soltos } from '../local.js';
 import { doLink } from '../link-cartela.js';
+import { criarSugestoes } from '../sugestao.js';
 import { lerPerfil, blocoPerfil, podeSalvar } from '../perfil.js';
 import { e, pad, fmt, reais, reaisCurto, dataBR, tipo, nomeTipo, bola, bolas, avisar, carregando, compartilhar, PRIMOS } from '../util.js';
 
@@ -14,6 +15,7 @@ let ultimo = null;      // último concurso (com rateio)
 let alerta = { completos: [], parciais: [], restritas: [], bloqueadas: [] };
 let validacao = null;   // resposta do /api/validate para o jogo atual
 let perfil = null;      // { chave, dados }: resposta do /api/perfil para as 6 dezenas marcadas
+let sugestoes;          // quadrantes acesos na cartela (sugestao.js)
 let pedidoAlerta = 0;
 let tmAlerta;
 
@@ -31,6 +33,7 @@ export async function render(el, app) {
     <section class="card escuro" aria-label="Próximo sorteio" id="proximo">${carregando('Lendo o banco…')}</section>
     <section class="card" aria-label="Quanto vale a aposta" id="valor" hidden></section>
     <section class="card" aria-label="Seu jogo" id="seu-jogo"></section>
+    <section class="card" aria-label="Sugestões de quadrantes" id="sugestoes"></section>
     <section class="card" aria-label="Cartela" id="cartela" style="padding:16px 10px"></section>
     <section class="card" aria-label="Último resultado" id="ultimo"></section>
     <section class="card" aria-label="Probabilidades exatas" id="probs"></section>`;
@@ -41,6 +44,17 @@ export async function render(el, app) {
     validacao = null;   // o jogo foi validado com a outra regra
     desenharJogo();
   };
+  sugestoes = criarSugestoes({
+    raiz: document.getElementById('sugestoes'),
+    estado: ctx.sugestao ??= {},
+    post: (rota, dados) => motor.post(`/api${rota}`, dados),
+    selecao: () => ctx.sel,
+    marcar: (dezenas) => { mudarSel(dezenas); soltos.adicionar(dezenas, 'gerar'); },
+    regras: () => ({ regra_bonus: ctx.regraBonus }),
+    pintar: desenharCartela,
+    avisar: (texto) => avisar(texto, 5000),
+    botao: { principal: 'btn', neutro: 'btn o' },
+  });
   desenharJogo();
   desenharCartela();
   carregarBase();
@@ -218,7 +232,9 @@ function desenharCartela() {
     else if (on && quase.has(n)) cls.push('quase');
     else if (!on && bloq.has(n)) cls.push('bloq');
     else if (!on && restr.has(n)) cls.push('restr');
-    const aria = `Dezena ${n}, ${nomeTipo(n)}${bloq.has(n) && !on ? ', bloqueada' : ''}${marc ? `, ${marc}` : ''}`;
+    const dica = sugestoes?.classe(n);
+    if (dica) cls.push(...dica.split(' '));
+    const aria = `Dezena ${n}, ${nomeTipo(n)}${bloq.has(n) && !on ? ', bloqueada' : ''}${dica ? ', quadrante aceso' : ''}${marc ? `, ${marc}` : ''}`;
     cels.push(`<button type="button" class="${cls.join(' ')}" data-n="${n}" aria-pressed="${on}" aria-label="${e(aria)}">${pad(n)}${ult.has(n) ? '<i class="ult"></i>' : ''}${marc ? `<span class="marc" aria-hidden="true">${marc}</span>` : ''}</button>`);
   }
   const par = sel.filter((n) => n % 2 === 0).length;
@@ -237,7 +253,7 @@ function desenharCartela() {
       <p class="sub">${sel.length} ${sel.length === 1 ? 'dezena' : 'dezenas'} · soma ${sel.reduce((a, b) => a + b, 0)}</p></div>
       <button type="button" class="chip" data-acao="limpar">Limpar</button></div>
     <div class="cartela">
-      <div class="cels" role="group" aria-label="Dezenas de 1 a 60">${cels.join('')}</div>
+      <div class="cels${sugestoes?.acesa() ? ' com-luz' : ''}" role="group" aria-label="Dezenas de 1 a 60">${cels.join('')}</div>
       <i class="eixo v" aria-hidden="true"></i><i class="eixo h" aria-hidden="true"></i><i class="ret" aria-hidden="true"></i><i class="ret centro" aria-hidden="true"></i>
     </div>
     <div class="grade4" style="padding:0 6px">${est.map(([k, v]) => `<div class="estat"><p>${v}</p><small>${e(k)}</small></div>`).join('')}</div>
@@ -281,6 +297,7 @@ function desenharProbs(p) {
 // ------------------------------------------------------------------ ações
 function mudarSel(lista) {
   ctx.definirSel(lista);
+  sugestoes?.atualizar();
   validacao = null;
   atualizarAlerta();
   desenharJogo();

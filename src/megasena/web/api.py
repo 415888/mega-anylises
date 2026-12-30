@@ -24,7 +24,7 @@ from .. import config
 from ..analysis import MegaSenaAnalyzer, probabilidade_com_jogos, tabela_probabilidades
 from ..backends import BackendIndisponivel, listar_status, nomes_disponiveis
 from ..core.constants import N_MAX, N_MIN, PRIMOS, UNIVERSO
-from ..core.geometry import COORD, QUADRANTE, QUADRANTE_12, REGIAO
+from ..core.geometry import COORD, QUADRANTE, QUADRANTE_12, QUADRANTES_12, REGIAO
 from ..core.historical import SET_MAIS12, SET_MENOS12
 from ..core.importers import (
     carregar_historico_datado,
@@ -36,6 +36,7 @@ from ..core.importers import (
 from ..core.models import ResultadoBusca
 from ..core.perfil_comum import avaliar as avaliar_perfil, chance_do_perfil
 from ..core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
+from ..core.sugestao import DEZENAS_DO_QUADRANTE, MAX_QUADRANTES, MIN_QUADRANTES
 from ..desdobramento import MAX_DEZENAS, MIN_DEZENAS, desdobrar, preco_atual
 from ..engine import MegaSenaEngine
 from .. import roleta
@@ -167,6 +168,37 @@ class PedidoGerar(BaseModel):
     impares: int | None = Field(default=None, ge=0, le=3)
     primos: int | None = Field(default=None, ge=0, le=3)
     regra_bonus: bool = False
+
+
+class PedidoQuadrantes(PedidoGerar):
+    """Dezenas já marcadas (até 6) e as regras ligadas na tela."""
+
+    dezenas: list[int] = Field(default_factory=list, max_length=6)
+
+    @field_validator("dezenas")
+    @classmethod
+    def _no_intervalo(cls, v: list[int]) -> list[int]:
+        if len(set(v)) != len(v) or any(n < N_MIN or n > N_MAX for n in v):
+            raise ValueError(f"dezenas repetidas ou fora de {N_MIN}..{N_MAX}")
+        return sorted(v)
+
+    def regras(self) -> dict[str, Any]:
+        return self.model_dump(include=set(PedidoGerar.model_fields))
+
+
+class PedidoSugerirQuadrantes(PedidoQuadrantes):
+    quantos: int = Field(ge=MIN_QUADRANTES, le=MAX_QUADRANTES)
+
+
+class PedidoCompletarQuadrantes(PedidoQuadrantes):
+    quadrantes: list[Literal[QUADRANTES_12]] = Field(min_length=MIN_QUADRANTES, max_length=MAX_QUADRANTES)
+
+    @field_validator("quadrantes")
+    @classmethod
+    def _sem_repetir(cls, v: list[str]) -> list[str]:
+        if len(set(v)) != len(v):
+            raise ValueError("quadrantes repetidos")
+        return v
 
 
 class PedidoPool(BaseModel):
@@ -505,6 +537,19 @@ def criar_app(
         """Seis dezenas ao acaso que passam nas regras e no perfil comum."""
         return {"dezenas": _regras_ou_422(
             motor.gerar, pedido.impares, pedido.regra_opcional, pedido.primos, pedido.regra_bonus
+        )}
+
+    @app.post("/api/quadrantes/sugerir")
+    def sugerir_quadrantes(pedido: PedidoSugerirQuadrantes) -> dict[str, Any]:
+        """Quais dos 12 quadrantes acender na cartela, contando as dezenas já marcadas."""
+        ids = _regras_ou_422(motor.sugerir_quadrantes, pedido.quantos, pedido.dezenas, **pedido.regras())
+        return {"quadrantes": [{"id": q, "dezenas": list(DEZENAS_DO_QUADRANTE[q])} for q in ids]}
+
+    @app.post("/api/quadrantes/completar")
+    def completar_quadrantes(pedido: PedidoCompletarQuadrantes) -> dict[str, Any]:
+        """Completa o jogo ao acaso dentro dos quadrantes acesos, respeitando as regras."""
+        return {"dezenas": _regras_ou_422(
+            motor.completar_quadrantes, pedido.quadrantes, pedido.dezenas, **pedido.regras()
         )}
 
     @app.post("/api/desdobrar")

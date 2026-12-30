@@ -25,6 +25,7 @@ const estado = {
   extremos: new Set(),   // listas da Análise ligadas na cartela: 'mais', 'menos', 'atraso'
   pedidoJaSorteado: 0,   // descarta respostas de seleções antigas
   pedidoPerfil: 0,
+  sugestoes: null,       // painel dos quadrantes acesos (/app/sugestao.js)
   bloqueadas: new Map(), // dezena -> concurso que ela fecharia (sena repetida)
   ocupado: false,
 };
@@ -294,6 +295,7 @@ function pintarSelecao() {
     if (sel) botao.classList.add(classeDezena(n));
     botao.setAttribute('aria-pressed', String(sel));
   });
+  estado.sugestoes?.atualizar();
   renderEstatisticasCartela();
 }
 
@@ -320,6 +322,30 @@ function renderSelecao() {
   if (nums.length !== 6) $('#res-validacao').innerHTML = '';
   verificarJaSorteado(nums);
   mostrarPerfil(nums);
+}
+
+/* ============================================== SUGESTÕES DE QUADRANTES */
+/* O painel é o mesmo do app do celular; aqui só se liga à cartela do site. */
+async function ligarSugestoes() {
+  const { criarSugestoes } = await import('/app/sugestao.js');
+  estado.sugestoes = criarSugestoes({
+    raiz: $('#sugestoes'),
+    estado: {},
+    post,
+    selecao: () => [...estado.selecionadas].sort((a, b) => a - b),
+    marcar: dezenas => { estado.selecionadas = new Set(dezenas); renderSelecao(); },
+    regras: paramsRegras,
+    pintar: () => {
+      $('#matriz').classList.toggle('com-luz', estado.sugestoes.acesa());
+      $$('#matriz .dezena').forEach(botao => {
+        botao.classList.remove('quad-aceso', 'quad-aceso-E', 'quad-aceso-I', 'quad-aceso-M', 'surge');
+        const dica = estado.sugestoes.classe(Number(botao.dataset.n));
+        if (dica) botao.classList.add(...dica.split(' '));
+      });
+    },
+    avisar: texto => torrada(texto, 'aviso'),
+    botao: { principal: 'botao botao-primario', neutro: 'botao botao-neutro' },
+  });
 }
 
 /* ======================================================= JÁ SORTEADO? */
@@ -2295,6 +2321,7 @@ function conferirEstilos() {
     conferirEstilos();
     renderSelecao();
     carregarUltimoConcurso();
+    ligarSugestoes().catch(erro => torrada(`Sugestões indisponíveis: ${erro.message}`, 'erro'));
   } catch (erro) {
     torrada(`Falha ao carregar a matriz: ${erro.message}`, 'erro');
   }

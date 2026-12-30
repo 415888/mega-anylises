@@ -16,6 +16,7 @@
   :where(.cartela .dezena .marcador) { position: absolute; top: 1px; right: 2px; font-size: 9px; }
 </style>
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/app/sugestao.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%2392D050'/></svg>">
 </head>
 <body>
@@ -69,6 +70,8 @@
         <div id="res-concurso" aria-live="polite"></div>
         <div id="plotado" aria-live="polite"></div>
       </form>
+
+      <section id="sugestoes" aria-label="Sugestões de quadrantes"></section>
 
       <div class="matriz-envolucro">
         <div class="cartela" id="matriz" role="group" aria-label="Dezenas de 1 a 60"></div>

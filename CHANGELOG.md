@@ -6,6 +6,14 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Sugestões de quadrantes
+- Na aba **Jogar**, no site e no app do celular, quatro miniaturas animadas mostram como é ocupar 3, 4, 5 ou 6 dos
+  12 quadrantes. **Acionar sugestões** acende os quadrantes na cartela, contando as dezenas já marcadas.
+- A tela mostra quais quadrantes acesos ainda estão sem dezena e quantas faltam. **Completar** sorteia o resto dentro
+  deles, respeitando as regras. **Apagar luzes** mantém as dezenas marcadas.
+- Os quadrantes saem na proporção dos jogos que cabem neles. A sugestão espalha o jogo, mas não aumenta a chance
+  de ganhar.
+
 ### Regra 14: os 12 quadrantes
 - Regra fixa nova, no site, no app do celular, na roleta e no assistente de IA: um jogo de 6 dezenas só vale se
   deixar de 6 a 9 dos 12 quadrantes (3 molduras x 4 cantos) vazios. O 9 passa, mas aparece como raro. Com 10 ou 11

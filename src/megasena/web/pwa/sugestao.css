@@ -1,0 +1,36 @@
+/* Sugestões de quadrantes: o mesmo painel no site do PC e no app do celular. */
+:root{--q-E:#0F4F3E;--q-I:#0062AE;--q-M:#A85B00}
+.sug{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+.card>.sug{margin-bottom:0}
+.sug h3{margin:0;font-size:16px;font-weight:700}
+.sug p{margin:0;font-size:13px;line-height:1.45;color:#51645C}
+.sug-opcoes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sug-opcao{min-width:0;padding:6px 6px 7px;border:1.5px solid #C6D0CA;border-radius:10px;background:#fff;color:#10231C;font-family:inherit;font-size:13px;font-weight:600;line-height:1.25;cursor:pointer;text-align:center}
+.sug-opcao small{display:block;font-size:11px;font-weight:400;color:#51645C}
+.sug-opcao[aria-pressed="true"]{border-color:#0F4F3E;box-shadow:inset 0 0 0 1.5px #0F4F3E;background:#EFF7F2}
+.sug-opcao:focus-visible{outline:2px solid #0F4F3E;outline-offset:2px}
+.sug-mini{display:block;width:100%;height:auto;margin-bottom:5px;background:#FFF3C4;border-radius:4px}
+.sug-mini .q{opacity:0;animation:sug-acender 6s ease-in-out infinite}
+.sug-mini .s0{opacity:1}
+.sug-mini .E{fill:var(--q-E)} .sug-mini .I{fill:var(--q-I)} .sug-mini .M{fill:var(--q-M)}
+/* três exemplos por miniatura, 2 s cada: um quadrante apaga enquanto outro acende */
+@keyframes sug-acender{0%{opacity:0}4%,33%{opacity:1}37%,100%{opacity:0}}
+/* no celular cabe só o número; o leitor de tela continua lendo o texto todo */
+@media (max-width:520px){.sug-longo{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sug-opcao{position:relative;font-size:16px}}
+.sug-botoes{display:flex;flex-wrap:wrap;gap:8px}
+.sug [hidden]{display:none!important}
+.sug-quads{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.sug-quads li{padding:4px 9px;border:1.5px solid;border-radius:8px;font-size:13px;font-weight:700;background:#fff}
+.sug-quads .E{color:var(--q-E);border-color:var(--q-E)} .sug-quads .I{color:var(--q-I);border-color:var(--q-I)} .sug-quads .M{color:var(--q-M);border-color:var(--q-M)}
+.sug-quads .E.ok{background:var(--q-E)} .sug-quads .I.ok{background:var(--q-I)} .sug-quads .M.ok{background:var(--q-M)}
+.sug-quads .ok{color:#fff}
+.sug .sug-situacao{font-weight:600;color:#10231C}
+
+/* dezenas na cartela: as dos quadrantes acesos ganham a cor da moldura */
+.quad-aceso-E{--q:var(--q-E);--q-fundo:#CFE6DA} .quad-aceso-I{--q:var(--q-I);--q-fundo:#CFE4F6} .quad-aceso-M{--q:var(--q-M);--q-fundo:#FBDDB0}
+.quad-aceso:not([aria-pressed="true"]){background-color:var(--q-fundo);border-color:var(--q);color:var(--q);font-weight:700;box-shadow:inset 0 0 0 1px var(--q)}
+.surge:not([aria-pressed="true"]){animation:sug-surgir .45s ease-out}
+.com-luz>:is(.dezena,.cel):not(.quad-aceso,[aria-pressed="true"]){opacity:.5}
+@keyframes sug-surgir{from{transform:scale(.82);opacity:.3}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.sug-mini .q,.surge{animation:none!important}}

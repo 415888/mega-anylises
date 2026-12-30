@@ -303,7 +303,8 @@ async def conferir():
     pedidos = [("GET", r, "") for r in {[
         "/api/saude", "/api/status", "/api/regras", "/api/matriz", "/api/virada", "/api/probabilidades",
         "/api/roleta", "/api/resultado", "/api/ultimo-concurso", "/api/valor-aposta", "/api/banco"]!r}]
-    pedidos += [("POST", "/api/gerar", "{{}}"), ("POST", "/api/validate", jogo), ("POST", "/api/ja-sorteado", jogo)]
+    pedidos += [("POST", "/api/gerar", "{{}}"), ("POST", "/api/validate", jogo),
+                ("POST", "/api/quadrantes/sugerir", '{{"quantos": 5}}'), ("POST", "/api/ja-sorteado", jogo)]
     return {{caminho: json.loads(await chamar(m, caminho, corpo)) for m, caminho, corpo in pedidos}}
 print("SAIDA" + json.dumps(asyncio.run(conferir())))
 """
