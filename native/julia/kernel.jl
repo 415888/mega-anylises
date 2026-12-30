@@ -37,6 +37,7 @@ const SCORE_REGIONAL_BAIXO = 19
 const DIAGONAL_EXCEDIDA = 20
 const FAIXAS = 21
 const PRIMOS_EXCEDIDOS = 22
+const QUADRANTES_12_VAZIOS = 23
 
 struct Config
     primo::BitVector
@@ -52,6 +53,7 @@ struct Config
     linha::Vector{Int}
     coluna::Vector{Int}
     quadrante::Vector{Int}
+    quadrante12::Vector{Int}    # 0..11: moldura x canto
     regiao_id::Vector{Int}
     peso_regiao::Vector{Float64}
     peso_freq::Vector{Float64}
@@ -65,6 +67,7 @@ struct Config
     max_por_regiao::Int
     min_regioes::Int
     max_por_diagonal::Int
+    max_quadrantes12_vazios::Int
     min_faixas::Int             # perfil comum
     max_faixas::Int
     max_primos::Int
@@ -121,7 +124,8 @@ function carregar_config(payload::AbstractDict)::Config
         bitset(r["mais12"]), bitset(r["menos12"]),
         bitset(r["top4"]), bitset(r["top10"]), bitset(r["bot4"]), bitset(r["bot10"]),
         Vector{Int}(r["linha"]), Vector{Int}(r["coluna"]),
-        Vector{Int}(r["quadrante"]), Vector{Int}(r["regiao_id"]),
+        Vector{Int}(r["quadrante"]), Vector{Int}(r["quadrante12"]),
+        Vector{Int}(r["regiao_id"]),
         Vector{Float64}(r["peso_regiao_por_numero"]),
         Vector{Float64}(payload["pesos_frequencia"]),
         Int(getn(r, "max_por_linha", 4)),
@@ -133,6 +137,7 @@ function carregar_config(payload::AbstractDict)::Config
         Int(getn(r, "max_por_regiao", 4)),
         Int(getn(r, "min_regioes_distintas", 2)),
         Int(getn(r, "max_por_diagonal", 4)),
+        Int(getn(r, "max_quadrantes12_vazios", 9)),
         Int(getn(r, "min_faixas", 1)), Int(getn(r, "max_faixas", 6)),
         Int(getn(r, "max_primos", 6)),
         Int(getn(r, "virada_min", 1)), Int(getn(r, "virada_max", 2)),
@@ -233,6 +238,10 @@ function validar(jogo::Vector{Int}, c::Config)
     faixas = count(>(0), cl)
     (faixas < c.min_faixas || faixas > c.max_faixas) && return (FAIXAS, reg)
     n_primo > c.max_primos && return (PRIMOS_EXCEDIDOS, reg)
+
+    # 12 quadrantes (3 molduras x 4 cantos): quantos ficam sem dezena
+    12 - length(Set(c.quadrante12[n] for n in jogo)) > c.max_quadrantes12_vazios &&
+        return (QUADRANTES_12_VAZIOS, reg)
 
     return (OK, reg)
 end

@@ -207,6 +207,7 @@ struct Config {
     std::array<int, NMAX + 1> linha{};
     std::array<int, NMAX + 1> coluna{};
     std::array<int, NMAX + 1> quadrante{};
+    std::array<int, NMAX + 1> quadrante12{};  // 0..11: moldura x canto
     std::array<int, NMAX + 1> regiao_id{};
     std::array<double, NMAX + 1> peso_regiao{};
     std::array<double, NMAX + 1> peso_freq{};
@@ -220,6 +221,7 @@ struct Config {
     int max_por_regiao = 4;
     int min_regioes_distintas = 2;
     int max_por_diagonal = 4;
+    int max_quadrantes12_vazios = 9;
     int min_faixas = 1, max_faixas = 6, max_primos = 6;  // perfil comum
     int virada_min = 1, virada_max = 2;
     int min_mais12 = 1, min_menos12 = 1, min_top10 = 1;
@@ -274,6 +276,7 @@ static Config carregar_config(const mj::Value& root) {
     preencher(c.linha, r.at("linha"));
     preencher(c.coluna, r.at("coluna"));
     preencher(c.quadrante, r.at("quadrante"));
+    preencher(c.quadrante12, r.at("quadrante12"));
     preencher(c.regiao_id, r.at("regiao_id"));
     preencher(c.peso_regiao, r.at("peso_regiao_por_numero"));
     preencher(c.peso_freq, cfg.at("pesos_frequencia"));
@@ -293,6 +296,7 @@ static Config carregar_config(const mj::Value& root) {
     c.max_por_regiao = geti("max_por_regiao", c.max_por_regiao);
     c.min_regioes_distintas = geti("min_regioes_distintas", c.min_regioes_distintas);
     c.max_por_diagonal = geti("max_por_diagonal", c.max_por_diagonal);
+    c.max_quadrantes12_vazios = geti("max_quadrantes12_vazios", c.max_quadrantes12_vazios);
     c.min_faixas = geti("min_faixas", c.min_faixas);
     c.max_faixas = geti("max_faixas", c.max_faixas);
     c.max_primos = geti("max_primos", c.max_primos);
@@ -358,7 +362,7 @@ enum Motivo {
     COLUNA_EXCEDIDA = 13, COLUNAS_COM_PAR = 14, PADRAO_INVALIDO = 15,
     IMPARES_EXATO = 16, REGIAO_UNICA = 17, REGIAO_CONCENTRADA = 18,
     SCORE_REGIONAL_BAIXO = 19, DIAGONAL_EXCEDIDA = 20,
-    FAIXAS = 21, PRIMOS_EXCEDIDOS = 22
+    FAIXAS = 21, PRIMOS_EXCEDIDOS = 22, QUADRANTES_12_VAZIOS = 23
 };
 
 // `jogo` deve estar ordenado crescentemente.
@@ -461,6 +465,13 @@ static int validar(const int* jogo, const Config& c, double& score_reg_out) {
     for (int i = 0; i < 8; ++i) if (cl[i] > 0) ++faixas;
     if (faixas < c.min_faixas || faixas > c.max_faixas) return FAIXAS;
     if (n_primo > c.max_primos) return PRIMOS_EXCEDIDOS;
+
+    // 12 quadrantes (3 molduras x 4 cantos): quantos ficam sem dezena
+    unsigned ocupados = 0;
+    for (int i = 0; i < K; ++i) ocupados |= 1u << c.quadrante12[jogo[i]];
+    int vazios12 = 12;
+    for (; ocupados; ocupados &= ocupados - 1) --vazios12;
+    if (vazios12 > c.max_quadrantes12_vazios) return QUADRANTES_12_VAZIOS;
     return OK;
 }
 

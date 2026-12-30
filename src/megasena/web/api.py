@@ -24,7 +24,7 @@ from .. import config
 from ..analysis import MegaSenaAnalyzer, probabilidade_com_jogos, tabela_probabilidades
 from ..backends import BackendIndisponivel, listar_status, nomes_disponiveis
 from ..core.constants import N_MAX, N_MIN, PRIMOS, UNIVERSO
-from ..core.geometry import COORD, QUADRANTE, REGIAO
+from ..core.geometry import COORD, QUADRANTE, QUADRANTE_12, REGIAO
 from ..core.historical import SET_MAIS12, SET_MENOS12
 from ..core.importers import (
     carregar_historico_datado,
@@ -443,6 +443,7 @@ def criar_app(
                     "y": COORD[n][1],
                     "regiao": REGIAO[n],
                     "quadrante": QUADRANTE[n],
+                    "quadrante12": QUADRANTE_12[n],
                     "primo": n in PRIMOS,
                     "par": n % 2 == 0,
                     "virada": n in motor.ruleset.virada,

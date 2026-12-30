@@ -23,7 +23,7 @@ from .constants import (
     SCORE_REGIONAL_MINIMO,
     TOLERANCIA_SCORE,
 )
-from .geometry import COLUNA, LINHA, QUADRANTE, REGIAO
+from .geometry import COLUNA, LINHA, QUADRANTE, REGIAO, quadrante12, quadrantes12_vazios
 from .models import Validacao
 from .perfil_comum import LIMITES as LIMITES_PERFIL
 from .reasons import Motivo
@@ -54,6 +54,10 @@ class RuleSet:
     max_por_regiao: int = 4            # 4+ na mesma região reprova
     min_regioes_distintas: int = 2
     max_por_diagonal: int = 4          # 5+ na mesma diagonal (passo 9 ou 11) reprova
+
+    # 12 quadrantes (3 molduras x 4 cantos): 6 dezenas deixam de 6 a 11 vazios.
+    # Aceita 6, 7, 8 e 9; o 9 é raro (3% dos jogos, só a Virada de 2024).
+    max_quadrantes12_vazios: int = 9
 
     # --- perfil comum (ver com_perfil); os valores daqui nunca reprovam
     min_faixas: int = 1                # faixas = linhas da cartela com alguma dezena
@@ -86,8 +90,7 @@ class RuleSet:
     ) -> "RuleSet":
         """Regras pétreas + no máximo UMA regra opcional.
 
-        As pétreas (básico, PA, linha, quadrantes, padrão e regiões) ficam como
-        estão. Cada opcional que não for `regra` é neutralizada com valores que
+        As pétreas (REGRAS_PETREAS) ficam como estão. Cada opcional que não for `regra` é neutralizada com valores que
         nunca reprovam, de modo que C++ e Julia seguem o mesmo algoritmo sem
         precisar saber quais regras estão ligadas.
         """
@@ -167,6 +170,7 @@ class RuleSet:
             "max_por_regiao": self.max_por_regiao,
             "min_regioes_distintas": self.min_regioes_distintas,
             "max_por_diagonal": self.max_por_diagonal,
+            "max_quadrantes12_vazios": self.max_quadrantes12_vazios,
             "min_faixas": self.min_faixas,
             "max_faixas": self.max_faixas,
             "max_primos": self.max_primos,
@@ -184,6 +188,7 @@ class RuleSet:
             "linha": [LINHA[n] for n in range(N_MIN, N_MAX + 1)],
             "coluna": [COLUNA[n] for n in range(N_MIN, N_MAX + 1)],
             "quadrante": [QUADRANTE[n] for n in range(N_MIN, N_MAX + 1)],
+            "quadrante12": [quadrante12(n) for n in range(N_MIN, N_MAX + 1)],
             "peso_regiao_por_numero": [
                 self.peso_regiao[REGIAO[n]] for n in range(N_MIN, N_MAX + 1)
             ],
@@ -209,6 +214,7 @@ REGRAS_PETREAS: dict[int, str] = {
     9: "Padrão ímpar/par/primo",
     11: "Regiões (2+ regiões, menos de 4 na mesma)",
     13: "Diagonal (até 4 na mesma diagonal)",
+    14: "12 quadrantes (de 6 a 9 vazios)",
 }
 
 # Regras opcionais: a configuração liga no máximo UMA delas.
@@ -456,6 +462,18 @@ def validar(nums: Sequence[int], rs: RuleSet = RULESET_PADRAO) -> Validacao:
             score_regional=reg,
             padrao=padrao,
             codigo=Motivo.PRIMOS_EXCEDIDOS,
+        )
+
+    # --- 12 quadrantes (3 molduras x 4 cantos)
+    vazios12 = quadrantes12_vazios(nums)
+    if vazios12 > rs.max_quadrantes12_vazios:
+        return Validacao(
+            False,
+            f"Regra dos 12 quadrantes: precisa deixar de 6 a {rs.max_quadrantes12_vazios} vazios "
+            f"(deixa {vazios12}: as dezenas estão concentradas em {12 - vazios12}).",
+            score_regional=reg,
+            padrao=padrao,
+            codigo=Motivo.QUADRANTES_12_VAZIOS,
         )
 
     return Validacao(
