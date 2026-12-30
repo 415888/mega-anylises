@@ -145,10 +145,6 @@ async function montarMatriz() {
 
   $('#matriz').innerHTML = fichas + tracos;
 
-  $('#matriz').addEventListener('click', evento => {
-    const botao = evento.target.closest('.dezena');
-    if (botao) alternarDezena(Number(botao.dataset.n));
-  });
 }
 
 async function carregarUltimoConcurso() {
@@ -280,9 +276,7 @@ function alternarDezena(n) {
   renderSelecao();
 }
 
-function renderSelecao() {
-  const nums = [...estado.selecionadas].sort((a, b) => a - b);
-
+function pintarSelecao() {
   $$('#matriz .dezena').forEach(botao => {
     const n = Number(botao.dataset.n);
     const sel = estado.selecionadas.has(n);
@@ -292,6 +286,11 @@ function renderSelecao() {
     botao.setAttribute('aria-pressed', String(sel));
   });
   renderEstatisticasCartela();
+}
+
+function renderSelecao() {
+  const nums = [...estado.selecionadas].sort((a, b) => a - b);
+  pintarSelecao();
 
   $('#jogo-selecionado').innerHTML = nums
     .map(n => `<span class="bola ${classeDezena(n)}">${dd(n)}</span>`).join('');
@@ -1934,6 +1933,7 @@ async function carregarValorAposta() {
 
 /* Resultados novos: quem busca é o servidor (Caixa e, se ela falhar, a reserva).
    Sem `manual`, ele só consulta se a busca automática estiver ligada (Docker). */
+let marcaResultados = null;   // o que o banco tinha na última consulta
 async function atualizarResultados(manual = false) {
   let r;
   try {
@@ -1942,12 +1942,18 @@ async function atualizarResultados(manual = false) {
     if (manual) torrada(erro.message, 'erro');
     return;
   }
-  if (r.gravados.length) {
-    const n = r.gravados.length;
-    torrada(n === 1 ? `Chegou o resultado do concurso ${r.gravados[0]}.` : `Chegaram ${n} resultados novos.`);
+  // Outra aba, ou o próprio servidor, pode ter gravado antes: a marca conta que o banco mudou.
+  const mudou = marcaResultados !== null && r.marca !== marcaResultados;
+  marcaResultados = r.marca;
+  if (r.gravados.length || mudou) {
+    const novos = r.gravados.length ? r.gravados : [r.ultimo];
+    torrada(novos.length === 1 ? `Chegou o resultado do concurso ${novos[0]}.` : `Chegaram ${novos.length} resultados novos.`);
+    await montarMatriz().catch(() => {});   // depois de uma Virada, muda quem é inédita (★)
+    pintarSelecao();
     carregarUltimoConcurso();
     carregarStatus();
     carregarValorAposta();
+    carregarVirada();
     if (caderno.dados) carregarCaderno();
   } else if (manual) {
     torrada(r.erro ? 'Não consegui buscar agora: a Caixa e a reserva não responderam.' : 'Resultados em dia.',
@@ -2047,6 +2053,10 @@ function trocarAba(idPainel) {
 
 /* ================================================================= EVENTOS */
 function ligarEventos() {
+  $('#matriz').addEventListener('click', evento => {
+    const botao = evento.target.closest('.dezena');
+    if (botao) alternarDezena(Number(botao.dataset.n));
+  });
   $('#b-atualizar').addEventListener('click', async evento => {
     const botao = evento.currentTarget;
     botao.disabled = true;
@@ -2056,6 +2066,10 @@ function ligarEventos() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') atualizarResultados();
   });
+  // Página parada na tela durante o sorteio: consulta de novo a cada 5 minutos.
+  setInterval(() => {
+    if (document.visibilityState === 'visible') atualizarResultados();
+  }, 5 * 60_000);
 
   $$('.aba').forEach(aba => aba.addEventListener('click', () => trocarAba(aba.dataset.painel)));
 

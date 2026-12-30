@@ -1,4 +1,5 @@
-// Busca automática de resultados: ao abrir, ao voltar para o app e no botão "Atualizar agora".
+// Busca automática de resultados: ao abrir, com o app aberto na tela, ao voltar para ele e no
+// botão "Atualizar agora".
 //   * no celular, o navegador consulta a Caixa (ou a reserva) e entrega ao motor;
 //   * no servidor (Docker ou PC), quem consulta é o próprio servidor.
 // Quando chega algo novo, dispara o evento 'ms:resultados' na janela.
@@ -6,9 +7,11 @@ import { motor, ultimoResultado, esquecerRespostas } from './motor.js';
 import { CAIXA, RESERVA, buscar, guardar, guardados } from './resultados.js';
 
 const INTERVALO = 3 * 60_000;         // entre consultas automáticas
+const ABERTO = 5 * 60_000;           // com o app parado na tela, consulta de novo a cada tanto
 const MAXIMO = 60;                    // concursos numa busca
 let quando = 0;
 let emCurso = null;
+let marca = null;                     // o que o banco do servidor tinha na última consulta
 let situacao = { buscando: false, em: null, fonte: null, erro: null };
 
 const publicar = (parcial) => {
@@ -42,7 +45,13 @@ export function atualizar(manual = false) {
 
 async function peloServidor(manual) {
   const r = await motor.post('/api/resultados/atualizar', { manual });
-  if (r.gravados.length) { esquecerRespostas(); avisarTelas(r.gravados); }
+  // Outra aba, ou o próprio servidor, pode ter gravado antes: a marca conta que o banco mudou.
+  const mudou = marca !== null && r.marca !== marca;
+  marca = r.marca;
+  if (r.gravados.length || mudou) {
+    esquecerRespostas();
+    avisarTelas(r.gravados.length ? r.gravados : [r.ultimo]);
+  }
   return r;
 }
 
@@ -92,5 +101,6 @@ async function emParalelo(lista, k, fazer) {
 export function vigiar() {
   atualizar();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') atualizar(); });
+  setInterval(() => { if (document.visibilityState === 'visible') atualizar(); }, ABERTO);
   window.addEventListener('online', () => { quando = 0; atualizar(); });
 }

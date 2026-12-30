@@ -211,6 +211,24 @@ def test_servidor_publico_busca_sozinho_so_se_ligado(tmp_path, monkeypatch):
         assert c.post("/api/resultados/atualizar", json={"manual": True}).status_code == 200
 
 
+def test_marca_mostra_o_que_outra_aba_ou_o_servidor_gravou(tmp_path, monkeypatch):
+    """Só a aba que fez a busca recebe `gravados`; as outras percebem pela marca."""
+    from megasena import config
+
+    c = _cliente(tmp_path, monkeypatch, atualizar_sozinho=False)
+
+    def pedir():
+        return c.post("/api/resultados/atualizar", json={}).json()
+
+    antes = pedir()
+    assert antes["ultimo"] == 3099 and pedir()["marca"] == antes["marca"]
+    aplicar(config.ARQUIVO_DB, [caixa(3100, premios=ZERO)])
+    pendente = pedir()
+    assert pendente["gravados"] == [] and pendente["ultimo"] == 3100
+    aplicar(config.ARQUIVO_DB, [caixa(3100)])
+    assert len({antes["marca"], pendente["marca"], pedir()["marca"]}) == 3
+
+
 # ---------------------------------------------------------------- navegador
 def test_csp_libera_so_as_duas_fontes():
     from megasena.pwa_construir import CABECALHOS
