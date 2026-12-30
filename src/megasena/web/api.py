@@ -38,7 +38,6 @@ from ..core.perfil_comum import avaliar as avaliar_perfil, chance_do_perfil
 from ..core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
 from ..desdobramento import MAX_DEZENAS, MIN_DEZENAS, desdobrar, preco_atual
 from ..engine import MegaSenaEngine
-from ..inferencia.molduras import csv_por_ano, molduras_por_ano, resumo_molduras
 from .. import roleta
 from .producao import (
     ROTAS_PESADAS,
@@ -681,6 +680,10 @@ def criar_app(
             analisador = MegaSenaAnalyzer.simulado(n_simulado, preferir_r=usar_r)
             sorteios, rotulo = analisador.sorteios, f"{n_simulado} sorteios simulados"
 
+        # `inferencia` puxa o SciPy, que no celular só chega depois de o motor abrir:
+        # importar no topo deste arquivo derruba o app inteiro.
+        from ..inferencia.molduras import resumo_molduras
+
         r = MegaSenaAnalyzer(sorteios, preferir_r=usar_r).executar()
         return {
             "fonte": rotulo,
@@ -859,10 +862,14 @@ def criar_app(
     @app.get("/api/molduras/anos")
     def molduras_anos() -> dict[str, Any]:
         """As 3 molduras e os 12 quadrantes em cada ano: saiu, esperado e desvio."""
+        from ..inferencia.molduras import molduras_por_ano
+
         return molduras_por_ano(_amostra_ou_404())
 
     @app.get("/api/molduras/anos.csv")
     def molduras_anos_csv() -> Response:
+        from ..inferencia.molduras import csv_por_ano, molduras_por_ano
+
         texto = csv_por_ano(molduras_por_ano(_amostra_ou_404()))
         return Response("\ufeff" + texto, media_type="text/csv; charset=utf-8", headers={
             "Content-Disposition": 'attachment; filename="molduras_por_ano.csv"'})

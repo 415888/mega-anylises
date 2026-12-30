@@ -263,3 +263,52 @@ def test_r_so_baixa_sob_demanda_e_eval_so_no_worker_do_webr():
     assert "! Content-Security-Policy" in worker and "'unsafe-eval'" in worker
     js = (PWA / "telas" / "analise.js").read_text(encoding="utf-8")
     assert "import('../r-aparelho.js')" in js   # carregado só quando a pessoa toca o botão
+
+
+@tem_banco
+def test_motor_do_celular_abre_e_gera_jogo_sem_scipy(tmp_path):
+    """O app abre só com os PACOTES_INICIO; o SciPy chega depois, por trás.
+
+    Roda o Python do próprio worker com o zip publicado e recusa as
+    dependências do projeto que o Pyodide ainda não tem nessa hora. Um `import` de SciPy no
+    topo do api.py já tirou o app do ar.
+    """
+    import re
+    import subprocess
+    import sys
+
+    worker = (pc.PWA / "motor-worker.js").read_text(encoding="utf-8")
+    inicio = re.search(r"const PYTHON_INICIO = `(.*?)`;", worker, re.S).group(1)
+    adiadas = json.loads(re.search(r"PRECISA_SCIPY = (\[.*?\]);", worker, re.S).group(1).replace("'", '"'))
+    motor, dados = tmp_path / "motor", tmp_path / "dados"
+    dados.mkdir()
+    with zipfile.ZipFile(__import__("io").BytesIO(pc.zip_do_pacote())) as z:
+        z.extractall(motor)
+    for nome in ("megasena.db", "historico_oficial.json"):
+        (dados / nome).write_bytes((config.ARQUIVO_DB.parent / nome).read_bytes())
+    inicio = (inicio.replace('"/dados/megasena.db"', repr(str(dados / "megasena.db")))
+              .replace('"/dados"', repr(str(dados))).replace('"/motor"', repr(str(motor)))
+              .replace('"/tmp/', f'"{tmp_path.as_posix()}/'))
+    codigo = f"""
+import sys
+FORA = {{"scipy", "pandas", "matplotlib", "openpyxl", "uvicorn", "httpx", "wasmtime"}}
+class SoOQueOCelularTem:
+    def find_spec(self, nome, caminho=None, alvo=None):
+        if nome.split(".")[0] in FORA:
+            raise ModuleNotFoundError(f"No module named {{nome!r}}", name=nome)
+sys.meta_path.insert(0, SoOQueOCelularTem())
+{inicio}
+async def conferir():
+    jogo = json.dumps({{"dezenas": [4, 15, 26, 33, 37, 54]}})
+    pedidos = [("GET", r, "") for r in {[
+        "/api/saude", "/api/status", "/api/regras", "/api/matriz", "/api/virada", "/api/probabilidades",
+        "/api/roleta", "/api/resultado", "/api/ultimo-concurso", "/api/valor-aposta", "/api/banco"]!r}]
+    pedidos += [("POST", "/api/gerar", "{{}}"), ("POST", "/api/validate", jogo), ("POST", "/api/ja-sorteado", jogo)]
+    return {{caminho: json.loads(await chamar(m, caminho, corpo)) for m, caminho, corpo in pedidos}}
+print("SAIDA" + json.dumps(asyncio.run(conferir())))
+"""
+    assert not [r for r in adiadas if r in ("/api/gerar", "/api/validate")]
+    p = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, cwd=tmp_path)
+    assert p.returncode == 0, p.stderr[-1500:]
+    respostas = json.loads(p.stdout.split("SAIDA", 1)[1])
+    assert {r: s for r, (s, _) in respostas.items() if s != 200} == {}, respostas

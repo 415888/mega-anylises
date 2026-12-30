@@ -6,6 +6,10 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### App do celular voltou a abrir o motor
+- O app publicado mostrava "motor: com erro" e **Gerar**, **Buscar**, **Análise**, **Caderno** e **Dados** falhavam,
+  porque o servidor passou a exigir o SciPy logo na abertura. Agora ele só é carregado quando uma análise precisa.
+
 ### Grafo dos 3 anéis no site
 - Na aba **Análise** do site no PC, o cartão "Grafo dos 3 anéis" liga as 6 dezenas de um concurso na cartela e nos
   três anéis, com os 12 quadrantes pintados. Dá para ir de um concurso ao outro dentro do ano escolhido, passar só
