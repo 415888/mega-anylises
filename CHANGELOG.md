@@ -12,10 +12,23 @@ Todas as mudanças relevantes do projeto. O formato segue o
 - As regras da aba Jogar só entram depois das 6 dezenas, e o aviso delas também só aparece aí.
 - **Repetir até aprovar** faz no máximo 10 rodadas por clique (eram 50).
 
+### Resultados automáticos com o app aberto
+- Com o app ou o site aberto na tela, os resultados novos chegam sozinhos: a busca se repete a cada 5
+  minutos. Antes, só ao abrir, ao voltar para o app ou no botão **Atualizar agora**.
+- Quando o resultado chega, a aba **Análise** do celular refaz a frequência e as dezenas inéditas da Virada, e
+  o site do PC refaz a cartela (★ ▲ ▼) e as inéditas. Antes, ficavam com os dados velhos até recarregar.
+- No site do PC, a página também percebe o que outra aba ou o próprio servidor gravou.
+
 ### Pesquisar concurso e plotar na cartela
 - Na aba **Jogar** do site no PC: digite o número de um concurso para ver a data e as dezenas, e clique em
   **Plotar na cartela** para desenhá-las com um anel roxo. O jogo marcado não muda, e o app conta quantas
   dezenas dele saíram naquele concurso. Número fora do banco avisa até onde o banco vai.
+
+### Extremos da Análise plotados na cartela
+- Na aba **Análise** do site no PC, cada lista de **Extremos observados** (mais sorteadas, menos sorteadas e
+  maiores atrasos) ganhou o botão **Plotar**, que a desenha numa cartela no próprio cartão. Dá para ligar as
+  três juntas, e elas seguem ligadas ao trocar o período. Clicar numa dezena mostra quantas vezes ela saiu e
+  há quantos sorteios não sai.
 
 ### Endereço novo do app
 - O app publicado passa para `https://mega-anylises-app.nossamega.workers.dev`: prévia do link, aba

@@ -176,7 +176,7 @@ usam o endereço antigo: mande e conecte de novo.
 
 ## Sorteios novos
 
-**O app busca sozinho.** Ao abrir, ao voltar para o app e no botão **Atualizar agora** (Caderno e
+**O app busca sozinho.** Ao abrir, a cada 5 minutos com ele na tela, ao voltar para o app e no botão **Atualizar agora** (Caderno e
 Dados), o celular consulta a API da Caixa e, se ela falhar, a reserva
 [guto-alves/loterias-api](https://github.com/guto-alves/loterias-api). O resultado é validado,
 guardado no aparelho (vale sem internet) e gravado no banco do motor. Se a Caixa já publicou as

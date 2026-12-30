@@ -433,6 +433,26 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
   color: var(--tinta-media);
   line-height: 1.5;
 }
+/* extremos da Análise: a cor diz mais ou menos sorteada, o anel diz atraso */
+:root { --ext-mais: #b3261e; --ext-menos: #0a5c94; --ext-atraso: #1e7a34; }
+.extremo-topo { display: flex; align-items: center; gap: 12px; margin: 18px 0 8px; }
+.extremo-topo .secao-titulo { margin: 0; min-width: 142px; }
+.botao-plotar { padding: 5px 12px; font-size: 13px; }
+.botao-plotar[aria-pressed="true"], .botao-plotar[aria-pressed="true"]:hover:not(:disabled) { background: var(--tinta); border-color: var(--tinta); color: var(--papel); }
+.ponto.ponto-mais   { background: var(--ext-mais);  border-color: var(--ext-mais); }
+.ponto.ponto-menos  { background: var(--ext-menos); border-color: var(--ext-menos); }
+.ponto.ponto-atraso { background: #fff; border: 3px solid var(--ext-atraso); }
+.extremos-cartela { margin-top: 24px; }
+.extremos-cartela .dica { margin: 0; min-height: 2.9em; font-size: 13px; color: var(--tinta-media); text-align: center; }
+.dezena.ext-mais, .dezena.ext-menos { color: #fff; font-weight: 700; }
+.dezena.ext-mais  { background: var(--ext-mais);  border-color: var(--ext-mais); }
+.dezena.ext-menos { background: var(--ext-menos); border-color: var(--ext-menos); }
+.dezena:is(.ext-mais, .ext-menos) .marcador { color: inherit; opacity: 1; }
+.dezena.ext-atraso { box-shadow: 0 0 0 max(2px, var(--cartela-vao) * .35) var(--ext-atraso); font-weight: 700; }
+.dezena.ext-atraso:not(.ext-mais, .ext-menos) { background: #e3f3e6; color: #14562a; border-color: var(--ext-atraso); }
+#cartela-extremos .dezena { font-size: clamp(10px, 3.5cqi, 19px); }
+#cartela-extremos [aria-current] { outline: 3px solid var(--tinta); outline-offset: 2px; z-index: 3; }
+
 .cartela-resumo p { margin: 0 0 4px; }
 .cartela-resumo b { color: var(--tinta); font-weight: 700; font-variant-numeric: tabular-nums; }
 .cartela-total { font-size: 17px; }

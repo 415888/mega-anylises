@@ -1013,9 +1013,17 @@ def criar_app(
         def atualizar_resultados(pedido: PedidoAtualizar) -> dict[str, Any]:
             """O servidor busca os concursos que faltam. Sem `manual`, só consulta se a
             atualização automática estiver ligada (MEGASENA_ATUALIZAR=1, padrão no Docker)."""
+            from ..db import ler_resultado
+
             if not pedido.manual and not cfg.atualizar_sozinho:
-                return {"consultou": False, "gravados": [], "fonte": None, "erro": None}
-            return app.state.atualizador.atualizar(manual=pedido.manual)
+                r = {"consultou": False, "gravados": [], "fonte": None, "erro": None}
+            else:
+                r = app.state.atualizador.atualizar(manual=pedido.manual)
+            # A página compara a marca com a anterior: assim ela percebe também o que outra
+            # aba, o `db atualizar` ou o serviço de 6 em 6 horas gravou.
+            u = ler_resultado(config.ARQUIVO_DB)
+            marca = f"{u['numero']}:{u['fonte']}:{len(u['rateio'])}" if u else ""
+            return {**r, "ultimo": u["numero"] if u else None, "marca": marca}
 
     @app.get("/api/banco")
     def banco_resumo() -> dict[str, Any]:
