@@ -6,6 +6,13 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Resultados automáticos com o app aberto
+- Com o app ou o site aberto na tela, os resultados novos chegam sozinhos: a busca se repete a cada 5
+  minutos. Antes, só ao abrir, ao voltar para o app ou no botão **Atualizar agora**.
+- Quando o resultado chega, a aba **Análise** do celular refaz a frequência e as dezenas inéditas da Virada, e
+  o site do PC refaz a cartela (★ ▲ ▼) e as inéditas. Antes, ficavam com os dados velhos até recarregar.
+- No site do PC, a página também percebe o que outra aba ou o próprio servidor gravou.
+
 ### Pesquisar concurso e plotar na cartela
 - Na aba **Jogar** do site no PC: digite o número de um concurso para ver a data e as dezenas, e clique em
   **Plotar na cartela** para desenhá-las com um anel roxo. O jogo marcado não muda, e o app conta quantas

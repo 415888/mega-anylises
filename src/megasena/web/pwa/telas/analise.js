@@ -26,6 +26,14 @@ export async function render(el) {
   carregar();
 }
 
+/** Chegou resultado novo: refaz a frequência e a lista da Virada. */
+export function atualizar() {
+  cache.clear();
+  if (!document.getElementById('virada')) return;
+  carregarVirada();
+  carregar();
+}
+
 /** Dezenas que nunca saíram na Mega da Virada, lidas das edições do banco. */
 async function carregarVirada() {
   let html;
