@@ -438,7 +438,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 .extremo-topo { display: flex; align-items: center; gap: 12px; margin: 18px 0 8px; }
 .extremo-topo .secao-titulo { margin: 0; min-width: 142px; }
 .botao-plotar { padding: 5px 12px; font-size: 13px; }
-.botao-plotar.ligado { background: var(--tinta); border-color: var(--tinta); color: var(--papel); }
+.botao-plotar[aria-pressed="true"], .botao-plotar[aria-pressed="true"]:hover:not(:disabled) { background: var(--tinta); border-color: var(--tinta); color: var(--papel); }
 .ponto.ponto-mais   { background: var(--ext-mais);  border-color: var(--ext-mais); }
 .ponto.ponto-menos  { background: var(--ext-menos); border-color: var(--ext-menos); }
 .ponto.ponto-atraso { background: #fff; border: 3px solid var(--ext-atraso); }

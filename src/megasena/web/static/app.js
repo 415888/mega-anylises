@@ -983,8 +983,8 @@ function extremosNaCartela(r) {
   const listas = EXTREMOS.map(x => {
     const itens = listaExtremo(x, r);
     return `<div class="extremo-topo"><h3 class="secao-titulo">${x.titulo}</h3>
-        <button class="botao botao-neutro botao-plotar" type="button" data-extremo="${x.id}"
-          ${itens.length ? '' : 'disabled'}><i
+        <button class="botao botao-neutro botao-plotar" type="button" data-extremo="${x.id}" aria-pressed="false"
+          aria-label="Plotar ${x.titulo.toLowerCase()} na cartela" ${itens.length ? '' : 'disabled'}><i
           class="ponto ponto-${x.id}" aria-hidden="true"></i>Plotar</button></div>
       <div class="jogo">${itens.map(i =>
         `<span class="bola sm ${classeDezena(i.n)}" title="${x.dica(i.qtd)}">${dd(i.n)}</span>`).join('')
@@ -1001,7 +1001,7 @@ function extremosNaCartela(r) {
       <p class="dica" id="detalhe-extremo" aria-live="polite">${DICA_EXTREMOS}</p>
     </div>`;
 }
-const DICA_EXTREMOS = 'Ligue uma ou mais listas em Plotar. Clique numa dezena para ver os números dela.';
+const DICA_EXTREMOS = 'Clique em Plotar para mostrar uma lista e de novo para tirar. Clique numa dezena para ver os números dela.';
 
 /* Liga na cartela as listas marcadas; elas continuam ligadas ao trocar o período. */
 function pintarExtremos() {
@@ -1010,10 +1010,7 @@ function pintarExtremos() {
     dezenas: new Set(estado.extremos.has(x.id) ? listaExtremo(x, r).map(i => i.n) : []) }));
   $$('#res-analise [data-extremo]').forEach(botao => {
     const ligado = estado.extremos.has(botao.dataset.extremo) && !botao.disabled;
-    const { titulo } = EXTREMOS.find(x => x.id === botao.dataset.extremo);
-    botao.classList.toggle('ligado', ligado);
-    botao.lastChild.textContent = ligado ? 'Tirar' : 'Plotar';
-    botao.setAttribute('aria-label', `${ligado ? 'Tirar' : 'Plotar'} na cartela: ${titulo.toLowerCase()}`);
+    botao.setAttribute('aria-pressed', String(ligado));
   });
   $$('#cartela-extremos .dezena').forEach(botao => {
     const n = Number(botao.dataset.n);
