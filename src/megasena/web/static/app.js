@@ -2039,6 +2039,7 @@ async function atualizarResultados(manual = false) {
     carregarStatus();
     carregarValorAposta();
     carregarVirada();
+    carregarAnosMolduras();
     if (caderno.dados) carregarCaderno();
   } else if (manual) {
     torrada(r.erro ? 'Não consegui buscar agora: a Caixa e a reserva não responderam.' : 'Resultados em dia.',
@@ -2165,6 +2166,8 @@ function ligarEventos() {
   });
   $('#res-analise').addEventListener('click', clicarExtremos);
   $('#res-analise').addEventListener('click', clicarMolduras);
+  $('#res-anos').addEventListener('click', clicarAnos);
+  $('#res-anos').addEventListener('change', mudarComparacao);
   $('#b-limpar').addEventListener('click', () => {
     estado.selecionadas.clear();
     renderSelecao();
@@ -2289,6 +2292,7 @@ function conferirEstilos() {
   carregarAnosMC();
   carregarValorAposta();
   carregarVirada();
+  carregarAnosMolduras();
   atualizarResultados();
 })();
 

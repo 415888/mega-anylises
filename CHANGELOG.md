@@ -6,6 +6,12 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Molduras e quadrantes ano a ano
+- Na aba **Análise** do site no PC, uma grade com todos os anos do banco, pintada pelo desvio de cada moldura ou de
+  cada um dos 12 quadrantes. Clicar num ano o abre no cartão "Molduras e quadrantes".
+- Dá para comparar dois anos lado a lado e baixar tudo em CSV, pronto para o Excel. O ano corrente aparece como
+  "em andamento" até o último sorteio de dezembro e se refaz quando chega um resultado novo.
+
 ### Cartão "Molduras e quadrantes" na Análise
 - Na aba **Análise** do site no PC, um cartão novo pinta a cartela por moldura ou pelos 12 quadrantes e mostra quanto
   cada parte saiu, o esperado e o desvio, com o limite que separa do acaso.

@@ -13,11 +13,19 @@ import pytest
 
 from megasena.core.geometry import MOLDURA, QUADRANTE_12, QUADRANTES_12
 from megasena.inferencia import carregar_amostra
+from megasena.inferencia.dados import AmostraSorteios
 from megasena.inferencia.molduras import (
+    LIMITES_ANOS,
+    TAMANHOS,
+    TAMANHOS_MOLDURA,
     chance_ocupados,
     chance_padroes,
+    contagem_por_ano,
     contar_quadrantes,
+    desvio,
+    molduras_por_ano,
     resumo_molduras,
+    somar_molduras,
 )
 
 BANCO = Path(__file__).resolve().parents[1] / "data" / "megasena.db"
@@ -122,6 +130,66 @@ def test_visoes_sql_batem_com_o_python(tmp_path, amostra):
             _, linhas = banco.consultar("SELECT quadrantes_ocupados, COUNT(*) FROM v_moldura_concurso"
                                         f" WHERE ano = '{ano}' GROUP BY 1")
             assert dict(linhas) == {o["k"]: o["qtd"] for o in r["ocupados"] if o["qtd"]}
+
+
+def test_soma_dos_anos_bate_com_o_historico(amostra):
+    r = molduras_por_ano(amostra)
+    historico = resumo_molduras(amostra.dezenas)
+    assert [a["ano"] for a in r["anos"]] == list(range(1996, 2027))
+    assert sum(a["concursos"] for a in r["anos"]) == r["total"]["concursos"] == 3099
+    for parte in ("molduras", "quadrantes"):
+        somas = np.sum([a[parte]["saiu"] for a in r["anos"]], axis=0).tolist()
+        assert somas == r["total"][parte]["saiu"] == [x["saiu"] for x in historico[parte]]
+        assert r["total"][parte]["desvio"] == pytest.approx([x["desvio"] for x in historico[parte]])
+    por_ano = {a["ano"]: a for a in r["anos"]}
+    assert por_ano[2011]["molduras"]["saiu"][0] == 332
+    assert [a["ano"] for a in r["anos"] if not a["completo"]] == [2026]
+
+
+def test_ano_corrente_atualiza_e_fecha_em_dezembro(amostra):
+    def com(data: str) -> AmostraSorteios:
+        return AmostraSorteios(np.append(amostra.concursos, 3100), (*amostra.datas, data),
+                               np.vstack([amostra.dezenas, [1, 2, 3, 4, 5, 6]]))
+
+    antes = molduras_por_ano(amostra)["anos"][-1]
+    natal = molduras_por_ano(com("2026-12-24"))["anos"][-1]
+    assert natal["concursos"] == antes["concursos"] + 1 and not natal["completo"]
+    assert natal["molduras"]["saiu"][0] == antes["molduras"]["saiu"][0] + 6
+    assert molduras_por_ano(com("2026-12-31"))["anos"][-1]["completo"]
+    virou = molduras_por_ano(com("2027-01-02"))["anos"]
+    assert [a["completo"] for a in virou[-2:]] == [True, False]
+
+
+def test_limites_da_grade_calibrados(amostra):
+    """Na grade inteira, o puro acaso passa do limite em cerca de 5% das vezes."""
+    _, concursos, _ = contagem_por_ano(amostra)
+    vezes, dono = 400, np.repeat(np.arange(len(concursos)), concursos)
+    passou = {"molduras": 0, "quadrantes": 0}
+    for s in range(vezes):
+        saiu = np.zeros((len(concursos), 12), dtype=int)
+        np.add.at(saiu, dono, contar_quadrantes(_sorteios(len(dono), seed=s)))
+        for parte, contagem, tamanhos in (("quadrantes", saiu, TAMANHOS),
+                                          ("molduras", somar_molduras(saiu), TAMANHOS_MOLDURA)):
+            z = desvio(contagem, concursos[:, None], tamanhos)
+            passou[parte] += np.abs(z).max() > LIMITES_ANOS[parte]
+    for falsos in passou.values():
+        assert 0.02 < falsos / vezes < 0.09
+
+
+def test_api_e_csv_por_ano(amostra):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from megasena.web.api import criar_app
+
+    cliente = TestClient(criar_app(frequencia_do_banco=False))
+    r = cliente.get("/api/molduras/anos").json()
+    assert r["anos"][0]["ano"] == 1996
+    csv = cliente.get("/api/molduras/anos.csv")
+    assert "molduras_por_ano.csv" in csv.headers["content-disposition"]
+    linhas = csv.content.decode("utf-8-sig").splitlines()
+    assert len(linhas) == 1 + 15 * len(r["anos"])
+    assert "2011;105;sim;moldura;externa;28;332;294,0;3,17" in linhas
 
 
 # ---------------------------------------------------------------------------

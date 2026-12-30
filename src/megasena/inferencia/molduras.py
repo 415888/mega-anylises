@@ -26,6 +26,7 @@ from scipy import stats
 
 from ..core.constants import DEZENAS_POR_JOGO as K
 from ..core.geometry import MOLDURA, MOLDURAS, QUADRANTE_12, QUADRANTES_12
+from .dados import AmostraSorteios
 
 N = 60
 ESPERADO_MINIMO = 5  # padrões que o acaso daria menos vezes que isso não são comparáveis
@@ -158,3 +159,66 @@ def resumo_molduras(sorteios: Sequence[Sequence[int]] | np.ndarray) -> dict[str,
                      for k, c in chance_ocupados().items()],
         "limites": dict(LIMITES),
     }
+
+
+# ---------------------------------------------------------------------------
+# Ano a ano
+# ---------------------------------------------------------------------------
+# Com a grade inteira na tela o limite sobe: são 3 × 31 e 12 × 31 comparações.
+LIMITES_ANOS = {"molduras": 3.4, "quadrantes": 3.9}
+
+
+def contagem_por_ano(amostra: AmostraSorteios) -> tuple[list[int], np.ndarray, np.ndarray]:
+    """(anos, concursos de cada ano, (anos, 12) quanto saiu em cada quadrante)."""
+    ano_de_cada = np.array([int(d[:4]) for d in amostra.datas], dtype=int)
+    anos, indice = np.unique(ano_de_cada, return_inverse=True)
+    saiu = np.zeros((len(anos), 12), dtype=int)
+    np.add.at(saiu, indice, contar_quadrantes(amostra.dezenas))
+    return [int(a) for a in anos], np.bincount(indice, minlength=len(anos)), saiu
+
+
+def molduras_por_ano(amostra: AmostraSorteios) -> dict[str, Any]:
+    """Quanto saiu, o esperado e o desvio de cada parte em cada ano, e no total.
+
+    O último ano fica incompleto até sair o sorteio de 31 de dezembro (ou o
+    primeiro do ano seguinte).
+    """
+    anos, concursos, quadrantes = contagem_por_ano(amostra)
+    if not anos:
+        return {"anos": [], "total": None}
+
+    def linha(n: int, saiu: np.ndarray) -> dict[str, Any]:
+        partes = {"molduras": (somar_molduras(saiu), TAMANHOS_MOLDURA), "quadrantes": (saiu, TAMANHOS)}
+        return {"concursos": int(n), **{
+            nome: {"saiu": contagem.tolist(), "esperado": esperado(n, tamanhos).tolist(),
+                   "desvio": desvio(contagem, n, tamanhos).tolist()}
+            for nome, (contagem, tamanhos) in partes.items()}}
+
+    ultima = max(amostra.datas)
+    return {
+        "partes": {"molduras": list(MOLDURAS), "quadrantes": list(QUADRANTES_12)},
+        "dezenas": {"molduras": TAMANHOS_MOLDURA.tolist(), "quadrantes": TAMANHOS.tolist()},
+        "anos": [{"ano": ano, "completo": ano < anos[-1] or ultima[5:] == "12-31",
+                  **linha(concursos[i], quadrantes[i])} for i, ano in enumerate(anos)],
+        "total": linha(len(amostra), quadrantes.sum(axis=0)),
+        "ultimo_concurso": int(amostra.concursos.max()),
+        "limites": dict(LIMITES),
+        "limites_anos": dict(LIMITES_ANOS),
+    }
+
+
+def csv_por_ano(por_ano: dict[str, Any]) -> str:
+    """Uma linha por ano e parte, com `;` e vírgula decimal, para abrir direto no Excel."""
+    def numero(x: float, casas: int) -> str:
+        return f"{x:.{casas}f}".replace(".", ",")
+
+    linhas = ["ano;concursos;ano_completo;tipo;parte;dezenas;saiu;esperado;desvio"]
+    for a in por_ano["anos"]:
+        for tipo, nome_tipo in (("molduras", "moldura"), ("quadrantes", "quadrante")):
+            for j, parte in enumerate(por_ano["partes"][tipo]):
+                v = a[tipo]
+                linhas.append(";".join(map(str, (
+                    a["ano"], a["concursos"], "sim" if a["completo"] else "não", nome_tipo, parte,
+                    por_ano["dezenas"][tipo][j], v["saiu"][j], numero(v["esperado"][j], 1),
+                    numero(v["desvio"][j], 2)))))
+    return "\r\n".join(linhas) + "\r\n"
