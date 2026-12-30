@@ -22,7 +22,10 @@ function parteDaDezena(n) {
 
 const classeParte = (id, visao) => visao === 'molduras'
   ? `parte-nivel-${Object.keys(NOME_MOLDURA).indexOf(id)}` : `parte-${id}`;
-const comSinal = (z, casas = 2) => `${z > 0 ? '+' : z < 0 ? '−' : ''}${fmtDec(Math.abs(z), casas)}`;
+const comSinal = (z, casas = 2) => {
+  const v = Number(z.toFixed(casas));   // arredonda antes: −0,04 vira 0,0, sem sinal
+  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmtDec(Math.abs(v), casas)}`;
+};
 const nomeParte = id => NOME_MOLDURA[id] || id;
 const amostraCor = (id, visao) => `<i class="amostra-parte ${classeParte(id, visao)}" aria-hidden="true"></i>`;
 
@@ -162,4 +165,115 @@ function clicarMolduras(evento) {
     modoMolduras.marcada = modoMolduras.marcada === id ? null : id;
   } else return;
   pintarMolduras();
+}
+
+/* ============================================================= ano a ano */
+const anosMolduras = { dados: null, visao: 'molduras', comparar: [null, null] };
+
+async function carregarAnosMolduras() {
+  try {
+    const r = await api('/molduras/anos');
+    if (!r.anos.length) throw new Error('o banco não tem sorteios');
+    anosMolduras.dados = r;
+    const anos = r.anos.map(a => a.ano);
+    anosMolduras.comparar = anosMolduras.comparar.map((a, i) =>
+      anos.includes(a) ? a : anos[Math.max(0, anos.length - 2 + i)]);
+    renderAnosMolduras();
+  } catch (erro) {
+    $('#res-anos').innerHTML = `<div class="aviso">${escapar(erro.message)}</div>`;
+  }
+}
+
+/* Azul abaixo do esperado, vermelho acima; a cor cheia é o limite do acaso. */
+function corDesvio(z, limite) {
+  const forca = Math.min(Math.abs(z) / limite, 1) * .6;
+  return `rgba(${z < 0 ? '0,112,192' : '208,32,32'},${forca.toFixed(3)})`;
+}
+
+function renderAnosMolduras() {
+  const { dados: r, visao } = anosMolduras;
+  const partes = r.partes[visao], limite = r.limites_anos[visao];
+  const celulas = (linha, lim) => partes.map((id, j) => {
+    const v = linha[visao], z = v.desvio[j];
+    return `<td class="cel${Math.abs(z) > lim ? ' fora' : ''}" style="background:${corDesvio(z, lim)}"
+      title="${nomeParte(id)}: saiu ${fmt(v.saiu[j])}, esperado ${fmtDec(v.esperado[j], 1)}">${comSinal(z, 1)}</td>`;
+  }).join('');
+  const linhas = [...r.anos].reverse().map(a => `<tr>
+      <th scope="row"><button type="button" class="ano-link" data-ano="${a.ano}"
+        title="Abrir ${a.ano} no cartão Molduras e quadrantes">${a.ano}</button></th>
+      <td class="num">${fmt(a.concursos)}${a.completo ? '' : '<span class="parcial">em andamento</span>'}</td>
+      ${celulas(a, limite)}</tr>`).join('');
+  const fora = r.anos.reduce((s, a) => s + a[visao].desvio.filter(z => Math.abs(z) > limite).length, 0);
+
+  $('#res-anos').innerHTML = `
+    <p class="cartao-sub">De ${r.anos[0].ano} a ${r.anos[r.anos.length - 1].ano}, até o concurso ${fmt(r.ultimo_concurso)}.
+      Cada número é o desvio daquele ano: quanto saiu a mais ou a menos do que o acaso espera, em desvios padrão.
+      Clique num ano para abrir os detalhes dele.</p>
+    <div class="linha-anos">
+      <div class="segmentado" role="group" aria-label="Colunas da grade">
+        <button type="button" data-visao-ano="molduras" aria-pressed="${visao === 'molduras'}">3 molduras</button>
+        <button type="button" data-visao-ano="quadrantes" aria-pressed="${visao === 'quadrantes'}">12 quadrantes</button>
+      </div>
+      <a class="botao botao-neutro" href="/api/molduras/anos.csv" download>Baixar CSV</a>
+      <span class="escala-desvio">saiu menos <i aria-hidden="true"></i> saiu mais</span>
+    </div>
+    <div class="rolavel-x"><table class="grade-anos">
+      <thead><tr><th>Ano</th><th class="num">Concursos</th>${partes.map(p => `<th>${nomeParte(p)}</th>`).join('')}</tr></thead>
+      <tbody>${linhas}</tbody>
+      <tfoot><tr><th scope="row">Todos</th><td class="num">${fmt(r.total.concursos)}</td>${celulas(r.total, r.limites[visao])}</tr></tfoot>
+    </table></div>
+    <p class="dica">São ${fmt(partes.length * r.anos.length)} comparações na grade, então só passa do acaso um desvio acima de
+      ${fmtDec(limite, 1)}. ${fora ? `${fora} ${fora === 1 ? 'casa passa' : 'casas passam'} disso, com contorno.` : 'Nenhuma casa passa disso.'}
+      Na linha "Todos" o limite é ${fmtDec(r.limites[visao], 1)}.</p>
+    <h3 class="secao-titulo">Dois anos lado a lado</h3>
+    <div id="comparar-anos"></div>`;
+  renderComparacao();
+}
+
+function renderComparacao() {
+  const { dados: r, visao, comparar } = anosMolduras;
+  const escolhidos = comparar.map(ano => r.anos.find(a => a.ano === ano));
+  const escolha = i => `<label>${i ? 'com' : 'Comparar'} <select data-comparar="${i}">${[...r.anos].reverse().map(a =>
+    `<option value="${a.ano}" ${a.ano === comparar[i] ? 'selected' : ''}>${a.ano}</option>`).join('')}</select></label>`;
+  const limite = r.limites[visao];
+  $('#comparar-anos').innerHTML = `
+    <div class="linha-anos">${escolha(0)}${escolha(1)}</div>
+    <div class="rolavel-x"><table class="tabela-comparar">
+      <thead><tr><th rowspan="2">${visao === 'molduras' ? 'Moldura' : 'Quadrante'}</th>${escolhidos.map(a =>
+        `<th colspan="3" class="grupo">${a.ano} · ${fmt(a.concursos)} concursos${a.completo ? '' : ' até agora'}</th>`).join('')}</tr>
+        <tr>${escolhidos.map(() => '<th class="num grupo">Saiu</th><th class="num">Esperado</th><th class="num">Desvio</th>').join('')}</tr></thead>
+      <tbody>${r.partes[visao].map((id, j) => `<tr><td>${amostraCor(id, visao)}<strong>${nomeParte(id)}</strong></td>${escolhidos.map(a => {
+        const v = a[visao], z = v.desvio[j];
+        return `<td class="num grupo">${fmt(v.saiu[j])}</td><td class="num">${fmtDec(v.esperado[j], 1)}</td>
+          <td class="num cel${Math.abs(z) > limite ? ' fora' : ''}" style="background:${corDesvio(z, limite)}">${comSinal(z)}</td>`;
+      }).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="dica">Compare pelo desvio: os anos têm quantidades diferentes de concursos. Dentro de um ano, o acaso
+      chega a ${fmtDec(limite, 1)}.</p>`;
+}
+
+function clicarAnos(evento) {
+  const visao = evento.target.closest('[data-visao-ano]')?.dataset.visaoAno;
+  if (visao) { anosMolduras.visao = visao; renderAnosMolduras(); return; }
+  const ano = evento.target.closest('[data-ano]')?.dataset.ano;
+  if (ano) abrirAno(ano);
+}
+
+async function abrirAno(ano) {
+  const sel = $('#sel-ano-analise');
+  if (![...sel.options].some(o => o.value === ano)) {
+    torrada(`O histórico da Análise ainda não tem ${ano}. Use Dados & motores para atualizar.`, 'aviso');
+    return;
+  }
+  sel.value = ano;
+  Object.assign(modoMolduras, { visao: anosMolduras.visao, marcada: null });
+  await trocarAnoAnalise();
+  $('#cartao-molduras')?.scrollIntoView({ block: 'start' });
+}
+
+function mudarComparacao(evento) {
+  const i = evento.target.dataset.comparar;
+  if (i === undefined) return;
+  anosMolduras.comparar[Number(i)] = Number(evento.target.value);
+  renderComparacao();
+  $(`#comparar-anos [data-comparar="${i}"]`).focus();
 }

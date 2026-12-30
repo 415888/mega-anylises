@@ -38,7 +38,7 @@ from ..core.perfil_comum import avaliar as avaliar_perfil, chance_do_perfil
 from ..core.rules import REGRAS_OPCIONAIS, REGRAS_PETREAS
 from ..desdobramento import MAX_DEZENAS, MIN_DEZENAS, desdobrar, preco_atual
 from ..engine import MegaSenaEngine
-from ..inferencia.molduras import resumo_molduras
+from ..inferencia.molduras import csv_por_ano, molduras_por_ano, resumo_molduras
 from .. import roleta
 from .producao import (
     ROTAS_PESADAS,
@@ -854,6 +854,18 @@ def criar_app(
             cache_validacao.clear()
             cache_validacao[chave] = validar_anos(amostra, b=simulacoes)
         return {"anos": anos, **resumo_ano(amostra, ano), "validacao": cache_validacao[chave]}
+
+    # -- molduras e 12 quadrantes, ano a ano --------------------------------
+    @app.get("/api/molduras/anos")
+    def molduras_anos() -> dict[str, Any]:
+        """As 3 molduras e os 12 quadrantes em cada ano: saiu, esperado e desvio."""
+        return molduras_por_ano(_amostra_ou_404())
+
+    @app.get("/api/molduras/anos.csv")
+    def molduras_anos_csv() -> Response:
+        texto = csv_por_ano(molduras_por_ano(_amostra_ou_404()))
+        return Response("\ufeff" + texto, media_type="text/csv; charset=utf-8", headers={
+            "Content-Disposition": 'attachment; filename="molduras_por_ano.csv"'})
 
     # -- jogos com o score da análise acima de um mínimo (painel do administrador) --
     cache_score: dict[tuple, dict[str, Any]] = {}
