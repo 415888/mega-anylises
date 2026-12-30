@@ -6,6 +6,13 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Cartão "Molduras e quadrantes" na Análise
+- Na aba **Análise** do site no PC, um cartão novo pinta a cartela por moldura ou pelos 12 quadrantes e mostra quanto
+  cada parte saiu, o esperado e o desvio, com o limite que separa do acaso.
+- Traz as gaussianas por moldura e por quadrantes ocupados e os 28 padrões externa-intermediária-miolo. Os
+  padrões que o acaso daria menos de 5 vezes vão somados.
+- Escolher um ano no filtro já refaz a análise, sem precisar clicar no botão.
+
 ### Molduras e quadrantes no motor
 - A análise passa a contar quanto saiu em cada uma das 3 molduras da cartela (externa, intermediária e miolo) e
   nos 12 quadrantes (E1 a M4), num ano, num período ou no histórico inteiro, com o esperado pelo acaso e o desvio.

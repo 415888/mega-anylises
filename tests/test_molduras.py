@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess
 from collections import Counter
 from pathlib import Path
 
@@ -119,3 +122,24 @@ def test_visoes_sql_batem_com_o_python(tmp_path, amostra):
             _, linhas = banco.consultar("SELECT quadrantes_ocupados, COUNT(*) FROM v_moldura_concurso"
                                         f" WHERE ano = '{ano}' GROUP BY 1")
             assert dict(linhas) == {o["k"]: o["qtd"] for o in r["ocupados"] if o["qtd"]}
+
+
+# ---------------------------------------------------------------------------
+# Site: src/megasena/web/static/molduras.js
+# ---------------------------------------------------------------------------
+JS = Path(__file__).resolve().parents[1] / "src/megasena/web/static/molduras.js"
+
+
+def _rodar_js(expressao: str):
+    if not shutil.which("node"):
+        pytest.skip("node não instalado")
+    codigo = f"{JS.read_text(encoding='utf-8')}\nconsole.log(JSON.stringify({expressao}));"
+    saida = subprocess.run(["node", "-e", codigo], capture_output=True, text=True, check=True,
+                           encoding="utf-8")
+    return json.loads(saida.stdout)
+
+
+def test_partes_do_site_iguais_as_do_motor():
+    partes = _rodar_js("Array.from({ length: 60 }, (_, i) => parteDaDezena(i + 1))")
+    assert [p["id"] for p in partes] == [QUADRANTE_12[n] for n in range(1, 61)]
+    assert [p["nivel"] for p in partes] == [MOLDURA[n] for n in range(1, 61)]
