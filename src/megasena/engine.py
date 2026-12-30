@@ -16,6 +16,7 @@ from typing import Sequence
 from . import config
 from .backends import obter_backend
 from .backends.base import Backend
+from .core import sugestao
 from .core.constants import DEZENAS_POR_JOGO, UNIVERSO
 from .core.historical import SET_MAIS12, SET_MENOS12, build_rank_sets
 from .core.models import Jogo, JogoPontuado, ResultadoBusca, Validacao
@@ -27,6 +28,7 @@ from .core.scoring import SCORE_PADRAO, ScoreConfig, perfil, score_heuristico
 # Sorteios até desistir de gerar um jogo. Os pedidos possíveis acham em bem menos;
 # chega ao fim só o que nenhum jogo atende, como 0 ímpares e 0 primos juntos.
 TENTATIVAS_GERAR = 20_000
+TENTATIVAS_COMPLETAR = 3_000   # por etapa: com o perfil comum e, se não der, sem ele
 
 
 @dataclass
@@ -197,6 +199,38 @@ class MegaSenaEngine:
             if validar(nums, rs).ok:
                 return nums
         raise ValueError("não achei um jogo que passe nas regras; tente de novo ou mude a regra opcional")
+
+    def sugerir_quadrantes(
+        self, quantos: int, marcadas: Sequence[int] = (), rng: random.Random | None = None,
+        **regras,
+    ) -> list[str]:
+        """Quadrantes para acender na cartela (ver core/sugestao.py).
+
+        Sorteia um jogo válido com aquele número de quadrantes e devolve só os
+        quadrantes dele: assim a sugestão sempre tem ao menos um jogo que passa.
+        """
+        rng = rng or random.SystemRandom()
+        opcoes = sugestao.conjuntos(quantos, marcadas)
+        lista, pesos = list(opcoes), list(opcoes.values())
+        return list(self._completar(lambda: rng.choices(lista, pesos)[0], marcadas, rng, regras)[0])
+
+    def completar_quadrantes(
+        self, quadrantes: Sequence[str], marcadas: Sequence[int] = (),
+        rng: random.Random | None = None, **regras,
+    ) -> list[int]:
+        """Completa o jogo dentro dos quadrantes acesos, respeitando as regras."""
+        return self._completar(lambda: quadrantes, marcadas, rng or random.SystemRandom(), regras)[1]
+
+    def _completar(self, escolher, marcadas, rng, regras):
+        # prefere o perfil comum, como `gerar`; as marcadas podem já ter saído dele
+        for perfil_comum in (True, False):
+            rs = self.regras(**regras, perfil_comum=perfil_comum)
+            for _ in range(TENTATIVAS_COMPLETAR):
+                quadrantes = escolher()
+                jogo = sugestao.completar(quadrantes, marcadas, rng)
+                if validar(jogo, rs).ok:
+                    return quadrantes, jogo
+        raise ValueError("não achei um jogo com essas dezenas que passe nas regras; tire alguma ou mude as regras")
 
     def pontuar(self, nums: Sequence[int], score_regional: float) -> float:
         return score_heuristico(nums, score_regional, self.ruleset, self.score_cfg)
