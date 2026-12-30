@@ -22,6 +22,7 @@ const estado = {
   pesquisado: null,      // concurso achado na pesquisa: { numero, data, dezenas }
   plotado: null,         // concurso desenhado na cartela; não mexe na seleção
   pedidoConcurso: 0,
+  extremos: new Set(),   // listas da Análise ligadas na cartela: 'mais', 'menos', 'atraso'
   pedidoJaSorteado: 0,   // descarta respostas de seleções antigas
   pedidoPerfil: 0,
   bloqueadas: new Map(), // dezena -> concurso que ela fecharia (sena repetida)
@@ -116,6 +117,11 @@ function renderLegendaFrequencia() {
     : `▲ top 10 · ▼ bottom 10 de ${anoFreq()}`;
 }
 
+// traços da grade: eixos entre 5|6 e 30|31, retângulo da submatriz 4x8
+// e, dentro dele, o retângulo central 2x6 (23 a 28 e 33 a 38)
+const TRACOS = ['vertical', 'horizontal', 'sub', 'centro']
+  .map(t => `<i class="traco traco-${t}" aria-hidden="true"></i>`).join('');
+
 async function montarMatriz() {
   const dados = await api('/matriz');
   estado.matriz = dados.dezenas;
@@ -138,12 +144,7 @@ async function montarMatriz() {
         ? `<span class="marcador" aria-hidden="true">${marcas}</span>` : ''}</button>`;
   }).join('');
 
-  // traços da grade: eixos entre 5|6 e 30|31, retângulo da submatriz 4x8
-  // e, dentro dele, o retângulo central 2x6 (23 a 28 e 33 a 38)
-  const tracos = ['vertical', 'horizontal', 'sub', 'centro']
-    .map(t => `<i class="traco traco-${t}" aria-hidden="true"></i>`).join('');
-
-  $('#matriz').innerHTML = fichas + tracos;
+  $('#matriz').innerHTML = fichas + TRACOS;
 
   $('#matriz').addEventListener('click', evento => {
     const botao = evento.target.closest('.dezena');
@@ -963,6 +964,88 @@ async function analisar(fonte, botao) {
   renderAnalise(r);
 }
 
+/* ------------------------------ extremos observados, plotados na cartela */
+/* Uma dezena pode estar em duas listas (pouco sorteada e atrasada), então o
+   atraso é um anel e convive com a cor de mais ou menos sorteada. */
+const vezes = n => `${fmt(n)} ${n === 1 ? 'vez' : 'vezes'}`;
+const semSair = n => n ? `${fmt(n)} ${n === 1 ? 'sorteio' : 'sorteios'} sem sair` : 'saiu no último sorteio';
+const EXTREMOS = [
+  { id: 'mais', titulo: 'Mais sorteadas', legenda: '▲ mais sorteada', vazio: 'nenhuma acima de +1σ',
+    itens: r => r.quentes, dica: vezes },
+  { id: 'menos', titulo: 'Menos sorteadas', legenda: '▼ menos sorteada', vazio: 'nenhuma abaixo de −1σ',
+    itens: r => r.frios, dica: vezes },
+  { id: 'atraso', titulo: 'Maiores atrasos', legenda: 'maior atraso', vazio: 'nenhum atraso',
+    itens: r => r.atrasos.slice().sort((a, b) => b.qtd - a.qtd), dica: semSair },
+];
+const listaExtremo = (x, r) => x.itens(r).slice(0, 12);
+
+function extremosNaCartela(r) {
+  const listas = EXTREMOS.map(x => {
+    const itens = listaExtremo(x, r);
+    return `<div class="extremo-topo"><h3 class="secao-titulo">${x.titulo}</h3>
+        <button class="botao botao-neutro botao-plotar" type="button" data-extremo="${x.id}"
+          ${itens.length ? '' : 'disabled'}><i
+          class="ponto ponto-${x.id}" aria-hidden="true"></i>Plotar</button></div>
+      <div class="jogo">${itens.map(i =>
+        `<span class="bola sm ${classeDezena(i.n)}" title="${x.dica(i.qtd)}">${dd(i.n)}</span>`).join('')
+        || `<em>${x.vazio}</em>`}</div>`;
+  }).join('');
+  const fichas = estado.matriz.map(d => `<button class="dezena" type="button" data-n="${d.n}"
+    style="grid-row:${7 - d.y};grid-column:${d.x}">${dd(d.n)}<span class="marcador" aria-hidden="true"></span></button>`).join('');
+
+  return `${listas}
+    <div class="matriz-envolucro extremos-cartela">
+      <div class="cartela" id="cartela-extremos" role="group" aria-label="Cartela dos extremos observados">${fichas}${TRACOS}</div>
+      <div class="legenda">${EXTREMOS.map(x =>
+        `<span><i class="ponto ponto-${x.id}"></i> ${x.legenda}</span>`).join('')}</div>
+      <p class="dica" id="detalhe-extremo" aria-live="polite">${DICA_EXTREMOS}</p>
+    </div>`;
+}
+const DICA_EXTREMOS = 'Ligue uma ou mais listas em Plotar. Clique numa dezena para ver os números dela.';
+
+/* Liga na cartela as listas marcadas; elas continuam ligadas ao trocar o período. */
+function pintarExtremos() {
+  const r = estado.ultimaAnalise;
+  const ligadas = EXTREMOS.map(x => ({ ...x,
+    dezenas: new Set(estado.extremos.has(x.id) ? listaExtremo(x, r).map(i => i.n) : []) }));
+  $$('#res-analise [data-extremo]').forEach(botao => {
+    const ligado = estado.extremos.has(botao.dataset.extremo) && !botao.disabled;
+    const { titulo } = EXTREMOS.find(x => x.id === botao.dataset.extremo);
+    botao.classList.toggle('ligado', ligado);
+    botao.lastChild.textContent = ligado ? 'Tirar' : 'Plotar';
+    botao.setAttribute('aria-label', `${ligado ? 'Tirar' : 'Plotar'} na cartela: ${titulo.toLowerCase()}`);
+  });
+  $$('#cartela-extremos .dezena').forEach(botao => {
+    const n = Number(botao.dataset.n);
+    const em = ligadas.filter(x => x.dezenas.has(n));
+    ligadas.forEach(x => botao.classList.toggle(`ext-${x.id}`, em.includes(x)));
+    botao.querySelector('.marcador').textContent =
+      em.some(x => x.id === 'mais') ? '▲' : em.some(x => x.id === 'menos') ? '▼' : '';
+    if (em.length) botao.setAttribute('aria-description', em.map(x => x.titulo.toLowerCase()).join(', '));
+    else botao.removeAttribute('aria-description');
+  });
+}
+
+function clicarExtremos(evento) {
+  const lista = evento.target.closest('[data-extremo]')?.dataset.extremo;
+  if (lista) {
+    if (!estado.extremos.delete(lista)) estado.extremos.add(lista);
+    pintarExtremos();
+    return;
+  }
+  const ficha = evento.target.closest('#cartela-extremos .dezena');
+  if (!ficha) return;
+  const n = Number(ficha.dataset.n);
+  const r = estado.ultimaAnalise;
+  const qtd = itens => itens.find(i => i.n === n)?.qtd ?? 0;
+  const aberta = ficha.getAttribute('aria-current') === 'true';
+  $$('#cartela-extremos [aria-current]').forEach(b => b.removeAttribute('aria-current'));
+  if (!aberta) ficha.setAttribute('aria-current', 'true');
+  $('#detalhe-extremo').innerHTML = aberta ? DICA_EXTREMOS
+    : `<b>Dezena ${dd(n)}</b>: sorteada ${vezes(qtd(r.frequencias))} em ${fmt(r.total_sorteios)} sorteios
+       (média ${fmtDec(r.estatisticas.freq_media, 1)}) · ${semSair(qtd(r.atrasos))}.`;
+}
+
 function renderAnalise(r) {
   const e = r.estatisticas;
   const freqs = r.frequencias.map(f => f.qtd);
@@ -1037,17 +1120,7 @@ function renderAnalise(r) {
         <h2 class="cartao-titulo">Extremos observados</h2>
         <p class="cartao-sub">Descrição do passado — não indica probabilidade futura.</p>
 
-        <h3 class="secao-titulo">Mais sorteadas</h3>
-        <div class="jogo">${r.quentes.slice(0, 12).map(q =>
-          `<span class="bola sm ${classeDezena(q.n)}" title="${q.qtd} vezes">${dd(q.n)}</span>`).join('') || '<em>nenhuma acima de +1σ</em>'}</div>
-
-        <h3 class="secao-titulo">Menos sorteadas</h3>
-        <div class="jogo">${r.frios.slice(0, 12).map(f =>
-          `<span class="bola sm ${classeDezena(f.n)}" title="${f.qtd} vezes">${dd(f.n)}</span>`).join('') || '<em>nenhuma abaixo de −1σ</em>'}</div>
-
-        <h3 class="secao-titulo">Maiores atrasos</h3>
-        <div class="jogo">${r.atrasos.slice().sort((a, b) => b.qtd - a.qtd).slice(0, 12).map(a =>
-          `<span class="bola sm ${classeDezena(a.n)}" title="${a.qtd} sorteios sem sair">${dd(a.n)}</span>`).join('')}</div>
+        ${extremosNaCartela(r)}
       </div>
     </div>
 
@@ -1070,6 +1143,7 @@ function renderAnalise(r) {
       }).join('')}</tbody></table>
     </div>`;
 
+  pintarExtremos();
   pintarMatriz({ quentes, frias });
 }
 
@@ -2064,6 +2138,7 @@ function ligarEventos() {
     if (evento.target.closest('[data-plotar]')) plotarConcurso(estado.pesquisado);
     else if (evento.target.closest('[data-tirar]')) plotarConcurso(null);
   });
+  $('#res-analise').addEventListener('click', clicarExtremos);
   $('#b-limpar').addEventListener('click', () => {
     estado.selecionadas.clear();
     renderSelecao();

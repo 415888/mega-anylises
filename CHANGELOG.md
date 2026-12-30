@@ -11,6 +11,12 @@ Todas as mudanças relevantes do projeto. O formato segue o
   **Plotar na cartela** para desenhá-las com um anel roxo. O jogo marcado não muda, e o app conta quantas
   dezenas dele saíram naquele concurso. Número fora do banco avisa até onde o banco vai.
 
+### Extremos da Análise plotados na cartela
+- Na aba **Análise** do site no PC, cada lista de **Extremos observados** (mais sorteadas, menos sorteadas e
+  maiores atrasos) ganhou o botão **Plotar**, que a desenha numa cartela no próprio cartão. Dá para ligar as
+  três juntas, e elas seguem ligadas ao trocar o período. Clicar numa dezena mostra quantas vezes ela saiu e
+  há quantos sorteios não sai.
+
 ### Endereço novo do app
 - O app publicado passa para `https://mega-anylises-app.nossamega.workers.dev`: prévia do link, aba
   Administrador do PC, link para outras pessoas e MCP. Como mudar de endereço sem perder jogos: `docs/PWA.md`.
