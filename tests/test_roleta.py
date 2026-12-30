@@ -230,7 +230,7 @@ _RELOGIO_JS = r"""
 const fs = require('fs'), vm = require('vm');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const quadros = process.argv[3] === 'com-quadros';
-let agora = 0, id = 0, validacoes = [];
+let agora = 0, id = 0, validacoes = [], regra = null;
 const fila = new Map();
 const agendar = (f, ms) => { fila.set(++id, { t: agora + ms, f }); return id; };
 const els = {};
@@ -246,10 +246,13 @@ const ctx = { console, Math, performance: { now: () => agora }, matchMedia: () =
   setTimeout: agendar, clearTimeout: i => fila.delete(i), cancelAnimationFrame: i => fila.delete(i),
   requestAnimationFrame: f => quadros ? agendar(() => f(agora), 16) : ++id,
   fetch: async (u, o) => { if (u !== '/api/roleta/validar') throw new Error('sem servidor');
-    validacoes.push(JSON.parse(o.body).dezenas);
+    const pedido = JSON.parse(o.body); regra = pedido.regra_opcional; validacoes.push(pedido.dezenas);
     return { ok: true, json: async () => ({ ok: true, interferem: [] }) }; } };
-ctx.window = ctx; ctx.parent = ctx;
+ctx.window = ctx; ctx.parent = {}; ctx.frameElement = { id: 'roleta-quadro', style: {} };
 vm.runInNewContext(html.match(/<script>([\s\S]*)<\/script>/)[1], ctx);
+// o app.js do site só termina de carregar depois da roleta
+ctx.parent.paramsRegras = () => ({ regra_opcional: 'virada' });
+ctx.parent.levarJogoParaJogar = () => {};
 const passar = async ate => { while (fila.size) {
   const [k, x] = [...fila].reduce((a, b) => (b[1].t < a[1].t ? b : a));
   if (x.t > ate) break;
@@ -258,13 +261,12 @@ const passar = async ate => { while (fila.size) {
   el('spin').clicar(); await passar(20000);
   const giro = { calc: el('calc').textContent, botao: el('spin').textContent };
   el('game').clicar();
-  let antes = 0;
   for (let t = 20000; t < 200000 && !validacoes.length; t += 100) {
     await passar(t);
     if (el('spin').textContent !== 'STOP') el('spin').clicar();   // toca em Girar durante a freada
-    if (!validacoes.length) antes = Math.max(antes, (el('balls').innerHTML.match(/class="ball/g) || []).length);
   }
-  console.log(JSON.stringify({ giro, validacoes, antes }));
+  await new Promise(setImmediate);   // deixa a resposta das regras chegar
+  console.log(JSON.stringify({ giro, validacoes, regra, levar: !el('levar').hidden }));
 })();
 """
 
@@ -289,3 +291,6 @@ def test_roleta_para_e_so_valida_com_6_dezenas(tmp_path, quadros):
     assert " = " in r["giro"]["calc"]              # parou e leu a soma
     assert len(r["validacoes"]) == 1               # as regras entram uma vez, no fim
     assert len(set(r["validacoes"][0])) == 6
+    # mesmo aberta antes do app.js, usa as regras da aba Jogar e oferece levar o jogo
+    assert r["regra"] == "virada"
+    assert r["levar"] is True

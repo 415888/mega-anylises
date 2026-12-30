@@ -278,7 +278,9 @@ function spin(done,auto,freio=5000){
 // o número aparece no centro com uma animação curta (pulo + brilho), como um GIF
 function revelar(){['ctr','halo','ctrBg'].forEach(id=>{const el=svg.querySelector('#'+id);if(!el)return;el.classList.remove('revela');void el.getBoundingClientRect();el.classList.add('revela')});
  const r=$('res');r.classList.remove('revela');void r.offsetWidth;r.classList.add('revela')}
-const EMB=window.parent!==window&&typeof window.parent.levarJogoParaJogar==='function';
+// Dentro do site quem diz é o próprio quadro da aba Roleta: a página pode abrir antes de o
+// app.js do site terminar de carregar, então as funções dele só são procuradas na hora do uso.
+const EMB=window.frameElement?.id==='roleta-quadro';
 // LIMITE: "Repetir até aprovar" para nesta rodada (10 por clique) e devolve os botões
 let JOGO=[],INTERF=[],RODADA=0,LIMITE=0,RODANDO=false,APROVADO=false,SESSAO=0;
 // botões abaixo do jogo: Levar (só aprovado, dentro do app) e Cancelar (enquanto busca ou com jogo na tela)
