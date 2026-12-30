@@ -19,11 +19,12 @@ from tkinter import filedialog, messagebox, ttk
 
 from .. import config
 from ..backends import BackendIndisponivel, nomes_disponiveis
-from ..core.constants import COLS, PRIMOS, UNIVERSO
+from ..core.constants import COLS, PRIMOS, ROWS, UNIVERSO
 from ..core.geometry import indice_grid
 from ..engine import MegaSenaEngine
 
 INTERVALO_PISCA_MS = 450
+ESPESSURA_TRACO = 4
 CORES = {
     "primo": ("yellow", "black"),
     "par": ("#1f4e9c", "white"),
@@ -111,8 +112,14 @@ class MegaSenaApp:
                   font=("Arial", 9)).pack(side="right")
 
     def _montar_matriz(self) -> None:
-        frame = tk.Frame(self.root, bg="black")
+        # As dezenas ficam nas linhas/colunas pares da grade; as ímpares são os
+        # vãos, todos da mesma largura, por onde passam os traços.
+        frame = tk.Frame(self.root, bg=CORES["fundo"])
         frame.pack(pady=12)
+        for vao in range(1, ROWS * 2 - 1, 2):
+            frame.grid_rowconfigure(vao, minsize=ESPESSURA_TRACO)
+        for vao in range(1, COLS * 2 - 1, 2):
+            frame.grid_columnconfigure(vao, minsize=ESPESSURA_TRACO)
 
         self.celulas: dict[int, tk.Label] = {}
         self.bg_padrao: dict[int, str] = {}
@@ -129,27 +136,25 @@ class MegaSenaApp:
             lbl.bind("<Button-1>", lambda _e, num=n: self._alternar_dezena(num))
             self.celulas[n] = lbl
 
-            if j == 4:
-                tk.Frame(frame, bg="black", width=4).grid(row=i * 2, column=j * 2 + 1, sticky="ns")
+        # eixos entre 5|6 e 30|31
+        self._traco(frame, row=0, column=9, rowspan=ROWS * 2 - 1)
+        self._traco(frame, row=5, column=0, columnspan=COLS * 2 - 1)
+        self._retangulo(frame, i0=1, j0=1, h=4, w=8)  # submatriz 4x8
+        self._retangulo(frame, i0=2, j0=2, h=2, w=6)  # centro 2x6: 23 a 28 e 33 a 38
 
-        tk.Frame(frame, bg="black", height=4).grid(
-            row=5, column=0, columnspan=COLS * 2 - 1, sticky="ew"
-        )
-        self._borda_submatriz(frame)
+    @staticmethod
+    def _traco(frame: tk.Frame, **grade: int) -> None:
+        tk.Frame(frame, bg="black", width=ESPESSURA_TRACO, height=ESPESSURA_TRACO).grid(
+            sticky="nsew", **grade)
 
-    def _borda_submatriz(self, frame: tk.Frame) -> None:
-        """Contorno da submatriz 4x8 central."""
-        esp, i0, j0, h, w = 4, 1, 1, 4, 8
-        lin, col = i0 * 2, j0 * 2
-        span_c, span_r = w * 2 - 1, h * 2 - 1
-        tk.Frame(frame, bg="black", height=esp).grid(
-            row=lin - 1, column=col, columnspan=span_c, sticky="ew")
-        tk.Frame(frame, bg="black", height=esp).grid(
-            row=(i0 + h - 1) * 2 + 1, column=col, columnspan=span_c, sticky="ew")
-        tk.Frame(frame, bg="black", width=esp).grid(
-            row=lin, column=col - 1, rowspan=span_r, sticky="ns")
-        tk.Frame(frame, bg="black", width=esp).grid(
-            row=lin, column=col + span_c, rowspan=span_r, sticky="ns")
+    def _retangulo(self, frame: tk.Frame, i0: int, j0: int, h: int, w: int) -> None:
+        """Contorno de h linhas por w colunas a partir da célula (i0, j0)."""
+        topo, base = i0 * 2 - 1, (i0 + h) * 2 - 1
+        esq, dir_ = j0 * 2 - 1, (j0 + w) * 2 - 1
+        for linha in (topo, base):
+            self._traco(frame, row=linha, column=esq, columnspan=dir_ - esq + 1)
+        for coluna in (esq, dir_):
+            self._traco(frame, row=topo, column=coluna, rowspan=base - topo + 1)
 
     def _montar_entrada(self) -> None:
         bloco = tk.Frame(self.root, bg=CORES["fundo"])

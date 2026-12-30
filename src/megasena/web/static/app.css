@@ -238,7 +238,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
 
    Por cima das fichas vão os traços grossos da grade original: o eixo
    vertical entre as colunas 5 e 6, o horizontal entre as dezenas 30 e 31
-   e o retângulo em volta da submatriz 4x8. Cada traço é um elemento da
+   e os retângulos em volta da submatriz 4x8 e do miolo 2x6 (23 a 28 e
+   33 a 38). Cada traço é um elemento da
    própria grade, posicionado no meio do vão entre as fichas; por isso as
    fichas recebem linha e coluna explícitas.
    ===================================================================== */
@@ -342,9 +343,9 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px; }
   height: var(--grade-traco);
   margin-top: calc(var(--cartela-vao) / -2 - var(--grade-traco) / 2);
 }
-.traco-sub {
-  grid-row: 2 / 6;
-  grid-column: 2 / 10;
+.traco-sub    { grid-row: 2 / 6; grid-column: 2 / 10; }
+.traco-centro { grid-row: 3 / 5; grid-column: 3 / 9; }
+.traco-sub, .traco-centro {
   background: none;
   border: var(--grade-traco) solid var(--grade-cor);
   margin: calc(var(--cartela-vao) / -2 - var(--grade-traco) / 2);

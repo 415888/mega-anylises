@@ -61,6 +61,10 @@ Todas as mudanças relevantes do projeto. O formato segue o
   sequência, a distância até o resultado e os acertos, contra um padrão fixo e jogos aleatórios.
   Também em `python run.py inferencia markov` e `GET /api/markov`.
 
+### Retângulo central na cartela
+- A cartela ganha mais um retângulo, em volta das dezenas 23 a 28 e 33 a 38, dentro do 4x8. Vale para o site,
+  o app do celular e a janela do computador. É só desenho: nenhuma regra ou contagem muda.
+
 ### App no celular: troca de versão
 - Quando chega uma versão nova, a página aberta recarrega sozinha. Antes, abrir outra tela logo
   depois da troca podia mostrar "Não consegui abrir esta tela".
