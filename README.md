@@ -146,6 +146,10 @@ faz o mesmo que `db importar`.
 | `v_padrao_concurso` | padrão (ímpares sem primo, pares sem primo, primos) de cada concurso |
 | `v_padrao_ano` | as 28 combinações em cada ano: sorteios, % real, % acaso, esperado e posição no ano |
 | `v_padrao_historico` | as 28 combinações no histórico inteiro e se passam de 1% (critério da regra 9) |
+| `v_quadrante12` | moldura (externa, intermediária, miolo) e quadrante (E1 a M4) de cada dezena |
+| `v_moldura_concurso` | padrão externa-intermediária-miolo e quadrantes ocupados de cada concurso |
+| `v_moldura_ano` | as 3 molduras em cada ano: saiu, esperado e desvio |
+| `v_quadrante_ano` | os 12 quadrantes em cada ano: saiu, esperado e desvio |
 
 A Caixa é a fonte oficial: quando ela e a planilha têm o mesmo concurso, vale a
 Caixa e a diferença fica em `divergencia`. Depois de `importar` ou `atualizar`, o

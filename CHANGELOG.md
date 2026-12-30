@@ -6,6 +6,12 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Molduras e quadrantes no motor
+- A análise passa a contar quanto saiu em cada uma das 3 molduras da cartela (externa, intermediária e miolo) e
+  nos 12 quadrantes (E1 a M4), num ano, num período ou no histórico inteiro, com o esperado pelo acaso e o desvio.
+- Também conta os 28 padrões externa-intermediária-miolo e quantos quadrantes cada concurso ocupa.
+- Visões novas no banco: `v_quadrante12`, `v_moldura_concurso`, `v_moldura_ano` e `v_quadrante_ano`.
+
 ### Roleta que não parava
 - Tocar em **Girar a roleta** enquanto ela desacelerava, no meio de **Sortear jogo**, apagava as dezenas e o
   sorteio nunca chegava a 6. Agora os botões esperam a roleta parar, no site e no app do celular.

@@ -42,6 +42,29 @@ QUADRANTE = {n: quadrante(*COORD[n]) for n in UNIVERSO}
 COLUNA = {n: COORD[n][0] for n in UNIVERSO}
 LINHA = {n: COORD[n][1] for n in UNIVERSO}
 
+# As 3 molduras concêntricas da cartela, cada uma cortada em 4 cantos pelos
+# eixos da grade (colunas 5|6 e dezenas 30|31): os 12 quadrantes. O nome
+# "quadrante" sozinho, acima, continua sendo o dos 4 cantos da regra 4.
+MOLDURAS = ("externa", "intermediária", "miolo")
+QUADRANTES_12 = tuple(f"{letra}{canto}" for letra in "EIM" for canto in range(1, 5))
+
+
+def moldura(n: int) -> int:
+    """0 = externa (28 dezenas), 1 = intermediária (20), 2 = miolo (12)."""
+    linha, coluna = divmod(n - 1, COLS)
+    return min(linha, ROWS - 1 - linha, coluna, COLS - 1 - coluna)
+
+
+def quadrante12(n: int) -> int:
+    """Índice 0..11 em `QUADRANTES_12`: moldura e canto (1 = alto esquerdo,
+    2 = alto direito, 3 = baixo esquerdo, 4 = baixo direito)."""
+    linha, coluna = divmod(n - 1, COLS)
+    return moldura(n) * 4 + (linha >= ROWS // 2) * 2 + (coluna >= COLS // 2)
+
+
+MOLDURA = {n: moldura(n) for n in UNIVERSO}
+QUADRANTE_12 = {n: QUADRANTES_12[quadrante12(n)] for n in UNIVERSO}
+
 
 def indice_grid(n: int) -> tuple[int, int]:
     """(i, j) da matriz de widgets — linha 0 no topo."""

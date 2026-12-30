@@ -551,6 +551,17 @@ def test_analyze_filtra_ano_de_janeiro_a_dezembro(cliente, historico_anos):
     assert "2025" in dados["fonte"]
 
 
+def test_analyze_traz_molduras_do_recorte(cliente, historico_anos):
+    tudo = cliente.get("/api/analyze?fonte=historico&usar_r=false").json()
+    ano = cliente.get("/api/analyze?fonte=historico&usar_r=false&ano=2025").json()
+    for r in (tudo, ano):
+        m = r["molduras"]
+        assert m["concursos"] == r["total_sorteios"]
+        assert sum(x["saiu"] for x in m["quadrantes"]) == 6 * r["total_sorteios"]
+        assert len(m["padroes"]) == 28
+    assert ano["molduras"]["concursos"] < tudo["molduras"]["concursos"]
+
+
 def test_analyze_traz_padroes_do_ano(cliente, historico_anos):
     dados = cliente.get("/api/analyze?fonte=historico&usar_r=false&ano=2025").json()
     grupos = dados["padroes_grupos"]
