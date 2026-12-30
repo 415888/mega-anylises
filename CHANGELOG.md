@@ -6,6 +6,12 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Teste de repetição entre os anos
+- Na aba **Análise** do site no PC, o cartão "Algum padrão se repete?" testa se uma moldura ou um quadrante forte
+  num ano continua forte no seguinte. São 5 testes corrigidos por Holm: em dados aleatórios, qualquer alarme falso
+  aparece em no máximo 5% das vezes.
+- O par E2 + M3, que chamou atenção até o concurso 3099, passa a ser contado do zero a partir do 3100.
+
 ### Molduras e quadrantes ano a ano
 - Na aba **Análise** do site no PC, uma grade com todos os anos do banco, pintada pelo desvio de cada moldura ou de
   cada um dos 12 quadrantes. Clicar num ano o abre no cartão "Molduras e quadrantes".

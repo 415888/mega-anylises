@@ -27,6 +27,7 @@ from .. import config
 ROTAS_PESADAS = frozenset({
     "/api/simulate", "/api/combine", "/api/diagnose",
     "/api/analyze", "/api/inferencia", "/api/bayes", "/api/score", "/api/por-ano",
+    "/api/molduras/repeticao",
 })
 
 

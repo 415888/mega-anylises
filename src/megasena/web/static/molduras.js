@@ -277,3 +277,41 @@ function mudarComparacao(evento) {
   renderComparacao();
   $(`#comparar-anos [data-comparar="${i}"]`).focus();
 }
+
+/* ================================================= repetição entre os anos */
+async function testarRepeticao(botao) {
+  const r = await comCarregamento(botao, () => api('/molduras/repeticao'));
+  if (r) renderRepeticao(r);
+}
+
+function renderRepeticao(r) {
+  const algum = r.testes.some(t => t.repete);
+  const par = r.par, nome = par.par.join(' + '), d = par.descoberta;
+  const situacao = {
+    aguardando: ['info', `aguardando o concurso ${fmt(par.desde)}`],
+    acompanhando: ['info', 'ainda sem resposta'],
+    confirmado: ['aviso', 'o excesso continuou'],
+    descartado: ['ok', 'era só acaso'],
+  }[par.situacao];
+  $('#res-repeticao').innerHTML = `
+    <div class="aviso ${algum ? '' : 'ok'}"><strong>${algum ? 'Algo se repetiu mais do que o acaso explica.' : 'Nada se repete além do acaso.'}</strong>
+      ${algum ? 'Vale investigar os dados antes de concluir qualquer coisa.'
+        : 'Saber qual moldura ou quadrante foi forte num ano não ajudou a prever o ano seguinte.'}</div>
+    <div class="rolavel-x"><table class="tabela-repeticao"><thead><tr><th>Teste, de ${r.de} a ${r.ate}</th><th class="num">Valor</th>
+      <th class="num">Acaso chega a</th><th class="num">p corrigido</th><th>Leitura</th></tr></thead>
+    <tbody>${r.testes.map(t => {
+      const casas = t.id === 'padroes' ? 4 : 2;
+      return `<tr><td>${escapar(t.pergunta)}</td><td class="num">${comSinal(t.valor, casas)}</td>
+        <td class="num">${comSinal(t.acaso_95, casas)}</td><td class="num">${fmtP(t.p_ajustado)}</td>
+        <td>${seloDecisao(t.repete, 'repete', 'não repete')}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <p class="dica">"Acaso chega a" é o valor que só 5% dos ${fmt(r.simulacoes)} históricos honestos passam. Com 5 testes, um deles pode passar
+      disso por sorte; o p corrigido já desconta isso, e só abaixo de 0,05 conta como repetição.</p>
+    <h3 class="secao-titulo">O par ${nome}, do concurso ${fmt(par.desde)} em diante</h3>
+    <p class="par-situacao"><span class="selo ${situacao[0]}">${situacao[1]}</span>${par.concursos
+      ? ` Em ${fmt(par.concursos)} concursos, saíram juntos ${fmt(par.juntos)} vezes; o acaso espera ${fmtDec(par.esperado, 1)}.
+         Indício a favor do excesso: ${fmtDec(par.razao, 2)} (confirma em ${fmt(par.razao_alarme)}, descarta em ${fmtDec(1 / par.razao_alarme, 2)}).` : ''}</p>
+    <p class="dica">Até o concurso ${fmt(d.concursos)}, dezenas de ${par.par[0]} e de ${par.par[1]} saíram no mesmo sorteio ${fmt(d.juntos)} vezes,
+      contra ${fmtDec(d.esperado, 0)} do acaso. Como foi esse excesso que chamou atenção, ele não serve de prova: a conta recomeçou do zero.
+      Se for só acaso, leva em média uns ${fmt(Math.round(par.concursos_para_decidir / 100) * 100)} concursos para descartar.</p>`;
+}
