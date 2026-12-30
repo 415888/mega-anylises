@@ -177,7 +177,9 @@ function gerarJogos(args, ctx) {
   }
 
   let sorteios = 0, consultas = 0;
-  let jogos = achar(perfil !== false);
+  // Mais primos do que o perfil aceita: nenhum sorteio serviria, e procurar gastaria o limite da segunda tentativa.
+  const cabe = primos === null || primos <= ctx.base.perfil.primos[1];
+  let jogos = perfil !== false && !cabe ? new Map() : achar(perfil !== false);
   // Sem a pessoa falar do perfil, o pedido dela vale mais: 5 primos, por exemplo, não cabem nele.
   const semPerfil = !jogos.size && perfil === undefined;
   if (semPerfil) jogos = achar(false);
