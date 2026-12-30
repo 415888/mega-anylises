@@ -962,6 +962,7 @@ async function trocarAnoAnalise() {
   if (sel.value === 'personalizado') return;
   sel.disabled = true;   // sem trocar de novo no meio do cálculo
   await analisar('historico', $('#b-analisar-historico'));
+  if (sel.value) passarPor(sel.value);   // o grafo acompanha o ano escolhido
   sel.disabled = false;
   sel.focus({ preventScroll: true });
 }
@@ -2238,6 +2239,9 @@ function ligarEventos() {
   $('#b-analisar-salvos').addEventListener('click', e => analisar('salvos', e.currentTarget));
   $('#b-analisar-simulado').addEventListener('click', e => analisar('simulado', e.currentTarget));
   $('#sel-ano-analise').addEventListener('change', trocarAnoAnalise);
+  $('#cartao-grafo').addEventListener('click', clicarGrafo);
+  $('#f-grafo').addEventListener('submit', abrirNoGrafo);
+  $('#sel-grafo').addEventListener('change', e => passarPor(e.target.value));
   $('#b-repeticao').addEventListener('click', e => testarRepeticao(e.currentTarget));
   $('#b-inferencia').addEventListener('click', e => rodarInferencia(e.currentTarget));
   $('#b-bayes').addEventListener('click', e => rodarBayes(e.currentTarget));

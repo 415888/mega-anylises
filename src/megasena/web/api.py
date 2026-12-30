@@ -867,6 +867,29 @@ def criar_app(
         return Response("\ufeff" + texto, media_type="text/csv; charset=utf-8", headers={
             "Content-Disposition": 'attachment; filename="molduras_por_ano.csv"'})
 
+    @app.get("/api/molduras/concursos")
+    def molduras_concursos(ano: int | None = None, numero: int | None = None) -> dict[str, Any]:
+        """Os concursos de um ano, para o grafo dos 3 anéis passar de um ao outro.
+
+        Com `numero`, o ano é o daquele concurso; sem nada, o mais recente."""
+        amostra = _amostra_ou_404()
+        if not len(amostra):
+            raise HTTPException(404, "o banco não tem sorteios")
+        if numero is not None:
+            achado = (amostra.concursos == numero).nonzero()[0]
+            if not len(achado):
+                raise HTTPException(404, f"O concurso {numero} não está no banco, que vai até o "
+                                         f"{int(amostra.concursos.max())}.")
+            ano = int(amostra.datas[achado[0]][:4])
+        elif ano is None:
+            ano = int(amostra.datas[-1][:4])
+        lista = [{"numero": int(n), "data": d, "dezenas": z.tolist()}
+                 for n, d, z in zip(amostra.concursos, amostra.datas, amostra.dezenas)
+                 if d.startswith(f"{ano:04d}-")]
+        if not lista:
+            raise HTTPException(404, f"sem sorteios de {ano} no banco")
+        return {"ano": ano, "concursos": lista}
+
     cache_repeticao: dict[tuple, dict[str, Any]] = {}
 
     @app.get("/api/molduras/repeticao")

@@ -312,6 +312,21 @@
     <div id="res-anos"><p class="cartao-sub">Lendo os anos do banco…</p></div>
   </div>
 
+  <div class="cartao" id="cartao-grafo" style="margin-top:22px">
+    <h2 class="cartao-titulo">Grafo dos 3 anéis</h2>
+    <p class="cartao-sub">O mesmo jogo ligado na cartela e nos três anéis: o de fora é a moldura externa, o do meio é a
+      intermediária e o de dentro é o miolo. Cada cor é um canto da cartela.</p>
+    <form class="linha-anos" id="f-grafo">
+      <label>Passar por <select id="sel-grafo"></select></label>
+      <label>Concurso <input type="text" id="i-grafo" inputmode="numeric" autocomplete="off" size="6"></label>
+      <button class="botao botao-neutro" type="submit">Abrir</button>
+      <button class="botao botao-neutro" type="button" data-passo="-1">Anterior</button>
+      <button class="botao botao-neutro" type="button" data-passo="1">Próximo</button>
+      <button class="botao botao-neutro botao-plotar" type="button" id="b-grafo-todas" aria-pressed="false">Ligar todas entre si</button>
+    </form>
+    <div id="res-grafo" aria-live="polite"></div>
+  </div>
+
   <div class="cartao" id="cartao-repeticao" style="margin-top:22px">
     <h2 class="cartao-titulo">Algum padrão se repete?</h2>
     <p class="cartao-sub">Testa se uma moldura ou um quadrante forte num ano continua forte no ano seguinte, comparando

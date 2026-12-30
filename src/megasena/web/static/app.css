@@ -866,7 +866,7 @@ tbody tr.marcada { background: var(--acento-fraco); }
 .parte-M3 { --parte: #36c4a8; }                  .parte-M4 { --parte: #9a88ee; }
 .parte-neutra { --parte: var(--borda-forte); }
 
-#cartao-molduras .dica, #cartao-anos .dica, #cartao-repeticao .dica { font-size: 13px; color: var(--tinta-media); }
+#cartao-molduras .dica, #cartao-anos .dica, #cartao-repeticao .dica, #cartao-grafo .dica { font-size: 13px; color: var(--tinta-media); }
 #cartao-molduras summary { cursor: pointer; }
 .partes-lado { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 26px; margin: 18px 0 8px; align-items: start; }
 .partes-lado .dica { margin: 0; }
@@ -924,3 +924,23 @@ tr.demais td { color: var(--tinta-media); }
 
 .tabela-repeticao { margin-top: 14px; max-width: 980px; }
 .par-situacao { margin: 0 0 8px; font-size: 14px; }
+
+/* grafo na cartela e nos 3 anéis */
+.titulo-grafo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 14px; font-size: 16px; }
+.titulo-grafo .jogo { margin-left: 6px; }
+#i-grafo { width: 90px; margin-left: 4px; }
+.lado-grafo { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 26px; align-items: center; margin-bottom: 12px; }
+.svg-grafo { display: block; width: 100%; height: auto; font-family: var(--sans); }
+.svg-grafo text { text-anchor: middle; dominant-baseline: central; fill: var(--tinta); }
+.svg-grafo .casa { fill: var(--parte); stroke: #fff; stroke-width: 3; }
+.svg-grafo .fatia { fill: var(--parte); stroke: var(--tinta); stroke-width: 2.5; }
+.molduras-grafo { fill: none; stroke: var(--tinta); stroke-width: 5; }
+.linhas-grafo line { stroke: var(--tinta); stroke-opacity: .65; stroke-width: 6; stroke-linecap: round; }
+.aneis-grafo .linhas-grafo line { stroke-width: 3.5; }
+.svg-grafo circle { fill: #fff; stroke: var(--tinta); stroke-width: 6; }
+.aneis-grafo circle { stroke-width: 4; }
+.cartela-grafo .num-grafo { font-size: 34px; font-weight: 600; }
+.aneis-grafo .num-grafo { font-size: 19px; font-weight: 600; }
+.svg-grafo .tag-grafo { font-size: 13px; font-weight: 700; fill: var(--tinta-media); }
+
+@media (max-width: 980px) { .lado-grafo { grid-template-columns: minmax(0, 1fr); } }
