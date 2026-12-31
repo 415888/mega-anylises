@@ -44,7 +44,6 @@ export function criarExclusao({ raiz, selecao, marcar, pintar, sortear, avisar, 
       <button type="button" class="${botao.principal}" data-exc="sortear">Sortear 6 das que sobraram</button>
       <button type="button" class="${botao.neutro}" data-exc="limpar">Devolver todas</button>
     </div>
-    <div class="exc-lista" role="group" aria-label="Dezenas excluídas: toque para devolver"></div>
     <p class="exc-conta"></p>
     <p class="exc-nota">A chance de cada jogo não muda: 1 em 50.063.860.</p></div>`;
   const $ = (s) => raiz.querySelector(s);
@@ -55,13 +54,11 @@ export function criarExclusao({ raiz, selecao, marcar, pintar, sortear, avisar, 
     const modo = $('[data-exc="modo"]');
     modo.className = botao.neutro;
     modo.setAttribute('aria-pressed', String(ativo));
-    modo.textContent = ativo ? 'Concluir' : k ? 'Excluir mais' : 'Escolher dezenas para excluir';
+    modo.textContent = ativo ? 'Concluir' : k ? 'Excluir ou devolver' : 'Escolher dezenas para excluir';
     $('.exc-ajuda').textContent = ativo
       ? 'Toque na cartela para riscar uma dezena, ou de novo para devolver.'
       : 'Risque as dezenas que você acha que não vão sair. Os sorteios desta aba não usam nenhuma delas.';
-    $('[data-exc="sortear"]').hidden = $('[data-exc="limpar"]').hidden = $('.exc-lista').hidden = $('.exc-conta').hidden = $('.exc-nota').hidden = !k;
-    $('.exc-lista').innerHTML = lista().map((n) =>
-      `<button type="button" data-devolver="${n}" aria-label="Devolver a dezena ${n}"><s>${pad(n)}</s>×</button>`).join('');
+    $('[data-exc="sortear"]').hidden = $('[data-exc="limpar"]').hidden = $('.exc-conta').hidden = $('.exc-nota').hidden = !k;
     const chance = (chanceDeSair(k) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     $('.exc-conta').textContent = k === 1
       ? `1 excluída, sobram 59. Ela sai em ${chance}% dos sorteios.`
@@ -75,9 +72,8 @@ export function criarExclusao({ raiz, selecao, marcar, pintar, sortear, avisar, 
   }
 
   raiz.onclick = (ev) => {
-    const n = Number(ev.target.closest('[data-devolver]')?.dataset.devolver);
     const acao = ev.target.closest('[data-exc]')?.dataset.exc;
-    if (n) { fora.delete(n); mudou(); } else if (acao === 'limpar') { fora.clear(); mudou(); } else if (acao === 'sortear') sortear(ev.target.closest('button')); else if (acao === 'modo') {
+    if (acao === 'limpar') { fora.clear(); mudou(); } else if (acao === 'sortear') sortear(ev.target.closest('button')); else if (acao === 'modo') {
       ativo = !ativo;
       atualizar();
       pintar();
@@ -93,7 +89,7 @@ export function criarExclusao({ raiz, selecao, marcar, pintar, sortear, avisar, 
     tocar(n) {
       if (!ativo) {
         if (!fora.has(n)) return false;
-        avisar(`A dezena ${pad(n)} está excluída. Para usar, devolva em "Excluir dezenas".`);
+        avisar(`A dezena ${pad(n)} está excluída. Para usar, toque em "Excluir ou devolver" e depois nela.`);
         return true;
       }
       if (fora.has(n)) fora.delete(n);

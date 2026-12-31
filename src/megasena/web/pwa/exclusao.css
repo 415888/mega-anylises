@@ -4,10 +4,7 @@
 .exc h3{margin:0;font-size:16px;font-weight:700}
 .exc p{margin:0;font-size:13px;line-height:1.45;color:#51645C}
 .exc [hidden]{display:none!important}
-.exc-botoes,.exc-lista{display:flex;flex-wrap:wrap;gap:8px}
-.exc-lista button{min-width:44px;min-height:36px;padding:0 10px;border:1.5px dashed #7C8782;border-radius:8px;background:#E4E8E6;color:#3E4A45;font:600 14px inherit;font-family:inherit;cursor:pointer}
-.exc-lista s{margin-right:5px}
-.exc-lista button:focus-visible{outline:2px solid #0F4F3E;outline-offset:2px}
+.exc-botoes{display:flex;flex-wrap:wrap;gap:8px}
 .exc .exc-conta{font-weight:600;color:#10231C}
 
 /* na cartela: cinza e riscada, também por cima dos quadrantes acesos */
