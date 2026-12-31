@@ -6,6 +6,14 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Excluir dezenas
+- Na aba **Jogar**, no site e no app do celular, dá para riscar na cartela as dezenas que a pessoa acha que não vão
+  sair. **Sortear 6 das que sobraram** sorteia ao acaso entre as outras, dentro das regras e do perfil comum.
+- **Gerar**, **Sortear 6**, **Sugerir conjunto de 15** e as sugestões de quadrantes também não usam as excluídas. A
+  escolha fica guardada no aparelho. A Roleta continua com as 60 dezenas.
+- A tela mostra em quantos sorteios sai pelo menos uma das excluídas: com 10, em 68,3%. Excluir não aumenta a chance
+  de ganhar. Se as que sobram não formam nenhum jogo, um aviso pede para devolver algumas.
+
 ### Sugestões de quadrantes
 - Na aba **Jogar**, no site e no app do celular, quatro miniaturas animadas mostram como é ocupar 3, 4, 5 ou 6 dos
   12 quadrantes. **Acionar sugestões** acende os quadrantes na cartela, contando as dezenas já marcadas.
