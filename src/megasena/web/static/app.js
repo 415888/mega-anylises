@@ -26,6 +26,7 @@ const estado = {
   pedidoJaSorteado: 0,   // descarta respostas de seleções antigas
   pedidoPerfil: 0,
   sugestoes: null,       // painel dos quadrantes acesos (/app/sugestao.js)
+  exclusao: null,        // dezenas riscadas pela pessoa (/app/exclusao.js)
   bloqueadas: new Map(), // dezena -> concurso que ela fecharia (sena repetida)
   ocupado: false,
 };
@@ -272,6 +273,7 @@ function renderPlotado() {
 }
 
 function alternarDezena(n) {
+  if (estado.exclusao?.tocar(n)) return;
   if (!estado.selecionadas.has(n) && estado.bloqueadas.has(n)) {
     const c = estado.bloqueadas.get(n);
     torrada(`A dezena ${dd(n)} fecharia o concurso ${fmt(c.numero)} (${c.ano}). ` +
@@ -300,6 +302,7 @@ function pintarSelecao() {
 }
 
 function renderSelecao() {
+  estado.exclusao?.conferir();
   const nums = [...estado.selecionadas].sort((a, b) => a - b);
   pintarSelecao();
 
@@ -334,7 +337,7 @@ async function ligarSugestoes() {
     post,
     selecao: () => [...estado.selecionadas].sort((a, b) => a - b),
     marcar: dezenas => { estado.selecionadas = new Set(dezenas); renderSelecao(); },
-    regras: paramsRegras,
+    regras: () => ({ ...paramsRegras(), excluir: excluidas() }),
     pintar: () => {
       $('#matriz').classList.toggle('com-luz', estado.sugestoes.acesa());
       $$('#matriz .dezena').forEach(botao => {
@@ -346,6 +349,32 @@ async function ligarSugestoes() {
     avisar: texto => torrada(texto, 'aviso'),
     botao: { principal: 'botao botao-primario', neutro: 'botao botao-neutro' },
   });
+}
+
+/* ===================================================== EXCLUIR DEZENAS */
+const excluidas = () => estado.exclusao?.lista() ?? [];
+
+async function ligarExclusao() {
+  const { criarExclusao } = await import('/app/exclusao.js');
+  const pintar = () => {
+    $('#matriz').classList.toggle('excluindo', estado.exclusao.ativo());
+    $$('#matriz .dezena').forEach(botao => {
+      const fora = estado.exclusao.tem(Number(botao.dataset.n));
+      botao.classList.toggle('excluida', fora);
+      if (fora) botao.setAttribute('aria-label', `${botao.dataset.n}, excluída`);
+      else botao.removeAttribute('aria-label');
+    });
+  };
+  estado.exclusao = criarExclusao({
+    raiz: $('#exclusao'),
+    selecao: () => [...estado.selecionadas].sort((a, b) => a - b),
+    marcar: dezenas => { estado.selecionadas = new Set(dezenas); renderSelecao(); },
+    pintar,
+    sortear: sortearSeis,
+    avisar: texto => torrada(texto, 'aviso'),
+    botao: { principal: 'botao botao-primario', neutro: 'botao botao-neutro' },
+  });
+  pintar();
 }
 
 /* ======================================================= JÁ SORTEADO? */
@@ -509,9 +538,11 @@ function binomial(n, k) {
 
 /* ============================================================== VALIDAÇÃO */
 /* O app escolhe: 6 dezenas ao acaso que passam nas regras marcadas e no perfil comum. */
-async function sortearSeis() {
-  const r = await comCarregamento($('#b-aleatorio'), () => post('/gerar', paramsRegras()));
+async function sortearSeis(botao) {
+  const excluir = excluidas();
+  const r = await comCarregamento(botao, () => post('/gerar', { ...paramsRegras(), excluir }));
   if (!r) return;
+  if (excluidas().join() !== excluir.join()) { torrada('As excluídas mudaram durante o sorteio. Sorteie de novo.', 'aviso'); return; }
   estado.selecionadas = new Set(r.dezenas);
   renderSelecao();
 }
@@ -2216,11 +2247,12 @@ function ligarEventos() {
     $('#res-validacao').innerHTML = '';   // o jogo foi validado com a outra regra
   }));
 
-  $('#b-aleatorio').addEventListener('click', sortearSeis);
+  $('#b-aleatorio').addEventListener('click', e => sortearSeis(e.currentTarget));
 
   $('#b-sugerir-pool').addEventListener('click', () => {
     // conjunto equilibrado: cobre Virada, top10, bottom10 e os três tipos de dezena
-    const m = estado.matriz;
+    const fora = new Set(excluidas());
+    const m = estado.matriz.filter(d => !fora.has(d.n));
     const pega = (filtro, qtd) => m.filter(filtro).sort(() => Math.random() - .5).slice(0, qtd).map(d => d.n);
     const nums = new Set([
       ...pega(d => d.virada, 2),
@@ -2230,11 +2262,12 @@ function ligarEventos() {
       ...pega(d => d.par && !d.primo, 3),
       ...pega(d => !d.par && !d.primo, 3),
     ]);
-    while (nums.size < 15) nums.add(1 + Math.floor(Math.random() * 60));
+    for (const n of pega(() => true, m.length)) { if (nums.size >= 15) break; nums.add(n); }
     estado.selecionadas = new Set([...nums].slice(0, 15));
     renderSelecao();
     trocarAba('p-buscar');
-    torrada('Conjunto de 15 dezenas sugerido — cobre todos os grupos exigidos pelas regras.');
+    torrada(fora.size ? `Conjunto de ${estado.selecionadas.size} dezenas sugerido, sem as excluídas.`
+      : 'Conjunto de 15 dezenas sugerido — cobre todos os grupos exigidos pelas regras.');
   });
 
   $('#b-validar').addEventListener('click', validarJogo);
@@ -2321,6 +2354,7 @@ function conferirEstilos() {
     conferirEstilos();
     renderSelecao();
     carregarUltimoConcurso();
+    ligarExclusao().catch(erro => torrada(`Excluir dezenas indisponível: ${erro.message}`, 'erro'));
     ligarSugestoes().catch(erro => torrada(`Sugestões indisponíveis: ${erro.message}`, 'erro'));
   } catch (erro) {
     torrada(`Falha ao carregar a matriz: ${erro.message}`, 'erro');

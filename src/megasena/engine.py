@@ -10,6 +10,8 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, field, replace
 from datetime import date
+from itertools import combinations
+from math import comb
 from pathlib import Path
 from typing import Sequence
 
@@ -183,26 +185,47 @@ class MegaSenaEngine:
         primos: int | None = None,
         regra_bonus: bool = False,
         rng: random.Random | None = None,
+        excluir: Sequence[int] = (),
     ) -> list[int]:
         """Seis dezenas ao acaso entre os jogos que passam nas regras e no perfil comum.
 
         Sorteia como a Caixa e descarta o que não serve, então todos os jogos
         aceitos têm a mesma chance de sair. Pelas pétreas e pelo perfil passam
         cerca de 8 em cada 10 sorteios.
+
+        `excluir` tira dezenas da urna. Se as que sobram não formam nenhum jogo
+        do perfil comum (sem os primos, por exemplo), valem só as regras.
         """
         rng = rng or random.SystemRandom()
-        rs = self.regras(impares, regra_opcional, primos, regra_bonus, perfil_comum=True)
-        if regra_bonus and not rs.virada:
+        if regra_bonus and not self.ruleset.virada:
             raise ValueError("todas as dezenas já saíram na Virada: a regra bônus não se aplica")
-        for _ in range(TENTATIVAS_GERAR):
-            nums = sorted(rng.sample(UNIVERSO, DEZENAS_POR_JOGO))
-            if validar(nums, rs).ok:
-                return nums
+        urna = [n for n in UNIVERSO if n not in set(excluir)]
+        if len(urna) < DEZENAS_POR_JOGO:
+            raise ValueError("sobraram menos de 6 dezenas: devolva algumas das excluídas")
+        if regra_bonus and not self.ruleset.virada & set(urna):
+            raise ValueError("a regra bônus pede 1 dezena inédita da Virada (★), e você excluiu todas: "
+                             "devolva uma ou desligue a regra")
+        # com poucas dezenas, olha todos os jogos: assim o "não existe" é certeza
+        poucos = comb(len(urna), DEZENAS_POR_JOGO) <= TENTATIVAS_GERAR
+        for perfil_comum in (True, False) if excluir else (True,):
+            rs = self.regras(impares, regra_opcional, primos, regra_bonus, perfil_comum=perfil_comum)
+            if poucos:
+                jogos = list(combinations(urna, DEZENAS_POR_JOGO))
+                rng.shuffle(jogos)
+            else:
+                jogos = (sorted(rng.sample(urna, DEZENAS_POR_JOGO)) for _ in range(TENTATIVAS_GERAR))
+            for nums in jogos:
+                if validar(nums, rs).ok:
+                    return list(nums)
+        if poucos:
+            raise ValueError("nenhum jogo com as dezenas que sobraram passa nas regras: devolva algumas das excluídas")
+        if excluir:
+            raise ValueError("não achei um jogo que passe nas regras sem as dezenas excluídas: devolva algumas")
         raise ValueError("não achei um jogo que passe nas regras; tente de novo ou mude a regra opcional")
 
     def sugerir_quadrantes(
         self, quantos: int, marcadas: Sequence[int] = (), rng: random.Random | None = None,
-        **regras,
+        excluir: Sequence[int] = (), **regras,
     ) -> list[str]:
         """Quadrantes para acender na cartela (ver core/sugestao.py).
 
@@ -210,27 +233,30 @@ class MegaSenaEngine:
         quadrantes dele: assim a sugestão sempre tem ao menos um jogo que passa.
         """
         rng = rng or random.SystemRandom()
-        opcoes = sugestao.conjuntos(quantos, marcadas)
+        opcoes = sugestao.conjuntos(quantos, marcadas, excluir)
         lista, pesos = list(opcoes), list(opcoes.values())
-        return list(self._completar(lambda: rng.choices(lista, pesos)[0], marcadas, rng, regras)[0])
+        return list(self._completar(lambda: rng.choices(lista, pesos)[0], marcadas, rng, regras, excluir)[0])
 
     def completar_quadrantes(
         self, quadrantes: Sequence[str], marcadas: Sequence[int] = (),
-        rng: random.Random | None = None, **regras,
+        rng: random.Random | None = None, excluir: Sequence[int] = (), **regras,
     ) -> list[int]:
         """Completa o jogo dentro dos quadrantes acesos, respeitando as regras."""
-        return self._completar(lambda: quadrantes, marcadas, rng or random.SystemRandom(), regras)[1]
+        return self._completar(lambda: quadrantes, marcadas, rng or random.SystemRandom(), regras, excluir)[1]
 
-    def _completar(self, escolher, marcadas, rng, regras):
+    def _completar(self, escolher, marcadas, rng, regras, excluir):
+        if set(marcadas) & set(excluir):
+            raise ValueError("há dezena marcada e excluída ao mesmo tempo: escolha uma das duas")
         # prefere o perfil comum, como `gerar`; as marcadas podem já ter saído dele
         for perfil_comum in (True, False):
             rs = self.regras(**regras, perfil_comum=perfil_comum)
             for _ in range(TENTATIVAS_COMPLETAR):
                 quadrantes = escolher()
-                jogo = sugestao.completar(quadrantes, marcadas, rng)
+                jogo = sugestao.completar(quadrantes, marcadas, rng, excluir)
                 if validar(jogo, rs).ok:
                     return quadrantes, jogo
-        raise ValueError("não achei um jogo com essas dezenas que passe nas regras; tire alguma ou mude as regras")
+        raise ValueError("não achei um jogo com essas dezenas que passe nas regras; tire alguma ou mude as regras"
+                         + (", ou devolva excluídas" if excluir else ""))
 
     def pontuar(self, nums: Sequence[int], score_regional: float) -> float:
         return score_heuristico(nums, score_regional, self.ruleset, self.score_cfg)

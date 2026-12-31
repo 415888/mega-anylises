@@ -104,11 +104,12 @@ export function criarSugestoes({ raiz, estado, post, selecao, marcar, regras, pi
   async function pedir(rota, dados, aplicar) {
     if (ocupado) return;
     ocupado = true;
-    const antes = selecao().join();
+    const tela = () => JSON.stringify([selecao(), regras()]);
+    const antes = tela();
     try {
       const r = await post(rota, { ...dados, dezenas: selecao(), ...regras() });
-      // a pessoa mexeu na cartela, ou saiu da tela, enquanto o motor respondia
-      if (selecao().join() === antes && raiz.isConnected) aplicar(r);
+      // a pessoa mexeu na cartela ou nas regras, ou saiu da tela, enquanto o motor respondia
+      if (tela() === antes && raiz.isConnected) aplicar(r);
     } catch (err) {
       avisar(err.message);
     } finally { ocupado = false; }
