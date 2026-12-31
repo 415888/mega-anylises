@@ -168,6 +168,14 @@ class PedidoGerar(BaseModel):
     impares: int | None = Field(default=None, ge=0, le=3)
     primos: int | None = Field(default=None, ge=0, le=3)
     regra_bonus: bool = False
+    excluir: list[int] = Field(default_factory=list, max_length=54)   # dezenas que o jogo não pode ter
+
+    @field_validator("excluir")
+    @classmethod
+    def _excluir_no_intervalo(cls, v: list[int]) -> list[int]:
+        if len(set(v)) != len(v) or any(n < N_MIN or n > N_MAX for n in v):
+            raise ValueError(f"dezenas excluídas repetidas ou fora de {N_MIN}..{N_MAX}")
+        return sorted(v)
 
 
 class PedidoQuadrantes(PedidoGerar):
@@ -536,7 +544,8 @@ def criar_app(
     def gerar(pedido: PedidoGerar) -> dict[str, Any]:
         """Seis dezenas ao acaso que passam nas regras e no perfil comum."""
         return {"dezenas": _regras_ou_422(
-            motor.gerar, pedido.impares, pedido.regra_opcional, pedido.primos, pedido.regra_bonus
+            motor.gerar, pedido.impares, pedido.regra_opcional, pedido.primos, pedido.regra_bonus,
+            excluir=pedido.excluir,
         )}
 
     @app.post("/api/quadrantes/sugerir")

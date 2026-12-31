@@ -3,6 +3,7 @@ import { motor, getMemo, ultimoResultado } from '../motor.js';
 import { salvos, soltos } from '../local.js';
 import { doLink } from '../link-cartela.js';
 import { criarSugestoes } from '../sugestao.js';
+import { criarExclusao, sortearSem } from '../exclusao.js';
 import { lerPerfil, blocoPerfil, podeSalvar } from '../perfil.js';
 import { e, pad, fmt, reais, reaisCurto, dataBR, tipo, nomeTipo, bola, bolas, avisar, carregando, compartilhar, PRIMOS } from '../util.js';
 
@@ -16,14 +17,9 @@ let alerta = { completos: [], parciais: [], restritas: [], bloqueadas: [] };
 let validacao = null;   // resposta do /api/validate para o jogo atual
 let perfil = null;      // { chave, dados }: resposta do /api/perfil para as 6 dezenas marcadas
 let sugestoes;          // quadrantes acesos na cartela (sugestao.js)
+let exclusao;           // dezenas riscadas pela pessoa (exclusao.js)
 let pedidoAlerta = 0;
 let tmAlerta;
-
-const aleatorio = (k) => {
-  const s = new Set();
-  while (s.size < k) s.add(1 + Math.floor(Math.random() * 60));
-  return [...s].sort((a, b) => a - b);
-};
 
 export async function render(el, app) {
   ctx = app; main = el;
@@ -34,6 +30,7 @@ export async function render(el, app) {
     <section class="card" aria-label="Quanto vale a aposta" id="valor" hidden></section>
     <section class="card" aria-label="Seu jogo" id="seu-jogo"></section>
     <section class="card" aria-label="Sugestões de quadrantes" id="sugestoes"></section>
+    <section class="card" aria-label="Excluir dezenas" id="exclusao"></section>
     <section class="card" aria-label="Cartela" id="cartela" style="padding:16px 10px"></section>
     <section class="card" aria-label="Último resultado" id="ultimo"></section>
     <section class="card" aria-label="Probabilidades exatas" id="probs"></section>`;
@@ -44,17 +41,27 @@ export async function render(el, app) {
     validacao = null;   // o jogo foi validado com a outra regra
     desenharJogo();
   };
+  exclusao = criarExclusao({
+    raiz: document.getElementById('exclusao'),
+    selecao: () => ctx.sel,
+    marcar: mudarSel,
+    pintar: desenharCartela,
+    sortear: gerar,
+    avisar: (texto) => avisar(texto, 5000),
+    botao: { principal: 'btn', neutro: 'btn o' },
+  });
   sugestoes = criarSugestoes({
     raiz: document.getElementById('sugestoes'),
     estado: ctx.sugestao ??= {},
     post: (rota, dados) => motor.post(`/api${rota}`, dados),
     selecao: () => ctx.sel,
     marcar: (dezenas) => { mudarSel(dezenas); soltos.adicionar(dezenas, 'gerar'); },
-    regras: () => ({ regra_bonus: ctx.regraBonus }),
+    regras: () => ({ regra_bonus: ctx.regraBonus, excluir: exclusao.lista() }),
     pintar: desenharCartela,
     avisar: (texto) => avisar(texto, 5000),
     botao: { principal: 'btn', neutro: 'btn o' },
   });
+  exclusao.conferir();
   desenharJogo();
   desenharCartela();
   carregarBase();
@@ -232,9 +239,11 @@ function desenharCartela() {
     else if (on && quase.has(n)) cls.push('quase');
     else if (!on && bloq.has(n)) cls.push('bloq');
     else if (!on && restr.has(n)) cls.push('restr');
+    const fora = exclusao?.tem(n);
+    if (fora) cls.push('excluida');
     const dica = sugestoes?.classe(n);
     if (dica) cls.push(...dica.split(' '));
-    const aria = `Dezena ${n}, ${nomeTipo(n)}${bloq.has(n) && !on ? ', bloqueada' : ''}${dica ? ', quadrante aceso' : ''}${marc ? `, ${marc}` : ''}`;
+    const aria = `Dezena ${n}, ${nomeTipo(n)}${bloq.has(n) && !on ? ', bloqueada' : ''}${fora ? ', excluída' : ''}${dica ? ', quadrante aceso' : ''}${marc ? `, ${marc}` : ''}`;
     cels.push(`<button type="button" class="${cls.join(' ')}" data-n="${n}" aria-pressed="${on}" aria-label="${e(aria)}">${pad(n)}${ult.has(n) ? '<i class="ult"></i>' : ''}${marc ? `<span class="marc" aria-hidden="true">${marc}</span>` : ''}</button>`);
   }
   const par = sel.filter((n) => n % 2 === 0).length;
@@ -252,7 +261,7 @@ function desenharCartela() {
     <div class="linha" style="padding:0 6px"><div><h2 class="h2">Cartela</h2>
       <p class="sub">${sel.length} ${sel.length === 1 ? 'dezena' : 'dezenas'} · soma ${sel.reduce((a, b) => a + b, 0)}</p></div>
       <button type="button" class="chip" data-acao="limpar">Limpar</button></div>
-    <div class="cartela">
+    <div class="cartela${exclusao?.ativo() ? ' excluindo' : ''}">
       <div class="cels${sugestoes?.acesa() ? ' com-luz' : ''}" role="group" aria-label="Dezenas de 1 a 60">${cels.join('')}</div>
       <i class="eixo v" aria-hidden="true"></i><i class="eixo h" aria-hidden="true"></i><i class="ret" aria-hidden="true"></i><i class="ret centro" aria-hidden="true"></i>
     </div>
@@ -264,6 +273,7 @@ function desenharCartela() {
       <span><i style="width:6px;height:6px;border-radius:50%;background:#1A1915"></i>saiu no ${ultimo ? ultimo.numero : 'último'}</span>
       <span><i style="outline:2px dotted var(--primo-b)"></i>fecha quadra antiga</span>
       <span><i style="background:linear-gradient(to top right,transparent 42%,var(--impar) 42%,var(--impar) 58%,transparent 58%);border:1px solid var(--cartela-b)"></i>bloqueada</span>
+      <span><s>00</s> excluída por você</span>
       <span>★ Virada · ▲ top 10 · ▼ bottom 10 de ${ano}</span>
     </div>
     <div style="padding:0 6px"><button type="button" class="btn o largo" data-acao="sugerir">Sugerir conjunto de 15</button></div>`;
@@ -297,6 +307,7 @@ function desenharProbs(p) {
 // ------------------------------------------------------------------ ações
 function mudarSel(lista) {
   ctx.definirSel(lista);
+  exclusao?.conferir();
   sugestoes?.atualizar();
   validacao = null;
   atualizarAlerta();
@@ -338,18 +349,23 @@ async function carregarPerfil(sel) {
 
 /** O app escolhe: 6 dezenas ao acaso que passam nas regras e no perfil comum. */
 async function gerar(botao) {
-  const antes = ctx.sel.join();
+  const tela = () => `${ctx.sel}|${exclusao.lista()}`;
+  const antes = tela();
+  const texto = botao.textContent;
   botao.disabled = true;
   botao.textContent = motor.estado().pronto ? 'Gerando…' : 'Esperando o motor…';
   try {
-    const { dezenas } = await motor.post('/api/gerar', { regra_bonus: ctx.regraBonus });
+    const { dezenas } = await motor.post('/api/gerar', { regra_bonus: ctx.regraBonus, excluir: exclusao.lista() });
     // a pessoa mexeu na cartela ou foi para outra tela enquanto o motor abria
-    if (ctx.sel.join() !== antes || !document.getElementById('seu-jogo')) return;
+    if (tela() !== antes || !document.getElementById('seu-jogo')) return;
     mudarSel(dezenas);
     soltos.adicionar(dezenas, 'gerar');
   } catch (err) {
     avisar(err.message);
     desenharJogo();
+  } finally {
+    botao.disabled = false;   // o do painel Excluir dezenas não é redesenhado
+    botao.textContent = texto;
   }
 }
 
@@ -357,6 +373,7 @@ async function clique(ev) {
   const cel = ev.target.closest('[data-n]');
   if (cel) {
     const n = Number(cel.dataset.n);
+    if (exclusao.tocar(n)) return;
     const sel = ctx.sel;
     const { bloq } = analisar();
     if (!sel.includes(n) && bloq.has(n)) {
@@ -372,7 +389,7 @@ async function clique(ev) {
   }
   const acao = ev.target.closest('[data-acao]')?.dataset.acao;
   if (acao === 'gerar') await gerar(ev.target.closest('[data-acao]'));
-  else if (acao === 'sugerir') mudarSel(aleatorio(15));
+  else if (acao === 'sugerir') mudarSel(sortearSem(exclusao.lista(), 15));
   else if (acao === 'limpar') mudarSel([]);
   else if (acao === 'validar') await validar();
   else if (acao === 'anotar') { ctx.anotar = true; ctx.ir('caderno'); }
