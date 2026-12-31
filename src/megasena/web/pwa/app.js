@@ -2,6 +2,7 @@
 import { motor } from './motor.js';
 import { caderno, cartela, sairDaConta } from './local.js';
 import { envio, painel } from './envio.js';
+import { conferirNovos, iniciarAvisos } from './avisos.js';
 import { vigiarNome } from './nome.js';
 import { vigiar } from './atualizacao.js';
 import { e, avisar, compartilhar } from './util.js';
@@ -114,17 +115,17 @@ mostrar();
 
 // -- resultados novos ------------------------------------------------------
 const avisados = new Set();
-window.addEventListener('ms:resultados', (ev) => {
+window.addEventListener('ms:resultados', async (ev) => {
   const novos = ev.detail.numeros.filter((n) => !avisados.has(n));
   novos.forEach((n) => avisados.add(n));
-  if (novos.length) {
+  atual?.atualizar?.();
+  if (novos.length && !(await conferirNovos())) {   // sem jogo da pessoa nele, basta a mensagem curta
     const meus = caderno.todos().filter((j) => novos.includes(j.concurso)).length;
     const oque = novos.length === 1 ? `Chegou o resultado do concurso ${novos[0]}.` : `Chegaram ${novos.length} resultados novos.`;
     avisar(meus ? `${oque} Veja no Caderno ${meus === 1 ? 'o seu jogo' : `os seus ${meus} jogos`}.` : oque, 5000);
   }
-  atual?.atualizar?.();
 });
-vigiar();
+iniciarAvisos().catch(() => { /* sem o pop-up, o app segue */ }).finally(vigiar);
 
 vigiarNome();
 envio.ligar();   // cópia dos jogos para o banco do app

@@ -10,6 +10,7 @@ const CASCA = `ms-casca-${VERSAO}`;
 const PESADOS = `ms-pyodide-${PYODIDE}`;   // não muda a cada publicação
 const WEBR = '__WEBR__';
 const CACHE_R = `ms-r-${WEBR}`;            // o R (webR): só entra quando a pessoa usa
+const AVISOS = 'ms-avisos';                // cópia dos jogos para a notificação (avisos.js)
 
 const ARQUIVOS_CASCA = [
   './', 'app.css', 'app.js', 'util.js', 'local.js', 'envio.js', 'dados-envio.js', 'gosto.js', 'nome.js', 'qr.js', 'motor.js', 'motor-worker.js',
@@ -20,6 +21,7 @@ const ARQUIVOS_CASCA = [
   'telas/roleta.js', 'telas/salvos.js', 'telas/dados.js', 'telas/bolao.js', 'bolao-calculo.js', 'telas/privacidade.js',
   'telas/admin.js', 'telas/admin-score.js', 'telas/admin-competicao.js', 'telas/admin-resetar.js', 'competicao.js', 'copia-ano.js',
   'r-aparelho.js', 'kernel-wasi.js', 'link-cartela.js', 'perfil.js', 'sugestao.js', 'sugestao.css', 'exclusao.js', 'exclusao.css', 'telas/desdobrar.js',
+  'acertos.js', 'acertos.css', 'avisos.js',
 ];
 
 self.addEventListener('install', (ev) => {
@@ -29,7 +31,7 @@ self.addEventListener('install', (ev) => {
 
 self.addEventListener('activate', (ev) => {
   ev.waitUntil((async () => {
-    const manter = new Set([CASCA, PESADOS, CACHE_R]);
+    const manter = new Set([CASCA, PESADOS, CACHE_R, AVISOS]);
     let trocou = false;   // havia uma versão anterior neste aparelho
     for (const nome of await caches.keys()) {
       if (nome.startsWith('ms-') && !manter.has(nome)) {
@@ -114,4 +116,45 @@ self.addEventListener('fetch', (ev) => {
     return;
   }
   ev.respondWith(primeiroCache(req, CASCA));
+});
+
+// -- aviso de resultado novo -------------------------------------------------
+// O aviso chega vazio. O resultado vem do servidor e os jogos, da cópia que está no aparelho.
+/** Os jogos que concorrem ao concurso: o mesmo filtro de cruzar(), em acertos.js. */
+function melhorJogo(r, jogos) {
+  return jogos.filter((j) => (j.concurso ? j.concurso === r.numero : j.criado && j.criado <= r.data))
+    .map((j) => j.dezenas.filter((n) => r.dezenas.includes(n)))
+    .sort((a, b) => b.length - a.length)[0] || null;
+}
+
+async function avisarResultado() {
+  const dois = (lista) => lista.map((n) => String(n).padStart(2, '0')).join(' ');
+  let titulo = 'Saiu o resultado da Mega-Sena', corpo = 'Toque para ver os seus acertos.', numero = null;
+  try {
+    const { resultado: r } = await (await fetch('contas/resultado', { cache: 'no-store' })).json();
+    titulo = `Mega-Sena ${r.numero}: ${dois(r.dezenas)}`;
+    numero = r.numero;
+    const copia = await (await caches.open(AVISOS)).match('avisos-jogos.json');
+    const melhor = copia ? melhorJogo(r, await copia.json()) : null;
+    if (melhor) {
+      const n = melhor.length, faixa = { 4: ' (quadra)', 5: ' (quina)', 6: ' (SENA!)' }[n] || '';
+      corpo = n ? `Seu melhor jogo fez ${n} ${n === 1 ? 'acerto' : 'acertos'}${faixa}: ${dois(melhor)}. Toque para ver.` : 'Nenhum acerto desta vez. Toque para ver.';
+    }
+  } catch { /* sem o resultado, o aviso curto já serve; o navegador exige mostrar alguma coisa */ }
+  await self.registration.showNotification(titulo, {
+    body: corpo, tag: 'resultado', renotify: true, lang: 'pt-BR', data: { numero },
+    icon: 'icones/icone-192.png', badge: 'icones/icone-192.png', vibrate: [120, 60, 120],
+  });
+}
+self.addEventListener('push', (ev) => ev.waitUntil(avisarResultado()));
+
+self.addEventListener('notificationclick', (ev) => {
+  ev.notification.close();
+  const { numero } = ev.notification.data || {};
+  ev.waitUntil((async () => {
+    const [aberta] = await self.clients.matchAll({ type: 'window' });
+    if (!aberta) { await self.clients.openWindow(`./#/caderno${numero ? `?resultado=${numero}` : ''}`); return; }
+    await aberta.focus();
+    if (numero) aberta.postMessage({ tipo: 'acertos', numero });
+  })());
 });

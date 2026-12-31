@@ -6,6 +6,14 @@ Todas as mudanças relevantes do projeto. O formato segue o
 
 ## [Não lançado]
 
+### Aviso e animação dos acertos
+- Quando chega um resultado novo, o app do celular e o site do PC abrem um pop-up animado: as dezenas caem na ordem
+  do sorteio e acendem nos jogos do **Caderno** e dos **Salvos**. Ele mostra os acertos, a faixa e, nas apostas
+  anotadas, o prêmio. No **Caderno**, dá para ver de novo os acertos do último sorteio.
+- No app do celular, **Avisar quando sair o resultado** liga uma notificação que chega mesmo com o app fechado. No
+  iPhone, é preciso instalar o app na Tela de Início. No site do PC, o aviso funciona com a página aberta em outra aba.
+- Os acertos da notificação são contados no próprio aparelho: os jogos não vão para o servidor por causa do aviso.
+
 ### Excluir dezenas
 - Na aba **Jogar**, no site e no app do celular, dá para riscar na cartela as dezenas que a pessoa acha que não vão
   sair. **Sortear 6 das que sobraram** sorteia ao acaso entre as outras, dentro das regras e do perfil comum.

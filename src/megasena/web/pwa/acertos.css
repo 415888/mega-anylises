@@ -1,0 +1,45 @@
+/* Pop-up do resultado (acertos.js), igual no app e no site do PC. --i = posição da dezena na ordem do sorteio. */
+.acertos{--verde:#0F4F3E;--lima:#D6F28A;--passo:.5s;border:0;border-radius:22px;padding:18px;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 32px);
+  box-sizing:border-box;overflow:hidden auto;background:#fff;color:#10231C;font-size:14px;line-height:1.4}
+.acertos[open]{display:flex;flex-direction:column;gap:12px;animation:ac-abrir .3s ease-out}
+.acertos::backdrop{background:rgba(11,58,44,.62)}
+.acertos *{box-sizing:border-box}
+.ac-topo{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ac-topo h2{margin:0;font-size:22px;line-height:1.2;font-weight:700;outline:0}
+.ac-x{width:44px;height:44px;border:0;border-radius:50%;background:#EAF1ED;color:var(--verde);font-size:26px;line-height:1;cursor:pointer;flex:none}
+.ac-abas{display:flex;flex-wrap:wrap;gap:6px}
+.ac-abas button{min-height:36px;border:0;border-radius:999px;padding:0 14px;background:#EAF1ED;color:#10231C;font-weight:600;cursor:pointer}
+.ac-abas [aria-pressed=true]{background:var(--verde);color:#fff}
+.ac-corpo{position:relative;display:flex;flex-direction:column;gap:12px}
+.ac-corpo p{margin:0}
+.ac-rot{font-size:13px;font-weight:600;color:#51645C}
+.ac-sorteio{display:flex;justify-content:space-between;gap:4px;background:var(--verde);border-radius:18px;padding:16px 12px}
+.ac-bola{width:46px;height:46px;border-radius:50%;background:var(--lima);color:var(--verde);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;
+  animation:ac-cair .5s calc(var(--i)*var(--passo)) backwards,ac-onda 4.2s calc(3.6s + var(--i)*var(--passo)) infinite}
+.ac-frase{font-size:18px;font-weight:700;text-align:center;animation:ac-surgir .4s 3.2s backwards}
+.ac-frase.premiado{color:#0F6B3F;font-size:21px}
+.ac-jogos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ac-jogos li{padding:10px 0;border-top:1px solid #E1EAE5}
+.ac-jogos li p{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px;color:#51645C}
+.ac-jogos li b{color:#10231C;text-align:right;animation:ac-surgir .4s 3.2s backwards}
+.ac-dz{display:flex;flex-wrap:wrap;gap:6px}
+.ac-n{width:34px;height:34px;border-radius:50%;background:#EAF1ED;color:#51645C;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.ac-n.sim{background:var(--verde);color:#fff;box-shadow:0 0 0 3px var(--lima);
+  animation:ac-acender .45s calc(.35s + var(--i)*var(--passo)) backwards,ac-onda 4.2s calc(3.6s + var(--i)*var(--passo)) infinite}
+.ac-nota{font-size:13px;color:#51645C}
+.ac-botoes{display:grid;grid-template-columns:1fr 1fr;gap:10px;position:sticky;bottom:-18px;background:#fff;padding:8px 0 18px;margin-bottom:-18px}
+.ac-btn{min-height:44px;border:0;border-radius:12px;padding:6px 10px;background:var(--verde);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.ac-btn.o{background:#fff;color:var(--verde);box-shadow:inset 0 0 0 1.5px var(--verde)}
+.acertos button:focus-visible{outline:3px solid #2E8B57;outline-offset:2px}
+.ac-oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ac-festa{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.ac-festa i{position:absolute;top:-14px;width:8px;height:12px;border-radius:2px;background:hsl(calc(var(--k)*47) 80% 52%);opacity:0;
+  animation:ac-papel 2.8s calc(3.2s + var(--k)*.09s) infinite linear}
+.acertos.parado *{animation-play-state:paused!important}
+@keyframes ac-abrir{from{transform:translateY(20px) scale(.96);opacity:0}}
+@keyframes ac-cair{0%{transform:translateY(-70px) rotate(-200deg);opacity:0}70%{transform:translateY(5px)}100%{transform:none;opacity:1}}
+@keyframes ac-acender{0%{background:#EAF1ED;color:#51645C;box-shadow:none;transform:none}60%{transform:scale(1.35)}100%{transform:none}}
+@keyframes ac-onda{0%,14%,100%{transform:none}7%{transform:translateY(-6px) scale(1.18)}}
+@keyframes ac-surgir{from{opacity:0;transform:translateY(8px)}}
+@keyframes ac-papel{0%{transform:none;opacity:1}85%{opacity:1}100%{transform:translateY(420px) rotate(540deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){.acertos,.acertos *{animation:none!important}.acertos [data-ac=pausar]{display:none}.ac-botoes{grid-template-columns:1fr}}

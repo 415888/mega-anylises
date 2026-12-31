@@ -29,6 +29,9 @@ export async function render(main) {
       <p class="sub">Para trazer os resultados novos, o app consulta a Caixa e, se ela não responder, o projeto público
         <a href="https://github.com/guto-alves/loterias-api" rel="noopener" target="_blank">guto-alves/loterias-api</a>.
         Eles recebem o seu endereço IP e o número do concurso pedido, nunca os seus jogos.</p>
+      <p class="sub">Se você ligar o aviso de resultado no <a href="#/caderno">Caderno</a>, o servidor guarda um endereço de aviso criado pelo seu
+        navegador, e o aviso passa pelo serviço dele (Google, Apple, Mozilla ou Microsoft). Os seus jogos não vão junto: os acertos são
+        conferidos no aparelho. Desligar o aviso apaga o endereço.</p>
       <p class="sub">O link de um bolão leva os jogos e as cotas no próprio endereço, depois do “#”. Essa parte não é enviada ao
         servidor, mas quem recebe o link vê os jogos. Nomes não entram.</p>
       <p class="sub">Se você usar o app por um assistente de IA (Claude, ChatGPT ou Gemini), as dezenas que você disser passam pelo assistente
