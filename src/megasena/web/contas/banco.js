@@ -20,6 +20,9 @@ export class Contas extends DurableObject {
     return resposta;
   }
 
+  /** Chamado pelo agendamento do Worker (triggers no wrangler.jsonc). */
+  verificarSorteio() { return this.contas.verificarSorteio(); }
+
   /** Mesmo sem ninguém usar o app, o IP das tentativas some do banco. */
   async agendarLimpeza() {
     if (await this.ctx.storage.getAlarm() === null) await this.ctx.storage.setAlarm(Date.now() + HORA);

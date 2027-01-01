@@ -117,6 +117,18 @@ competição e os totais recomeçam vazios. Faça depois de conferir a Mega da V
   religa volta como aparelho novo, com todos os jogos, e espera você aceitar.
 - Os sorteios da Caixa não mudam.
 
+## Aviso de resultado
+
+De 10 em 10 minutos (`triggers` no `wrangler.jsonc`), o Worker consulta a Caixa e a reserva. Se saiu sorteio, ele acorda
+os aparelhos que ligaram o aviso no Caderno (`contas/avisos.js`, padrão Web Push).
+
+- **Nada para configurar.** O par de chaves que assina os avisos nasce no primeiro uso e fica só no banco.
+- **O aviso vai vazio.** O aparelho busca o resultado em `/contas/resultado` e cruza com a cópia dos jogos que está nele.
+  O banco guarda só o endereço de aviso criado pelo navegador, sem ligação com o registro de jogos.
+- **Limites.** Cada execução avisa até 40 aparelhos, e os outros recebem na seguinte. Sorteio com mais de 3 dias não
+  vira aviso. Um endereço cancelado, ou que falha 5 vezes, sai do banco.
+- **Testar no PC.** `npx wrangler dev --test-scheduled` e depois abrir `/__scheduled?cron=*`.
+
 ## Proteção
 
 - O painel fecha em 30 minutos. O código do autenticador só vale uma vez.

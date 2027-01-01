@@ -44,4 +44,6 @@ export default {
     }
     return atender(request, SERVIDOR, contexto);
   },
+  /** De 10 em 10 minutos: saiu sorteio? Avisa os aparelhos que pediram (contas/avisos.js). */
+  async scheduled(_evento, env) { await env.CONTAS.getByName('contas').verificarSorteio(); },
 };

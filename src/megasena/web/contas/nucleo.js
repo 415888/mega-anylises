@@ -5,6 +5,7 @@
 // mesmo sorteou. Ler jogos, só pelo painel do administrador, e só dos aparelhos que ele aceitou.
 import { escolhidos } from '../pwa/gosto.js';
 import { chegadas, classificar, inscritos } from '../pwa/competicao.js';
+import { criarAvisos } from './avisos.js';
 import { cifrar, conferirCodigo, decifrar, novoSegredo } from './totp.js';
 import { cabe, codigoCurto, contar, limpar, limparNome, vazio } from '../pwa/dados-envio.js';
 
@@ -48,7 +49,7 @@ const responder = (corpo, status = 200, extra = {}) => new Response(JSON.stringi
 const biscoito = (token, segundos) => ({ 'Set-Cookie': `ms_painel=${token}; Path=/contas; HttpOnly; Secure; SameSite=Strict; Max-Age=${segundos}` });
 
 /** `sql(consulta, ...valores)` devolve uma lista de linhas. */
-export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
+export function criarContas({ sql, agora = Date.now, codigoAdmin = '', buscar }) {
   ESQUEMA.split(';\n').forEach((c) => sql(c));
   const codigoValido = codigoAdmin.length >= MIN_CODIGO_ADMIN;
   const um = (q, ...v) => sql(q, ...v)[0] || null;
@@ -144,7 +145,10 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     return faixas;
   }
 
+  const avisos = criarAvisos({ sql, um, agora, limitar, responder, Erro, buscar });
+
   const ROTAS = {
+    ...avisos.rotas,
     /** `reenviar`: o administrador aceitou depois de recusar, e os jogos já tinham sido apagados. */
     'GET /contas/estado': async ({ req }) => {
       const a = req.headers.get('x-aparelho') && um('SELECT numero FROM aparelho WHERE chave = ?', await aparelhoDe(req));
@@ -339,5 +343,5 @@ export function criarContas({ sql, agora = Date.now, codigoAdmin = '' }) {
     sql('DELETE FROM tentativa WHERE ate <= ?', agora());
     return um('SELECT COUNT(*) AS n FROM tentativa').n;
   }
-  return { atender, limparTentativas };
+  return { atender, limparTentativas, verificarSorteio: avisos.verificar };
 }

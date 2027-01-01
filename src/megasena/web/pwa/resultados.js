@@ -8,7 +8,7 @@ const FAIXAS = { 1: 'sena', 2: 'quina', 3: 'quadra' };
 export const CAIXA = 'caixa-api';
 export const RESERVA = 'guto-alves';
 
-const URLS = {
+export const URLS = {
   [CAIXA]: (n) => `https://servicebus2.caixa.gov.br/portaldeloterias/api/megasena/${n ?? ''}`,
   [RESERVA]: (n) => `https://loteriascaixa-api.herokuapp.com/api/megasena/${n ?? 'latest'}`,
 };

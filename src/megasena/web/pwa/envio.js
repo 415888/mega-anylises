@@ -16,7 +16,7 @@ export class ErroEnvio extends Error {
   constructor(status, texto) { super(texto); this.status = status; }
 }
 
-async function pedir(metodo, rota, corpo, chave) {
+export async function pedir(metodo, rota, corpo, chave) {
   let r;
   try {
     r = await fetch(new URL(`contas/${rota}`, location.href.split(/[?#]/)[0]), {

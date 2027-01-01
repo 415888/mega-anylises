@@ -2098,6 +2098,7 @@ async function atualizarResultados(manual = false) {
   marcaResultados = r.marca;
   if (r.gravados.length || mudou) {
     const novos = r.gravados.length ? r.gravados : [r.ultimo];
+    conferirAcertos(r).catch(() => {});
     torrada(novos.length === 1 ? `Chegou o resultado do concurso ${novos[0]}.` : `Chegaram ${novos.length} resultados novos.`);
     await montarMatriz().catch(() => {});   // depois de uma Virada, muda quem é inédita (★)
     pintarSelecao();
@@ -2107,10 +2108,68 @@ async function atualizarResultados(manual = false) {
     carregarVirada();
     carregarAnosMolduras();
     if (caderno.dados) carregarCaderno();
-  } else if (manual) {
+  } else conferirAcertos(r).catch(() => {});
+  if (manual && !r.gravados.length && !mudou) {
     torrada(r.erro ? 'Não consegui buscar agora: a Caixa e a reserva não responderam.' : 'Resultados em dia.',
       r.erro ? 'erro' : 'ok');
   }
+}
+
+/* Pop-up dos acertos: o mesmo do app do celular (/app/acertos.js), com os jogos do PC. */
+const CHAVE_VISTO = 'megasena-acertos-visto', CHAVE_AVISAR = 'megasena-avisar';
+const avisarLigado = () => 'Notification' in window && Notification.permission === 'granted'
+  && localStorage.getItem(CHAVE_AVISAR) === '1';
+
+async function jogosParaConferir() {
+  const [cad, sal] = await Promise.all([api('/caderno').catch(() => null), api('/jogos').catch(() => null)]);
+  return [
+    ...(cad?.jogos ?? []).filter(j => j.concurso).map(j => ({ dezenas: j.dezenas, concurso: j.concurso, criado: null,
+      cota: j.cota, origem: j.cota ? `Caderno · bolão ${j.cota}` : 'Caderno' })),
+    ...(sal?.jogos ?? []).map(j => ({ dezenas: [...j.numeros].sort((a, b) => a - b), concurso: null, cota: null, origem: 'Jogo salvo',
+      criado: String(j.data).slice(0, 10).split('/').reverse().join('-') })),   // 'dd/mm/aaaa hh:mm:ss'
+  ];
+}
+
+/* Abre o pop-up se há resultado que a pessoa ainda não viu e jogo dela nele. */
+async function conferirAcertos(r) {
+  if (!r.ultimo) return;
+  const visto = Number(localStorage.getItem(CHAVE_VISTO)) || (r.gravados.length ? Math.min(...r.gravados) - 1 : r.ultimo);
+  localStorage.setItem(CHAVE_VISTO, Math.max(visto, r.ultimo));
+  if (r.ultimo <= visto) return;
+  const { mostrarAcertos, cruzar } = await import('/app/acertos.js');
+  const jogos = await jogosParaConferir(), lista = [];
+  for (let n = r.ultimo; n > Math.max(visto, r.ultimo - 5); n--) {
+    const c = await api(`/resultado?numero=${n}`).catch(() => null);
+    if (c && cruzar(c, jogos).length) lista.push(c);
+  }
+  if (!lista.length) return;
+  mostrarAcertos(lista, jogos);
+  if (document.hidden && avisarLigado()) {
+    const n = cruzar(lista[0], jogos)[0].acertos.length;
+    const aviso = new Notification(`Mega-Sena ${lista[0].numero}: ${lista[0].dezenas.map(dd).join(' ')}`,
+      { body: `Seu melhor jogo fez ${n} ${n === 1 ? 'acerto' : 'acertos'}. Clique para ver.`, icon: '/app/icones/icone-192.png', tag: 'resultado' });
+    aviso.onclick = () => { window.focus(); aviso.close(); };
+  }
+}
+
+async function verAcertos() {
+  const { mostrarAcertos } = await import('/app/acertos.js');
+  const r = await api('/resultado').catch(erro => { torrada(erro.message, 'erro'); return null; });
+  if (r) mostrarAcertos([r], await jogosParaConferir());
+}
+
+function pintarAvisar() {
+  const botao = $('#b-avisar');
+  botao.hidden = !('Notification' in window) || !window.isSecureContext || Notification.permission === 'denied';
+  botao.textContent = avisarLigado() ? 'Desligar o aviso' : 'Avisar com esta página em segundo plano';
+}
+async function alternarAvisar() {
+  if (avisarLigado()) localStorage.removeItem(CHAVE_AVISAR);
+  else if (await Notification.requestPermission() === 'granted') {
+    localStorage.setItem(CHAVE_AVISAR, '1');
+    torrada('Aviso ligado. Deixe esta página aberta, mesmo em outra aba.');
+  }
+  pintarAvisar();
 }
 
 async function carregarStatus() {
@@ -2209,6 +2268,9 @@ function ligarEventos() {
     const botao = evento.target.closest('.dezena');
     if (botao) alternarDezena(Number(botao.dataset.n));
   });
+  $('#b-ver-acertos').addEventListener('click', () => verAcertos());
+  $('#b-avisar').addEventListener('click', alternarAvisar);
+  pintarAvisar();
   $('#b-atualizar').addEventListener('click', async evento => {
     const botao = evento.currentTarget;
     botao.disabled = true;
@@ -2220,7 +2282,7 @@ function ligarEventos() {
   });
   // Página parada na tela durante o sorteio: consulta de novo a cada 5 minutos.
   setInterval(() => {
-    if (document.visibilityState === 'visible') atualizarResultados();
+    if (document.visibilityState === 'visible' || avisarLigado()) atualizarResultados();
   }, 5 * 60_000);
 
   $$('.aba').forEach(aba => aba.addEventListener('click', () => trocarAba(aba.dataset.painel)));

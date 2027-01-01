@@ -1,6 +1,7 @@
 // Aba Caderno: jogos feitos, guardados no aparelho e conferidos com o banco de concursos.
 import { motor, ultimoResultado } from '../motor.js';
 import { atualizar as buscarResultados, situacaoBusca } from '../atualizacao.js';
+import { avisos, cartaoAvisos, verAcertos } from '../avisos.js';
 import { caderno } from '../local.js';
 import { e, pad, fmt, reais, dataBR, bola, avisar, carregando, lerDezenas, baixar, escolherArquivo, MESES } from '../util.js';
 
@@ -18,6 +19,7 @@ export async function render(el, app) {
   ctx = app; main = el;
   main.innerHTML = `
     <section class="card" aria-label="Resumo" id="resumo">${carregando('Conferindo seus jogos…')}</section>
+    <section class="card" aria-label="Acertos do sorteio" id="avisos">${cartaoAvisos()}</section>
     <section class="card" aria-label="Anotar jogo feito" id="anotar"></section>
     <section class="card" aria-label="Backup">
       <div><h2 class="h2">Backup e planilha</h2><p class="sub">Se você limpar o navegador ou trocar de celular, só o backup traz os jogos de volta. Exporte de vez em quando;
@@ -28,6 +30,7 @@ export async function render(el, app) {
   main.onchange = mudanca;
   main.onsubmit = salvar;
   window.addEventListener('ms:busca', mostrarBusca);
+  window.addEventListener('ms:avisos', desenharAvisos);
   const daCartela = app.anotar && app.sel.length >= 6;
   app.anotar = false;
   desenharForm();
@@ -202,7 +205,12 @@ const lerValor = (t) => {
   return Number.isNaN(n) ? null : n;
 };
 
-export function sair() { window.removeEventListener('ms:busca', mostrarBusca); }
+function desenharAvisos() { const el = document.getElementById('avisos'); if (el) el.innerHTML = cartaoAvisos(); }
+
+export function sair() {
+  window.removeEventListener('ms:busca', mostrarBusca);
+  window.removeEventListener('ms:avisos', desenharAvisos);
+}
 
 async function salvar(ev) {
   ev.preventDefault();
@@ -253,6 +261,10 @@ async function clique(ev) {
     const s = await buscarResultados(true);
     mostrarBusca();
     avisar(s.erro ? linhaDaBusca() : 'Resultados em dia.');
+  } else if (acao === 'ver-acertos') await verAcertos();
+  else if (acao === 'avisos') {
+    ev.target.closest('[data-acao]').disabled = true;
+    await (avisos.estado() === 'ligado' ? avisos.desligar() : avisos.ligar());
   } else if (acao === 'da-cartela') {
     const sel = ctx.sel;
     if (sel.length < 6) avisar('Marque de 6 a 20 dezenas na cartela, em Jogar.');

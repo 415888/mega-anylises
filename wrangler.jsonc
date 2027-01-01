@@ -16,6 +16,8 @@
   },
   "durable_objects": { "bindings": [{ "name": "CONTAS", "class_name": "Contas" }] },
   "migrations": [{ "tag": "contas-v1", "new_sqlite_classes": ["Contas"] }],
+  // Procura o resultado novo e avisa os aparelhos que ligaram o aviso.
+  "triggers": { "crons": ["*/10 * * * *"] },
   // As prévias de PR usam um banco separado do banco do app.
   "previews": {
     "durable_objects": { "bindings": [{ "name": "CONTAS", "class_name": "Contas" }] }
